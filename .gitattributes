@@ -1,3 +1,7 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
 *.sh text eol=lf
+
+# The experimental bridge serves its demo resources as stored, and its tests match LF-only text in them.
+# Keep every bridge text file LF on checkout, whatever core.autocrlf says (Windows defaults to CRLF).
+/experimental-bridge/** text=auto eol=lf
