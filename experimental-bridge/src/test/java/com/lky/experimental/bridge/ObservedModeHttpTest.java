@@ -293,6 +293,32 @@ class ObservedModeHttpTest {
         for (String[] passage : CheckoutController.OBSERVED_COPY) noForbidden("payer replacement", passage[1]);
     }
 
+    @Test void payerProgressStepsAndModeTagNeverClaimAPayment() throws Exception {
+        String payer = send(get("/checkout.js"), null).getContentAsString(StandardCharsets.UTF_8);
+        String steps = block(payer, "const checkStep = ", "function showSteps(status)");
+        String tag = block(payer, "byId('checkout-tag').textContent = ", ";\n");
+        for (String text : List.of(steps, tag)) noForbidden("payer steps and tag", text);
+        assertThat(steps).contains("'Checkout created'", "'A notification of this amount was observed (unverified)'",
+                "'The receiver checks their own wallet history and confirms manually'",
+                "\"Waiting for the receiver's own wallet notification\"").doesNotContain("AMBIGUOUS", "EXPIRED");
+        assertThat(tag).contains("'Unverified evidence · not processed by KaiPay'", "'SYNTHETIC DEMO · no payment'");
+        // The list is built with text nodes only, never HTML, and is hidden outside observed mode. No script on the
+        // payer page writes HTML.
+        assertThat(block(payer, "function showSteps(status)", "const observedInstructions")).contains("observed && Object.hasOwn(observedSteps", "textContent");
+        assertThat(payer).doesNotContain("innerHTML", "outerHTML", "insertAdjacentHTML");
+        // While receiver review is unavailable, no step says the receiver is checking now.
+        assertThat(payer).contains("showSteps(request.reviewAvailable || !['PAYMENT_DETECTED', 'AWAITING_VERIFICATION'].includes(request.status) ? request.status : null);");
+        String page = send(get("/checkout"), null).getContentAsString(StandardCharsets.UTF_8);
+        assertThat(page).contains("<ol id=\"checkout-steps\" class=\"checkout-steps hidden\" role=\"list\" aria-label=\"Progress\"></ol>",
+                "<p id=\"checkout-tag\" class=\"checkout-tag\">Not processed by KaiPay</p>");
+        // Exactly one private-entry marker, in the source file and in the served page.
+        try (var source = getClass().getResourceAsStream("/demo/checkout.html")) {
+            String raw = new String(source.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(raw.split("data-checkout-entry=\"private\"", -1)).hasSize(2);
+        }
+        assertThat(page.split("data-checkout-entry=\"private\"", -1)).hasSize(2);
+    }
+
     @Test void observedReplacementTablesFailClosedOnDriftOrDuplication() {
         assertThatThrownBy(() -> CheckoutController.observedCheckout("<html data-checkout-entry=\"private\">changed</html>".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Observed checkout copy is out of date");
