@@ -10,6 +10,7 @@ import { DashboardPage } from './pages/Dashboard/DashboardPage';
 import { PaymentsListPage } from './pages/PaymentsList/PaymentsListPage';
 import { PaymentDetailsPage } from './pages/PaymentDetails/PaymentDetailsPage';
 import { PaymentSandboxPage } from './pages/PaymentSandbox/PaymentSandboxPage';
+import { CheckoutSimulatorPage } from './pages/CheckoutSimulator/CheckoutSimulatorPage';
 import { OutboxStreamPage } from './pages/OutboxStream/OutboxStreamPage';
 import { DltExplorerPage } from './pages/DltExplorer/DltExplorerPage';
 import { LedgerPage } from './pages/Ledger/LedgerPage';
@@ -52,6 +53,7 @@ function SessionApp() {
             <Route path="/dashboard" element={<MerchantView><DashboardPage /></MerchantView>} />
             <Route path="/payments" element={<MerchantView><PaymentsListPage /></MerchantView>} />
             <Route path="/payments/:id" element={<MerchantView><PaymentDetailsPage /></MerchantView>} />
+            <Route path="/checkout-simulator" element={<MerchantView><CheckoutSimulatorPage /></MerchantView>} />
             <Route path="/sandbox" element={<MerchantView><PaymentSandboxPage /></MerchantView>} />
             <Route path="/webhooks" element={<MerchantView><WebhooksPage /></MerchantView>} />
             <Route path="/reconciliation" element={<MerchantView><ReconciliationPage /></MerchantView>} />
