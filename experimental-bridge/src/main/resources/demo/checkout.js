@@ -8,6 +8,8 @@
   // wording that requests, takes or claims a payment.
   const observed = privateEntry && !synthetic && document.documentElement.dataset.bridgeMode === 'observed';
   const noQr = synthetic || observed;
+  // The tag under the brand line says what this page is not. It never uses a success style or claims a payment.
+  byId('checkout-tag').textContent = synthetic ? 'SYNTHETIC DEMO · no payment' : observed ? 'Unverified evidence · not processed by KaiPay' : 'Not processed by KaiPay';
   const legacy = new URLSearchParams(location.hash.slice(1));
   const hadFragment = location.hash.length > 0, hadQuery = location.search.length > 0;
   let legacyId = privateEntry ? legacy.get('id') : null, legacyKey = privateEntry ? legacy.get('key') : null;
@@ -44,6 +46,31 @@
     EXPIRED: ['Ended without confirmation', 'This checkout no longer accepts notifications and was not confirmed. If you already sent money, check your wallet history; do not send again.'],
     REVIEW_EXPIRED: ['Ended without confirmation', 'The receiver review deadline passed without confirmation. If you already sent money, check your wallet history; do not send again.']
   };
+  // Observed mode only: a three-step progress list. The last step is always the receiver's own manual check; no step
+  // says that money arrived. Ended states (ambiguous, expired) show no list: their status text explains them.
+  const checkStep = 'The receiver checks their own wallet history and confirms manually';
+  const seenSteps = [['Done', 'Checkout created'], ['Done', 'A notification of this amount was observed (unverified)'], ['Now', checkStep]];
+  const observedSteps = {
+    AWAITING_PAYMENT: [['Done', 'Checkout created'], ['Now', "Waiting for the receiver's own wallet notification"], ['Next', checkStep]],
+    PAYMENT_DETECTED: seenSteps,
+    AWAITING_VERIFICATION: seenSteps,
+    MANUALLY_CONFIRMED: [['Done', 'Checkout created'], ['Done', 'A notification of this amount was observed (unverified)'], ['Done', 'The receiver checked their own wallet history and confirmed manually']]
+  };
+  function showSteps(status) {
+    const list = byId('checkout-steps'), steps = observed && Object.hasOwn(observedSteps, status || '') ? observedSteps[status] : null;
+    list.replaceChildren();
+    list.classList.toggle('hidden', !steps);
+    if (!steps) return;
+    steps.forEach(([stage, text], index) => {
+      const item = document.createElement('li'), label = document.createElement('span');
+      item.className = 'step-' + stage.toLowerCase();
+      label.className = 'step-label';
+      label.textContent = stage + ':';
+      item.append(label, ' ' + text);
+      if (stage === 'Now' || (stage === 'Done' && index === steps.length - 1)) item.setAttribute('aria-current', 'step');
+      list.append(item);
+    });
+  }
   const observedInstructions = "This page does not request or take payment. It shows what the receiver's phone observed. Transfer at most once; if you already sent money, do not send again.";
   let active = null, timer, deadlineTimer, qrUrl = null;
   // Rejects when the attempt is aborted, so that no awaited step can hold the busy guard past the 10 s abort.
@@ -74,6 +101,7 @@
     byId('status-title').textContent = title;
     byId('status-detail').textContent = detail;
     byId('checkout-status').className = 'checkout-status';
+    showSteps(null);
     byId('updated').textContent = synthetic ? 'Current demo status is unavailable.' : observed ? 'Current status is unavailable.' : 'Current payment status is unavailable.';
     byId('evidence-note').className = 'notice hidden';
     byId('evidence-note').textContent = '';
@@ -190,7 +218,9 @@
         byId('status-title').textContent = request.status === 'PAYMENT_DETECTED' ? 'Payment window closed — receiver review pending (unverified)' : 'Payment window closed — awaiting receiver confirmation';
         byId('status-detail').textContent = request.status === 'PAYMENT_DETECTED' ? (request.evidence === 'SYNTHETIC' ? 'An invented candidate was accepted before the payment deadline. The receiver must acknowledge the synthetic scenario and explicitly confirm before the review deadline. No actual history check or funds are asserted. Do not make a payment for this demo.' : 'An eligible candidate was accepted before the payment deadline. It remains unverified. The receiver must independently check actual history and explicitly confirm before the review deadline. Do not pay again.') : 'Verification is recorded, but explicit receiver confirmation is still outstanding. The review deadline has not changed. Do not pay again.';
       }
-      byId('checkout-status').className = 'checkout-status' + (request.status === 'MANUALLY_CONFIRMED' ? ' confirmed' : '');
+      byId('checkout-status').className = 'checkout-status' + (request.status === 'MANUALLY_CONFIRMED' ? ' confirmed' : ['AMBIGUOUS', 'EXPIRED', 'REVIEW_EXPIRED'].includes(request.status) ? ' ended' : '');
+      // No "Now: the receiver checks" step while review is unavailable (not eligible, or no evidence capacity).
+      showSteps(request.reviewAvailable || !['PAYMENT_DETECTED', 'AWAITING_VERIFICATION'].includes(request.status) ? request.status : null);
       byId('evidence-note').textContent = request.evidence === 'SYNTHETIC' ? 'SYNTHETIC DEMO · invented evidence · no actual funds received.' : request.evidence === 'NOTIFICATION_UNVERIFIED' ? (observed ? 'Wallet notification observed · UNVERIFIED. It does not show who sent money, or that it arrived.' : 'Android notification candidate evidence is unverified and does not prove settlement.') : '';
       byId('evidence-note').className = 'notice' + (request.evidence === 'NONE' ? ' hidden' : '');
       await loadQr(request, session, attempt.signal);
