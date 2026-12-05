@@ -52,6 +52,8 @@ class HttpFixture {
   status: PaymentStatus = 'CAPTURED';
   currency = 'MYR';
   refunds: Refund[] = [refund()];
+  idempotencyKey = 'payment-key-A';
+  deliveries: unknown[] = [];
   hold: (request: RequestRecord) => boolean = () => false;
 
   constructor() {
@@ -70,9 +72,11 @@ class HttpFixture {
         } else if (request.method === 'GET' && request.merchant === merchantB) {
           resolve(response('The payment belongs to another merchant', 404));
         } else if (request.method === 'GET' && request.path === paymentPath) {
-          resolve(response({ ...payment(this.status), currency: this.currency }));
+          resolve(response({ ...payment(this.status), currency: this.currency, idempotencyKey: this.idempotencyKey }));
         } else if (request.method === 'GET' && request.path === `${paymentPath}/refunds`) {
           resolve(response(this.refunds));
+        } else if (request.method === 'GET' && request.path.startsWith('/v1/webhooks/deliveries?')) {
+          resolve(response({ content: this.deliveries }));
         } else {
           throw new Error(`Unexpected HTTP request: ${request.method} ${request.path}`);
         }
@@ -450,5 +454,34 @@ describe('currency-safe payment details', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Process Refund' }).closest('form')!);
     expect(await screen.findByText(/Please enter a positive MYR refund amount/)).toBeTruthy();
     expect(http.matching(actionPath('refund'), 'POST')).toHaveLength(0);
+  });
+});
+
+describe('simulated gateway query and integration payments', () => {
+  it('queries the payment, its refunds and only its own webhook deliveries', async () => {
+    const http = new HttpFixture();
+    http.deliveries = [{ id: 'delivery-A', type: 'payment.captured', state: 'DELIVERED', attempts: 1, paymentId,
+      occurredAt: '2026-10-13T12:00:00Z' }];
+    mount();
+    await screen.findByText('payment.captured');
+    const deliveriesPath = `/v1/webhooks/deliveries?page=0&size=20&paymentId=${paymentId}`;
+    expect(http.matching(deliveriesPath)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Query (simulated gateway)' }));
+    await screen.findByText(/Queried at .*: payment, refunds and webhook deliveries re-read\./);
+    expect(screen.getByText(/Queried at/).getAttribute('role')).toBe('status');
+    expect(http.matching(paymentPath)).toHaveLength(2);
+    expect(http.matching(`${paymentPath}/refunds`)).toHaveLength(2);
+    expect(http.matching(deliveriesPath)).toHaveLength(2);
+  });
+
+  it.each(['AUTHORIZED', 'CAPTURED'] as const)('keeps an integration-created %s payment read only', async (status) => {
+    const http = new HttpFixture();
+    http.status = status;
+    http.idempotencyKey = 'int1:binding-A:table-7';
+    mount();
+    await screen.findByText(/Created by an integration \(SettleTable\) — read only\./);
+    expect(screen.queryByRole('button', { name: 'Capture Funds' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Issue Refund' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Query (simulated gateway)' })).toBeTruthy();
   });
 });

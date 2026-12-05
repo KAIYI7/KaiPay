@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, CreditCard, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks } from 'lucide-react';
+import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
   const { user } = useAuth();
@@ -10,6 +10,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
   const paymentCoreItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Payments', path: '/payments', icon: CreditCard },
+    { label: 'Checkout simulator', path: '/checkout-simulator', icon: ShoppingCart },
     { label: 'Testing Sandbox', path: '/sandbox', icon: FlaskConical },
     { label: 'Webhooks', path: '/webhooks', icon: Webhook },
     { label: 'Outbox Stream', path: '/events/outbox', icon: Layers },

@@ -3,6 +3,8 @@ import { useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '../../api/paymentsApi';
 import { refundApi } from '../../api/refundApi';
+import { webhookApi } from '../../api/webhookApi';
+import { isIntegrationPayment } from '../../utils/integration';
 import { useMerchant } from '../../context/MerchantContext';
 import { RefundStatus } from '../../models/refund';
 import { Card } from '../../components/common/Card';
@@ -77,6 +79,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const [refundReason, setRefundReason] = useState('');
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
   const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
+  const [queryResult, setQueryResult] = useState<string | null>(null);
+  const [querying, setQuerying] = useState(false);
 
   // 1. Fetch Payment
   const {
@@ -84,6 +88,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     isLoading: isPaymentLoading,
     isError: isPaymentError,
     error: paymentError,
+    refetch: refetchPayment,
   } = useQuery({
     queryKey: ['payment', merchantId, id],
     queryFn: () => paymentsApi.getPayment(id!, merchantId),
@@ -106,6 +111,26 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     queryFn: () => refundApi.listPaymentRefunds(id!, merchantId),
     enabled: !!id,
   });
+
+  // Webhook deliveries for this payment, as the server reports them.
+  const deliveries = useQuery({
+    queryKey: ['payment-deliveries', merchantId, id],
+    queryFn: ({ signal }) => webhookApi.deliveries(merchantId, 0, undefined, signal, id!),
+    enabled: !!id,
+  });
+
+  // Query: re-read the payment, its refunds and its webhook deliveries.
+  const handleQuery = async () => {
+    setQuerying(true);
+    const results = await Promise.all([refetchPayment(), refetchRefunds(), deliveries.refetch()]);
+    if (!isCurrentView.current) return;
+    const failed = ['payment', 'refunds', 'webhook deliveries'].filter((_, index) => results[index].isError);
+    const at = new Date().toLocaleTimeString();
+    setQueryResult(failed.length
+      ? `Queried at ${at}: could not re-read ${failed.join(', ')}. Showing the last known values.`
+      : `Queried at ${at}: payment, refunds and webhook deliveries re-read.`);
+    setQuerying(false);
+  };
 
   // Calculate refund limits
   const hasMismatchedRefundCurrency = !!payment && refunds.some((r) => r.currency !== payment.currency);
@@ -277,8 +302,11 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     );
   }
 
-  const canCapture = payment.currency === 'MYR' && payment.status === 'AUTHORIZED';
-  const canRefund = payment.currency === 'MYR' && !hasMismatchedRefundCurrency &&
+  // A payment created through the integration API (SettleTable) stays read only here: a capture or refund would
+  // move it to a status the integration does not map.
+  const integrationOwned = isIntegrationPayment(payment.idempotencyKey);
+  const canCapture = !integrationOwned && payment.currency === 'MYR' && payment.status === 'AUTHORIZED';
+  const canRefund = !integrationOwned && payment.currency === 'MYR' && !hasMismatchedRefundCurrency &&
     (payment.status === 'CAPTURED' || payment.status === 'PARTIALLY_REFUNDED') &&
     remainingRefundableCents > 0;
 
@@ -304,6 +332,18 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
         <div className="flex flex-wrap items-center gap-3">
           <PaymentStatusBadge status={payment.status} className="text-sm px-3 py-1" />
+
+          {/* Action: Query the simulated gateway's current record */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleQuery()}
+            disabled={querying}
+            className="gap-2 text-xs font-semibold min-h-11"
+          >
+            <RotateCw className="w-4 h-4" />
+            Query (simulated gateway)
+          </Button>
 
           {/* Action: Capture Funds */}
           {canCapture && (
@@ -340,6 +380,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
         </div>
       </div>
 
+      <p role="status" className="text-xs text-slate-400 empty:hidden">{queryResult}</p>
+      {integrationOwned && <p className="text-xs text-amber-300">Created by an integration (SettleTable) — read only. Capture and refund are not offered here, so the integration's record stays consistent.</p>}
       {payment.currency !== 'MYR' && <p className="text-xs text-amber-300">Historical {payment.currency} record. New captures and refunds support MYR only.</p>}
       {hasMismatchedRefundCurrency && <p role="alert" className="text-xs text-rose-300">Refund currency mismatch. Financial totals and new refunds are unavailable.</p>}
 
@@ -635,6 +677,24 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </div>
           </div>
         )}
+      </Card>
+
+      {/* Webhook deliveries for this payment */}
+      <Card title="Webhook deliveries for this payment" subtitle="Each delivery's state as the server reports it">
+        {deliveries.isLoading ? <div className="py-6 flex justify-center"><Spinner /></div> :
+          deliveries.isError ? <p role="alert" className="text-xs text-rose-300">Webhook deliveries could not be loaded.</p> :
+            !deliveries.data?.content.length ? <p className="text-xs text-slate-400">No webhook deliveries recorded for this payment.</p> :
+              <ul className="space-y-2 text-xs">
+                {deliveries.data.content.map((delivery) => (
+                  <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/50 pb-2">
+                    <span className="font-mono text-slate-200">{delivery.type}</span>
+                    <span className="font-mono text-slate-300">{delivery.state}</span>
+                    <span className="text-slate-400">{delivery.attempts} attempt{delivery.attempts === 1 ? '' : 's'}</span>
+                    <span className="text-slate-400">{formatDate(delivery.occurredAt)}</span>
+                  </li>
+                ))}
+              </ul>}
+        <p className="mt-3 text-xs text-slate-400"><Link to="/webhooks" className="text-emerald-300 underline">All webhook deliveries</Link></p>
       </Card>
 
       {/* JSON Metadata Card */}
