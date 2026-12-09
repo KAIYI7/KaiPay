@@ -52,7 +52,7 @@ function SwitchMerchant() { const { setActiveMerchant } = useMerchant(); return 
 function mount(admin = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30000 } } }); clients.push(client);
   return render(<QueryClientProvider client={client}><MerchantProvider memberships={DEV_MERCHANTS}>
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><SwitchMerchant /><ReconciliationPage admin={admin} /></MemoryRouter>
+    <MemoryRouter><SwitchMerchant /><ReconciliationPage admin={admin} /></MemoryRouter>
   </MerchantProvider></QueryClientProvider>);
 }
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); resetSessionTransport(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

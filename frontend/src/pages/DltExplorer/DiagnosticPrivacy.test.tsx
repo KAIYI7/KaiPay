@@ -28,7 +28,7 @@ function mount(element: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   return render(<QueryClientProvider client={client}>
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{element}</MemoryRouter>
+    <MemoryRouter>{element}</MemoryRouter>
   </QueryClientProvider>);
 }
 

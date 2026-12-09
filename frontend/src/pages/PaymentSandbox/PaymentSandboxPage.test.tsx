@@ -14,7 +14,7 @@ function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   clients.push(client);
   render(<QueryClientProvider client={client}><MerchantProvider memberships={DEV_MERCHANTS}>
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><PaymentSandboxPage /></MemoryRouter>
+    <MemoryRouter><PaymentSandboxPage /></MemoryRouter>
   </MerchantProvider></QueryClientProvider>);
   return create;
 }
