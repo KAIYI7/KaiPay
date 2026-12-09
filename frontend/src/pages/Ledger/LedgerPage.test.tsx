@@ -25,7 +25,7 @@ function mount(value?: Journal) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   render(<QueryClientProvider client={client}><MerchantProvider memberships={DEV_MERCHANTS}>
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}><LedgerPage /></MemoryRouter>
+    <MemoryRouter><LedgerPage /></MemoryRouter>
   </MerchantProvider></QueryClientProvider>);
 }
 

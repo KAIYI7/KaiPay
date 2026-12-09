@@ -54,7 +54,7 @@ function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}>
     <MerchantProvider memberships={DEV_MERCHANTS}>
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <CheckoutSimulatorPage pollMs={5} readCapMs={60} />
       </MemoryRouter>
     </MerchantProvider>

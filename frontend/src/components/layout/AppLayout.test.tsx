@@ -9,7 +9,7 @@ vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { username
 function CurrentMerchant() { const { activeMerchant } = useMerchant(); return <p>Selected: {activeMerchant.id}</p>; }
 afterEach(cleanup);
 function mount() {
-  render(<MerchantProvider memberships={merchants}><MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={['/dashboard']}>
+  render(<MerchantProvider memberships={merchants}><MemoryRouter initialEntries={['/dashboard']}>
     <Routes><Route element={<AppLayout />}><Route path="dashboard" element={<CurrentMerchant />} /><Route path="webhooks" element={<p>Webhook destination</p>} /></Route></Routes>
   </MemoryRouter></MerchantProvider>);
 }

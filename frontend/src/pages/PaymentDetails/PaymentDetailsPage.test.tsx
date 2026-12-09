@@ -108,7 +108,7 @@ function mount(retry = 0) {
   render(<QueryClientProvider client={client}>
     <MerchantProvider memberships={DEV_MERCHANTS}>
       <MemoryRouter initialEntries={[`/payments/${paymentId}`]}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+       >
         <MerchantSwitch />
         <Routes><Route path="/payments/:id" element={<PaymentDetailsPage />} /></Routes>
       </MemoryRouter>
