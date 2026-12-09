@@ -17,6 +17,7 @@ public class AccountProvisioningService {
 
     public static final String SYS_CUSTOMER_RECEIVABLE_ACC = "1000-CUSTOMER-RECEIVABLE";
     public static final String SYS_PLATFORM_REVENUE_ACC = "4000-PLATFORM-FEE-REVENUE";
+    public static final String SYS_PAYOUTS_IN_TRANSIT_ACC = "2100-PAYOUTS-IN-TRANSIT";
 
     private final AccountRepository accountRepository;
     private final MerchantRepository merchantRepository;

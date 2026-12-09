@@ -30,6 +30,9 @@ public abstract class AbstractPostgresIntegrationTest {
         securityJdbc.update("DELETE FROM demo_users");
         // Test-only fixture cleanup; runtime has no durable simulator reset API.
         securityJdbc.update("DELETE FROM simulated_authorization_operations");
+        // Payout rows reference journals and merchants that other test classes delete.
+        securityJdbc.update("DELETE FROM payout_items");
+        securityJdbc.update("DELETE FROM payouts");
     }
 
     protected static final PostgreSQLContainer postgres;

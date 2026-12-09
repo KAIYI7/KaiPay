@@ -217,6 +217,86 @@ public class LedgerService {
         );
     }
 
+    /** Simulated payout created: the merchant's balance drops at once, so the same money cannot be paid twice. */
+    @Transactional
+    public Journal recordPayoutCreated(UUID payoutId, Merchant merchant, Account merchantLiability, long amountCents) {
+        if (merchantLiability.getMerchant() == null
+                || !merchantLiability.getMerchant().getId().equals(merchant.getId())
+                || merchantLiability.getAccountType() != AccountType.LIABILITY) {
+            throw new InvalidJournalException("Payout must debit the merchant's own liability account");
+        }
+        return postJournal(
+                JournalSourceType.SETTLEMENT,
+                payoutId.toString(),
+                payoutEventId(payoutId, PayoutStep.CREATED),
+                merchant,
+                "Simulated payout " + payoutId + " created",
+                List.of(
+                        new LedgerEntryRequest(merchantLiability, EntryType.DEBIT, amountCents, merchantLiability.getCurrency()),
+                        new LedgerEntryRequest(payoutsInTransit(), EntryType.CREDIT, amountCents, merchantLiability.getCurrency())
+                )
+        );
+    }
+
+    /** Simulated transfer done: the acquirer receivable pays the merchant's share (owner decision PD-3). */
+    @Transactional
+    public Journal recordPayoutPaid(UUID payoutId, Merchant merchant, long amountCents) {
+        Account inTransit = payoutsInTransit();
+        Account receivable = accountProvisioningService.getOrCreateSystemAccount(
+                AccountProvisioningService.SYS_CUSTOMER_RECEIVABLE_ACC,
+                "Customer Funds Receivable",
+                AccountType.ASSET,
+                inTransit.getCurrency()
+        );
+        return postJournal(
+                JournalSourceType.SETTLEMENT,
+                payoutId.toString(),
+                payoutEventId(payoutId, PayoutStep.PAID),
+                merchant,
+                "Simulated payout " + payoutId + " paid",
+                List.of(
+                        new LedgerEntryRequest(inTransit, EntryType.DEBIT, amountCents, inTransit.getCurrency()),
+                        new LedgerEntryRequest(receivable, EntryType.CREDIT, amountCents, inTransit.getCurrency())
+                )
+        );
+    }
+
+    /** Simulated transfer failed: the money returns to the merchant's balance as a new row, never an edit. */
+    @Transactional
+    public Journal recordPayoutFailed(UUID payoutId, Merchant merchant, long amountCents) {
+        Account inTransit = payoutsInTransit();
+        Account payable = accountProvisioningService.getOrCreateMerchantAccount(
+                merchant, AccountType.LIABILITY, inTransit.getCurrency());
+        return postJournal(
+                JournalSourceType.SETTLEMENT,
+                payoutId.toString(),
+                payoutEventId(payoutId, PayoutStep.FAILED),
+                merchant,
+                "Simulated payout " + payoutId + " failed and returned",
+                List.of(
+                        new LedgerEntryRequest(inTransit, EntryType.DEBIT, amountCents, inTransit.getCurrency()),
+                        new LedgerEntryRequest(payable, EntryType.CREDIT, amountCents, inTransit.getCurrency())
+                )
+        );
+    }
+
+    public Account payoutsInTransit() {
+        return accountProvisioningService.getOrCreateSystemAccount(
+                AccountProvisioningService.SYS_PAYOUTS_IN_TRANSIT_ACC,
+                "Payouts In Transit",
+                AccountType.LIABILITY,
+                com.lky.kaipay.common.MoneyCurrency.MYR
+        );
+    }
+
+    public enum PayoutStep { CREATED, PAID, FAILED }
+
+    /** Deterministic, never NULL: the journal unique key rejects a second journal for the same payout step. */
+    public static UUID payoutEventId(UUID payoutId, PayoutStep step) {
+        return UUID.nameUUIDFromBytes(("kaipay-payout:" + payoutId + ":" + step.name())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     @Transactional(readOnly = true)
     public Optional<Journal> getJournal(UUID id) {
         return journalRepository.findById(id);
