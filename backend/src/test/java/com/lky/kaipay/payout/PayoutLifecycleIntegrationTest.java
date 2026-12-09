@@ -1,0 +1,284 @@
+package com.lky.kaipay.payout;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.ledger.audit.AccountingAuditRequest;
+import com.lky.kaipay.ledger.audit.InternalAccountingAudit;
+import com.lky.kaipay.merchant.domain.Merchant;
+import com.lky.kaipay.payout.domain.PayoutStatus;
+import com.lky.kaipay.payout.service.PayoutService.CreateOutcome;
+import com.lky.kaipay.payout.service.PayoutService.CreateResult;
+import com.lky.kaipay.payout.service.PayoutService.SettleOutcome;
+import com.lky.kaipay.payout.service.PayoutService.SettleResult;
+import org.junit.jupiter.api.Test;
+
+import java.sql.DriverManager;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
+
+    private CreateOutcome only(List<CreateOutcome> outcomes, Merchant merchant) {
+        return outcomes.stream().filter(o -> o.merchantId().equals(merchant.getId())).findFirst().orElseThrow();
+    }
+
+    @Test
+    void captureIsPaidOutThenSettledPaidWithBalancedJournals() {
+        Merchant merchant = merchant("Payout lifecycle");
+        UUID payment = capture(merchant, 10_000, T0.plusSeconds(60));
+        long net = captureNet(10_000);
+        long receivableBefore = systemBalance(RECEIVABLE);
+        Instant cutoff = T0.plusSeconds(3600);
+
+        CreateOutcome created = only(payoutService.createPayouts(cutoff), merchant);
+        assertThat(created.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(created.amountCents()).isEqualTo(net);
+        assertThat(created.itemCount()).isEqualTo(1);
+        assertThat(itemJournals(created.payoutId())).containsExactly(journalOf("PAYMENT_CAPTURE", payment));
+        assertThat(payout(created.payoutId())).containsEntry("status", "PENDING").containsEntry("currency", "MYR");
+        assertThat(liabilityBalance(merchant.getId())).isZero();
+        assertThat(systemBalance(IN_TRANSIT)).isEqualTo(net);
+        assertInvariants();
+
+        // Re-running the same cycle returns the existing payout and posts nothing.
+        CreateOutcome again = only(payoutService.createPayouts(cutoff), merchant);
+        assertThat(again.result()).isEqualTo(CreateResult.EXISTING);
+        assertThat(again.payoutId()).isEqualTo(created.payoutId());
+        assertThat(payoutCount()).isEqualTo(1);
+
+        List<SettleOutcome> settled = payoutService.settle(cutoff, Set.of());
+        assertThat(settled).singleElement().satisfies(s -> {
+            assertThat(s.payoutId()).isEqualTo(created.payoutId());
+            assertThat(s.result()).isEqualTo(SettleResult.PAID);
+        });
+        Map<String, Object> paid = payout(created.payoutId());
+        assertThat(paid).containsEntry("status", "PAID");
+        assertThat(paid.get("paid_journal_id")).isNotNull();
+        assertThat(paid.get("completed_at")).isNotNull();
+        assertThat(systemBalance(IN_TRANSIT)).isZero();
+        // PD-3: the receivable (a debit-normal asset, so its credit-minus-debit sum is negative) is credited by the payout.
+        assertThat(systemBalance(RECEIVABLE)).isEqualTo(receivableBefore + net);
+        assertInvariants();
+
+        // A repeated settle changes nothing.
+        assertThat(payoutService.settle(cutoff, Set.of())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM journals WHERE source_type = 'SETTLEMENT'", Long.class)).isEqualTo(2);
+    }
+
+    @Test
+    void twoCapturesAndARefundBecomeOnePayoutWithThreeLines() {
+        Merchant merchant = merchant("Payout statement");
+        UUID first = capture(merchant, 10_000, T0.plusSeconds(10));
+        UUID second = capture(merchant, 5_000, T0.plusSeconds(20));
+        UUID refund = refund(merchant, first, 3_000, T0.plusSeconds(30));
+        long expected = captureNet(10_000) + captureNet(5_000) - refundNet(3_000);
+        assertThat(liabilityBalance(merchant.getId())).isEqualTo(expected);
+
+        CreateOutcome created = only(payoutService.createPayouts(T0.plusSeconds(60)), merchant);
+        assertThat(created.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(created.amountCents()).isEqualTo(expected);
+        assertThat(itemJournals(created.payoutId())).containsExactly(
+                journalOf("PAYMENT_CAPTURE", first), journalOf("PAYMENT_CAPTURE", second), journalOf("PAYMENT_REFUND", refund));
+        assertThat(jdbc.queryForList("SELECT amount_cents FROM payout_items WHERE payout_id = ? ORDER BY posted_at",
+                Long.class, created.payoutId())).containsExactly(captureNet(10_000), captureNet(5_000), -refundNet(3_000));
+        assertInvariants();
+    }
+
+    @Test
+    void cutoffIsExclusiveAndLaterActivityWaitsForTheNextCycle() {
+        Merchant merchant = merchant("Payout boundary");
+        Instant cutoff = T0.plusSeconds(600);
+        UUID before = capture(merchant, 2_000, cutoff.minusSeconds(1));
+        UUID at = capture(merchant, 3_000, cutoff);
+
+        CreateOutcome first = only(payoutService.createPayouts(cutoff), merchant);
+        assertThat(itemJournals(first.payoutId())).containsExactly(journalOf("PAYMENT_CAPTURE", before));
+        assertThat(liabilityBalance(merchant.getId())).isEqualTo(captureNet(3_000));
+        assertInvariants();
+
+        CreateOutcome next = only(payoutService.createPayouts(cutoff.plus(1, ChronoUnit.DAYS).minusSeconds(3600)), merchant);
+        assertThat(next.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(itemJournals(next.payoutId())).containsExactly(journalOf("PAYMENT_CAPTURE", at));
+        assertThat(liabilityBalance(merchant.getId())).isZero();
+        assertInvariants();
+    }
+
+    @Test
+    void refundAfterPayoutCarriesADeficitThatTheNextCaptureNets() {
+        Merchant merchant = merchant("Payout deficit");
+        UUID payment = capture(merchant, 10_000, T0.plusSeconds(10));
+        Instant cycle1 = T0.plusSeconds(100);
+        UUID payout1 = only(payoutService.createPayouts(cycle1), merchant).payoutId();
+        payoutService.settle(cycle1, Set.of());
+
+        // Full refund after the payout: the merchant's balance goes negative; refunds never check the balance.
+        refund(merchant, payment, 10_000, T0.plusSeconds(200));
+        // The capture was already paid out, so the whole refund share is a deficit.
+        long deficit = -refundNet(10_000);
+        assertThat(liabilityBalance(merchant.getId())).isEqualTo(deficit);
+
+        Instant cycle2 = T0.plusSeconds(300);
+        CreateOutcome carried = only(payoutService.createPayouts(cycle2), merchant);
+        assertThat(carried.result()).isEqualTo(CreateResult.CARRIED_FORWARD);
+        assertThat(carried.amountCents()).isEqualTo(deficit);
+        assertThat(carried.payoutId()).isNull();
+        assertThat(payoutCount()).isEqualTo(1);
+        assertInvariants();
+
+        UUID later = capture(merchant, 20_000, T0.plusSeconds(400));
+        Instant cycle3 = T0.plusSeconds(500);
+        CreateOutcome netted = only(payoutService.createPayouts(cycle3), merchant);
+        assertThat(netted.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(netted.amountCents()).isEqualTo(captureNet(20_000) + deficit).isPositive();
+        assertThat(netted.itemCount()).isEqualTo(2);
+        assertThat(itemJournals(netted.payoutId())).doesNotContain(journalOf("PAYMENT_CAPTURE", payment))
+                .contains(journalOf("PAYMENT_CAPTURE", later));
+        assertThat(netted.payoutId()).isNotEqualTo(payout1);
+        assertThat(liabilityBalance(merchant.getId())).isZero();
+        assertInvariants();
+    }
+
+    @Test
+    void failedPayoutReturnsTheMoneyAndTheNextCyclePaysItAgain() {
+        Merchant merchant = merchant("Payout failure");
+        capture(merchant, 8_000, T0.plusSeconds(10));
+        long net = captureNet(8_000);
+        Instant cycle1 = T0.plusSeconds(100);
+        UUID payout = only(payoutService.createPayouts(cycle1), merchant).payoutId();
+
+        assertThat(payoutService.settle(cycle1, Set.of(payout)))
+                .singleElement().extracting(SettleOutcome::result).isEqualTo(SettleResult.FAILED);
+        Map<String, Object> failed = payout(payout);
+        assertThat(failed).containsEntry("status", "FAILED");
+        assertThat(failed.get("failed_journal_id")).isNotNull();
+        assertThat(failed.get("paid_journal_id")).isNull();
+        assertThat(liabilityBalance(merchant.getId())).isEqualTo(net);
+        assertThat(systemBalance(IN_TRANSIT)).isZero();
+        assertInvariants();
+
+        // Asking to fail or pay it again changes nothing: FAILED is terminal.
+        assertThat(payoutService.settle(cycle1, Set.of(payout)))
+                .singleElement().extracting(SettleOutcome::result).isEqualTo(SettleResult.ALREADY_FAILED);
+        assertThat(payoutService.complete(payout, PayoutStatus.PAID).result()).isEqualTo(SettleResult.ALREADY_FAILED);
+
+        // The returned money is an item of the next cycle (the return journal is re-dated like every fixture).
+        UUID returnJournal = (UUID) failed.get("failed_journal_id");
+        jdbc.update("UPDATE journals SET posted_at = ? WHERE id = ?", java.sql.Timestamp.from(T0.plusSeconds(200)), returnJournal);
+        Instant cycle2 = T0.plusSeconds(300);
+        CreateOutcome retry = only(payoutService.createPayouts(cycle2), merchant);
+        assertThat(retry.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(retry.amountCents()).isEqualTo(net);
+        assertThat(itemJournals(retry.payoutId())).containsExactly(returnJournal);
+        payoutService.settle(cycle2, Set.of());
+        assertThat(liabilityBalance(merchant.getId())).isZero();
+        assertInvariants();
+    }
+
+    @Test
+    void anOlderCutoffAfterANewerOnePaysOnlyLateItemsAndNothingTwice() {
+        Merchant merchant = merchant("Payout late commit");
+        UUID early = capture(merchant, 6_000, T0.plusSeconds(10));
+        Instant newer = T0.plusSeconds(500);
+        Instant older = T0.plusSeconds(100);
+        CreateOutcome first = only(payoutService.createPayouts(newer), merchant);
+        assertThat(itemJournals(first.payoutId())).containsExactly(journalOf("PAYMENT_CAPTURE", early));
+
+        // Nothing unpaid before the older cutoff: no payout.
+        assertThat(only(payoutService.createPayouts(older), merchant).result()).isEqualTo(CreateResult.NOTHING_DUE);
+
+        // A journal dated before both cutoffs that committed after the newer run (a late commit) is paid once.
+        UUID late = capture(merchant, 7_000, T0.plusSeconds(50));
+        assertThat(only(payoutService.createPayouts(newer), merchant).result()).isEqualTo(CreateResult.EXISTING);
+        CreateOutcome lateRun = only(payoutService.createPayouts(older), merchant);
+        assertThat(lateRun.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(itemJournals(lateRun.payoutId())).containsExactly(journalOf("PAYMENT_CAPTURE", late));
+        assertThat(only(payoutService.createPayouts(older), merchant).result()).isEqualTo(CreateResult.EXISTING);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT journal_id) = count(*) FROM payout_items", Boolean.class)).isTrue();
+        assertInvariants();
+    }
+
+    @Test
+    void merchantsAreIsolatedAndANonMyrLiabilityIsSkippedNotConverted() {
+        Merchant a = merchant("Payout merchant A");
+        Merchant b = merchant("Payout merchant B");
+        Merchant historical = merchant("Payout historical USD");
+        capture(a, 10_000, T0.plusSeconds(10));
+        capture(b, 20_000, T0.plusSeconds(10));
+        UUID usdAccount = UUID.randomUUID();
+        jdbc.update("INSERT INTO accounts (id, merchant_id, account_number, account_name, account_type, currency) "
+                + "VALUES (?, ?, ?, 'Historical USD liability', 'LIABILITY', 'USD')", usdAccount, historical.getId(),
+                "2000-MERCHANT-" + historical.getId() + "-LIABILITY");
+
+        List<CreateOutcome> outcomes = payoutService.createPayouts(T0.plusSeconds(60));
+        assertThat(only(outcomes, a).amountCents()).isEqualTo(captureNet(10_000));
+        assertThat(only(outcomes, b).amountCents()).isEqualTo(captureNet(20_000));
+        assertThat(only(outcomes, historical).result()).isEqualTo(CreateResult.SKIPPED_NOT_MYR);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payout_items i JOIN payouts p ON p.id = i.payout_id "
+                + "JOIN journals j ON j.id = i.journal_id WHERE j.merchant_id <> p.merchant_id", Long.class)).isZero();
+        assertInvariants();
+    }
+
+    @Test
+    void invalidRequestsChangeNothing() {
+        Merchant merchant = merchant("Payout validation");
+        capture(merchant, 10_000, T0.plusSeconds(10));
+        Instant cutoff = T0.plusSeconds(60);
+        assertThatThrownBy(() -> payoutService.createPayouts(Instant.now().plusSeconds(3600).truncatedTo(ChronoUnit.SECONDS)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> payoutService.createPayouts(cutoff.plusMillis(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        UUID payout = only(payoutService.createPayouts(cutoff), merchant).payoutId();
+
+        // A payout to fail that is not in the cycle rejects the whole settle before any change.
+        assertThatThrownBy(() -> payoutService.settle(cutoff, Set.of(payout, UUID.randomUUID())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> payoutService.settle(cutoff.plusSeconds(1), Set.of(payout)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> payoutService.complete(payout, PayoutStatus.PENDING))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(payout(payout)).containsEntry("status", "PENDING");
+        assertInvariants();
+    }
+
+    @Test
+    void internalAccountingAuditFindsNothingInconsistentAndDoesNotAssessPayoutJournals() throws Exception {
+        Merchant merchant = merchant("Payout audit");
+        UUID payment = capture(merchant, 10_000, T0.plusSeconds(10));
+        refund(merchant, payment, 2_000, T0.plusSeconds(20));
+        capture(merchant, 3_000, T0.plusSeconds(30));
+        Instant cycle1 = T0.plusSeconds(100);
+        UUID paid = only(payoutService.createPayouts(cycle1), merchant).payoutId();
+        payoutService.settle(cycle1, Set.of());
+        capture(merchant, 4_000, T0.plusSeconds(200));
+        Instant cycle2 = T0.plusSeconds(300);
+        UUID failed = only(payoutService.createPayouts(cycle2), merchant).payoutId();
+        payoutService.settle(cycle2, Set.of(failed));
+        // Date the payout journals inside the audit window.
+        jdbc.update("UPDATE journals SET posted_at = ? WHERE source_type = 'SETTLEMENT'", java.sql.Timestamp.from(T0.plusSeconds(400)));
+        assertInvariants();
+
+        JsonNode report;
+        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            report = new ObjectMapper().readTree(new InternalAccountingAudit().run(connection,
+                    new AccountingAuditRequest(merchant.getId(), T0.minusSeconds(3600), T0.plusSeconds(3600)), "payout-test"));
+        }
+        int settlementJournals = 0;
+        for (JsonNode observation : report.path("observations")) {
+            assertThat(observation.path("classification").asText()).as(observation.toString()).isNotEqualTo("INCONSISTENT");
+            if (observation.path("kind").asText().equals("JOURNAL")
+                    && observation.path("evidence").path("sourceType").asText().equals("OTHER")) {
+                settlementJournals++;
+                assertThat(observation.path("classification").asText()).isEqualTo("NOT_ASSESSED");
+            }
+        }
+        assertThat(settlementJournals).as("create+paid and create+failed journals").isEqualTo(4);
+        assertThat(paid).isNotEqualTo(failed);
+    }
+}
