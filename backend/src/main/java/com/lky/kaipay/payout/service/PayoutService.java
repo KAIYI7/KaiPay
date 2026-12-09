@@ -36,8 +36,8 @@ import java.util.UUID;
  * Simulated merchant payouts (option B, itemized). No bank, file or real transfer exists.
  *
  * <p>Create: one transaction per merchant locks the merchant's liability account row, re-checks the
- * {@code (merchant, cutoff)} cycle key, selects the unpaid journals posted before the cutoff, posts the create
- * journal and writes the payout with its items. Settle: one transaction per payout locks the payout row, checks it
+ * {@code (merchant, cutoff)} cycle key, holds (skips) a merchant that is not ACTIVE, selects the unpaid journals
+ * posted before the cutoff, posts the create journal and writes the payout with its items. Settle: one transaction per payout locks the payout row, checks it
  * is still PENDING and posts exactly one terminal journal. A crash between the two leaves PENDING payouts, which a
  * later settle finishes.
  */
@@ -69,8 +69,12 @@ public class PayoutService {
         this.clock = Clock.systemUTC();
     }
 
-    /** ERROR: this merchant's transaction rolled back; other merchants are unaffected and a re-run retries it. */
-    public enum CreateResult { CREATED, EXISTING, NOTHING_DUE, CARRIED_FORWARD, SKIPPED_NOT_MYR, ERROR }
+    /**
+     * SKIPPED_NOT_ACTIVE: the merchant is SUSPENDED or INACTIVE, so its balance is held (nothing is posted) and paid
+     * by the first run after it is ACTIVE again. ERROR: this merchant's transaction rolled back; other merchants are
+     * unaffected and a re-run retries it.
+     */
+    public enum CreateResult { CREATED, EXISTING, NOTHING_DUE, CARRIED_FORWARD, SKIPPED_NOT_MYR, SKIPPED_NOT_ACTIVE, ERROR }
 
     /**
      * amountCents is the payout amount, or the non-positive net that carries forward; null when not applicable.
@@ -136,6 +140,13 @@ public class PayoutService {
             Payout payout = existing.get();
             return new CreateOutcome(merchantId, CreateResult.EXISTING, payout.getId(), payout.getAmountCents(),
                     payout.getItemCount());
+        }
+        if (!merchant.isActive()) {
+            // Hold: like payments, logins and webhooks, nothing flows to a SUSPENDED or INACTIVE merchant. The items
+            // stay unpaid, so the balance carries forward intact. PENDING payouts created earlier still settle. The
+            // status is read, not locked: a suspension committed while this run is past this check lets this run's
+            // payout through, and it settles normally (status changes only by operator SQL).
+            return new CreateOutcome(merchantId, CreateResult.SKIPPED_NOT_ACTIVE, null, null, 0);
         }
 
         List<UnpaidJournal> unpaid = payoutItemRepository.findUnpaidJournals(accountId, cutoff);

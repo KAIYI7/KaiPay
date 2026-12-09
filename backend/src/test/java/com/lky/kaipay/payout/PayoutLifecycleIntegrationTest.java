@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
 
@@ -222,6 +223,114 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
         assertThat(only(outcomes, historical).result()).isEqualTo(CreateResult.SKIPPED_NOT_MYR);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payout_items i JOIN payouts p ON p.id = i.payout_id "
                 + "JOIN journals j ON j.id = i.journal_id WHERE j.merchant_id <> p.merchant_id", Long.class)).isZero();
+        assertInvariants();
+    }
+
+    private void setStatus(Merchant merchant, String status) {
+        assertThat(jdbc.update("UPDATE merchants SET status = ? WHERE id = ?", status, merchant.getId())).isEqualTo(1);
+    }
+
+    @Test
+    void nonActiveMerchantsAreHeldAndPaidInFullAfterReactivation() {
+        Merchant suspended = merchant("Payout suspended");
+        Merchant inactive = merchant("Payout inactive");
+        Merchant active = merchant("Payout active neighbour");
+        UUID heldCapture = capture(suspended, 10_000, T0.plusSeconds(10));
+        capture(inactive, 7_000, T0.plusSeconds(10));
+        capture(active, 5_000, T0.plusSeconds(10));
+        setStatus(suspended, "SUSPENDED");
+        setStatus(inactive, "INACTIVE");
+        long inTransitBefore = systemBalance(IN_TRANSIT);
+
+        Instant cycle1 = T0.plusSeconds(100);
+        List<CreateOutcome> outcomes = payoutService.createPayouts(cycle1);
+        for (Merchant held : List.of(suspended, inactive)) {
+            CreateOutcome outcome = only(outcomes, held);
+            assertThat(outcome.result()).isEqualTo(CreateResult.SKIPPED_NOT_ACTIVE);
+            assertThat(outcome.payoutId()).isNull();
+            assertThat(outcome.amountCents()).isNull();
+            assertThat(outcome.itemCount()).isZero();
+        }
+        assertThat(only(outcomes, active).result()).isEqualTo(CreateResult.CREATED);
+        assertThat(liabilityBalance(suspended.getId())).isEqualTo(captureNet(10_000));
+        assertThat(liabilityBalance(inactive.getId())).isEqualTo(captureNet(7_000));
+        assertThat(systemBalance(IN_TRANSIT)).isEqualTo(inTransitBefore + captureNet(5_000));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payouts WHERE merchant_id IN (?, ?)", Long.class,
+                suspended.getId(), inactive.getId())).isZero();
+        assertInvariants();
+        // A re-run of the held cycle stays held and posts nothing.
+        assertThat(only(payoutService.createPayouts(cycle1), suspended).result()).isEqualTo(CreateResult.SKIPPED_NOT_ACTIVE);
+        assertThat(payoutCount()).isEqualTo(1);
+
+        // Held across a second cycle: new activity joins the held balance. The fixture captures through the service,
+        // which has no status gate (only the API layers block a non-ACTIVE merchant); it stands for activity that
+        // still reaches the ledger while suspended, such as a late-committing capture.
+        UUID laterCapture = capture(suspended, 4_000, T0.plusSeconds(200));
+        Instant cycle2 = T0.plusSeconds(300);
+        assertThat(only(payoutService.createPayouts(cycle2), suspended).result()).isEqualTo(CreateResult.SKIPPED_NOT_ACTIVE);
+
+        // Reactivated: the next run pays everything held, in one payout.
+        setStatus(suspended, "ACTIVE");
+        Instant cycle3 = T0.plusSeconds(400);
+        CreateOutcome released = only(payoutService.createPayouts(cycle3), suspended);
+        assertThat(released.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(released.amountCents()).isEqualTo(captureNet(10_000) + captureNet(4_000));
+        assertThat(itemJournals(released.payoutId())).containsExactly(
+                journalOf("PAYMENT_CAPTURE", heldCapture), journalOf("PAYMENT_CAPTURE", laterCapture));
+        assertThat(liabilityBalance(suspended.getId())).isZero();
+        // The INACTIVE merchant is still held.
+        assertThat(only(payoutService.createPayouts(cycle3), inactive).result()).isEqualTo(CreateResult.SKIPPED_NOT_ACTIVE);
+        assertThat(liabilityBalance(inactive.getId())).isEqualTo(captureNet(7_000));
+        assertInvariants();
+    }
+
+    @Test
+    void aCycleCreatedBeforeASuspensionIsReportedAsExisting() {
+        Merchant merchant = merchant("Payout existing then suspended");
+        capture(merchant, 10_000, T0.plusSeconds(10));
+        Instant cutoff = T0.plusSeconds(100);
+        UUID payout = only(payoutService.createPayouts(cutoff), merchant).payoutId();
+        setStatus(merchant, "SUSPENDED");
+
+        CreateOutcome again = only(payoutService.createPayouts(cutoff), merchant);
+        assertThat(again.result()).isEqualTo(CreateResult.EXISTING);
+        assertThat(again.payoutId()).isEqualTo(payout);
+        assertInvariants();
+    }
+
+    @Test
+    void pendingPayoutsStillSettleAfterTheMerchantIsSuspended() {
+        Merchant paidMerchant = merchant("Payout suspended then paid");
+        Merchant failedMerchant = merchant("Payout suspended then failed");
+        capture(paidMerchant, 10_000, T0.plusSeconds(10));
+        capture(failedMerchant, 6_000, T0.plusSeconds(10));
+        Instant cutoff = T0.plusSeconds(100);
+        List<CreateOutcome> created = payoutService.createPayouts(cutoff);
+        UUID toPay = only(created, paidMerchant).payoutId();
+        UUID toFail = only(created, failedMerchant).payoutId();
+        setStatus(paidMerchant, "SUSPENDED");
+        setStatus(failedMerchant, "INACTIVE");
+
+        List<SettleOutcome> settled = payoutService.settle(cutoff, Set.of(toFail));
+        assertThat(settled).extracting(SettleOutcome::payoutId, SettleOutcome::result)
+                .containsExactlyInAnyOrder(tuple(toPay, SettleResult.PAID), tuple(toFail, SettleResult.FAILED));
+        assertThat(systemBalance(IN_TRANSIT)).isZero();
+        assertThat(liabilityBalance(paidMerchant.getId())).isZero();
+        // The failed return goes back to the held balance and is not paid while the merchant is not ACTIVE.
+        assertThat(liabilityBalance(failedMerchant.getId())).isEqualTo(captureNet(6_000));
+        UUID returnJournal = (UUID) payout(toFail).get("failed_journal_id");
+        jdbc.update("UPDATE journals SET posted_at = ? WHERE id = ?", java.sql.Timestamp.from(T0.plusSeconds(200)), returnJournal);
+        assertThat(only(payoutService.createPayouts(T0.plusSeconds(300)), failedMerchant).result())
+                .isEqualTo(CreateResult.SKIPPED_NOT_ACTIVE);
+        assertInvariants();
+
+        // Reactivated: the held return is paid by the next run.
+        setStatus(failedMerchant, "ACTIVE");
+        CreateOutcome retry = only(payoutService.createPayouts(T0.plusSeconds(400)), failedMerchant);
+        assertThat(retry.result()).isEqualTo(CreateResult.CREATED);
+        assertThat(retry.amountCents()).isEqualTo(captureNet(6_000));
+        assertThat(itemJournals(retry.payoutId())).containsExactly(returnJournal);
+        assertThat(liabilityBalance(failedMerchant.getId())).isZero();
         assertInvariants();
     }
 
