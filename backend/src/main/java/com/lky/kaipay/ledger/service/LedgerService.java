@@ -238,7 +238,7 @@ public class LedgerService {
         );
     }
 
-    /** Simulated transfer done: the acquirer receivable pays the merchant's share (owner decision PD-3). */
+    /** Simulated transfer done: the acquirer receivable pays the merchant's share directly. */
     @Transactional
     public Journal recordPayoutPaid(UUID payoutId, Merchant merchant, long amountCents) {
         Account inTransit = payoutsInTransit();

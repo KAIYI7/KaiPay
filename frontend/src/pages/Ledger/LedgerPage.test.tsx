@@ -37,7 +37,7 @@ describe('ledger currency displays', () => {
   ] as const)('offers payment navigation only for merchant capture sources ($role/$source)', async ({ role, source, linked }) => {
     auth.roles = [role];
     vi.spyOn(ledgerApi, 'getMerchantBalance').mockResolvedValue({ merchantId: DEV_MERCHANTS[0].id, currency: 'MYR',
-      availableBalanceCents: 0, pendingSettlementCents: 0, totalVolumeCents: 0, totalFeesCents: 0, totalRefundsCents: 0 });
+      availableBalanceCents: 0, inTransitCents: 0, pendingSettlementCents: 0, totalVolumeCents: 0, totalFeesCents: 0, totalRefundsCents: 0 });
     mount({ ...journal(), sourceType: source });
     await screen.findByText('J-HISTORICAL');
     const links = () => Array.from(document.querySelectorAll('a[href="/payments/payment"]'));

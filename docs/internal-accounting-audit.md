@@ -21,7 +21,7 @@ com.lky.kaipay.ledger.audit.InternalAccountingAuditCli <merchantUUID> <fromInclu
 For the packaged application, select the standalone main without starting the application:
 
 ```text
-java -Dloader.main=com.lky.kaipay.ledger.audit.InternalAccountingAuditCli -cp backend/target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher <merchantUUID> <fromInclusive> <cutoffExclusive>
+java "-Dloader.main=com.lky.kaipay.ledger.audit.InternalAccountingAuditCli" -cp backend/target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher <merchantUUID> <fromInclusive> <cutoffExclusive>
 ```
 
 Use UTC timestamps at microsecond precision, an increasing interval of at most seven days, and a cutoff no later than observation. Unlike authorization reconciliation, there is no five-minute finalization grace: capture and completed-refund posting are committed atomically with their financial records. A fresh connection is required. The command enforces a PostgreSQL read-only REPEATABLE READ transaction even if an operator accidentally supplies a more privileged login.

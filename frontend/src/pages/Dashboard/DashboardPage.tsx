@@ -8,6 +8,7 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { Spinner } from '../../components/common/Spinner';
+import { MerchantBalanceFigure } from '../../components/ledger/MerchantBalanceFigure';
 import { formatCentsToCurrency, formatDate, truncateId } from '../../utils/formatters';
 import {
   Wallet,
@@ -106,7 +107,7 @@ export const DashboardPage: React.FC = () => {
       <details className="text-sm text-slate-400 border-b border-slate-800 pb-4">
         <summary className="text-slate-300">Simulation &amp; merchant context</summary>
         <div className="mt-3 space-y-2 max-w-prose">
-          <p>Simulated payments only; no real money movement or payout facility.</p>
+          <p>Simulated payments and payouts only; no real money movement.</p>
           <p>Authenticated merchant membership: <span className="text-slate-200">{activeMerchant.name}</span>.</p>
           <p>Tenant UUID: <code className="text-slate-300 select-all">{activeMerchant.id}</code></p>
           <p>Server-checked membership scopes <code className="text-emerald-300">X-Merchant-Id</code>.</p>
@@ -115,7 +116,7 @@ export const DashboardPage: React.FC = () => {
 
       {/* Top Financial Overview KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* 1. Available Payout Balance */}
+        {/* 1. Merchant Balance */}
         <Card className="relative overflow-hidden border-emerald-500/30 bg-gradient-to-b from-emerald-950/25 via-slate-800/90 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Merchant Balance (MYR only)</span>
@@ -132,14 +133,7 @@ export const DashboardPage: React.FC = () => {
               Error: {(balanceError as Error)?.message || 'Failed to load'}
             </div>
           ) : (
-            <div className="mt-2">
-              <div className="text-3xl font-bold tabular-nums text-emerald-400 tracking-tight">
-                {formatCentsToCurrency(balance?.availableBalanceCents ?? 0, balance?.currency || 'MYR')}
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Simulated ledger balance; no payout facility
-              </p>
-            </div>
+            <MerchantBalanceFigure balance={balance} className="text-3xl font-bold tabular-nums tracking-tight" />
           )}
         </Card>
 

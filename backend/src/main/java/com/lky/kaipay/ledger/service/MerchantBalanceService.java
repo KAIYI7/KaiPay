@@ -9,10 +9,12 @@ import com.lky.kaipay.ledger.repository.LedgerEntryRepository;
 import com.lky.kaipay.merchant.domain.Merchant;
 import com.lky.kaipay.merchant.repository.MerchantRepository;
 import com.lky.kaipay.payment.repository.PaymentRepository;
+import com.lky.kaipay.payout.repository.PayoutRepository;
 import com.lky.kaipay.refund.repository.RefundRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -27,8 +29,10 @@ public class MerchantBalanceService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final PaymentRepository paymentRepository;
     private final RefundRepository refundRepository;
+    private final PayoutRepository payoutRepository;
 
-    @Transactional(readOnly = true)
+    /** One snapshot for every figure: a payout moves money from the balance to in-transit between statements. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MerchantBalanceResponse getMerchantBalance(UUID merchantId) {
         log.info("Calculating merchant balance projection for merchant: {}", merchantId);
 
@@ -45,6 +49,9 @@ public class MerchantBalanceService {
         Long balance = myrAccount ? ledgerEntryRepository.calculateAccountBalance(payableAccount.getId()) : null;
         long availableBalanceCents = balance != null ? balance : 0L;
 
+        Long inTransit = payoutRepository.sumPendingByMerchantId(merchantId);
+        long inTransitCents = inTransit != null ? inTransit : 0L;
+
         Long pendingSettlement = paymentRepository.sumPendingSettlementByMerchantId(merchantId);
         long pendingSettlementCents = pendingSettlement != null ? pendingSettlement : 0L;
 
@@ -59,12 +66,13 @@ public class MerchantBalanceService {
 
         String currency = com.lky.kaipay.common.MoneyCurrency.MYR;
 
-        log.debug("Merchant balance calculated: merchantId={}, availableBalance={}, pendingSettlement={}, totalVolume={}, totalFees={}, totalRefunds={}",
-                merchantId, availableBalanceCents, pendingSettlementCents, totalVolumeCents, totalFeesCents, totalRefundsCents);
+        log.debug("Merchant balance calculated: merchantId={}, availableBalance={}, inTransit={}, pendingSettlement={}, totalVolume={}, totalFees={}, totalRefunds={}",
+                merchantId, availableBalanceCents, inTransitCents, pendingSettlementCents, totalVolumeCents, totalFeesCents, totalRefundsCents);
 
         return MerchantBalanceResponse.builder()
                 .merchantId(merchant.getId())
                 .availableBalanceCents(availableBalanceCents)
+                .inTransitCents(inTransitCents)
                 .pendingSettlementCents(pendingSettlementCents)
                 .totalVolumeCents(totalVolumeCents)
                 .totalFeesCents(totalFeesCents)

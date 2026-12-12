@@ -42,7 +42,7 @@ class Server {
       } else if (request.path === '/v1/private') resolve(response('private-' + this.current?.username));
       else if (request.path === '/v1/mutate') { expect(request.headers.get('X-CSRF-TOKEN')).toBe(this.csrf); resolve(response('mutation-' + this.current?.username)); }
       else if (request.path.startsWith('/v1/events') || request.path.startsWith('/v1/ledger/journals')) resolve(response({ content: [], totalElements: 0 }));
-      else if (request.path.startsWith('/v1/payments')) resolve(response({ content: [], totalElements: 0 }));
+      else if (request.path.startsWith('/v1/payments') || request.path.startsWith('/v1/payouts')) resolve(response({ content: [], totalElements: 0 }));
       else if (request.path === '/v1/ledger/balance') resolve(response({ availableBalanceCents: 0, currency: 'MYR' }));
       else throw new Error('Unexpected route: ' + request.path);
     })));
@@ -194,6 +194,18 @@ describe('session integration and principal cache lifetime', () => {
     expect(server.requests.every((request) => !request.headers.has('X-Merchant-Id'))).toBe(true);
     expect(server.requests.some((request) => request.path === '/v1/ledger/balance')).toBe(false);
     expect(screen.queryByText('Payments')).toBeNull(); expect(screen.getByText('DLT Explorer')).toBeTruthy();
+  });
+  it('routes each role to its own payouts page', async () => {
+    const server = new Server(); server.current = { id: 'admin', username: 'operator', roles: ['ADMIN'], merchants: [] };
+    window.history.replaceState({}, '', '/admin/payouts'); render(<App />);
+    expect((await screen.findByRole('link', { name: 'Payouts' })).getAttribute('href')).toBe('/admin/payouts');
+    expect(await screen.findByLabelText('Merchant UUID')).toBeTruthy();
+    expect(server.requests.some((request) => request.path.includes('/payouts'))).toBe(false);
+    cleanup(); resetSessionTransport(); server.current = user('alice');
+    window.history.replaceState({}, '', '/payouts'); render(<App />);
+    expect((await screen.findByRole('link', { name: 'Payouts' })).getAttribute('href')).toBe('/payouts');
+    await waitFor(() => expect(server.requests.some((request) => request.path.startsWith('/v1/payouts?'))).toBe(true));
+    expect(server.requests.some((request) => request.path.startsWith('/v1/admin/payouts'))).toBe(false);
   });
   it('denies direct merchant navigation for admin before any merchant API request', async () => {
     const server = new Server(); server.current = { id: 'admin', username: 'operator', roles: ['ADMIN'], merchants: [] };

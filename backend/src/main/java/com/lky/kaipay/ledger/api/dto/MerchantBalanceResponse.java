@@ -16,7 +16,10 @@ import java.util.UUID;
 public class MerchantBalanceResponse {
 
     private UUID merchantId;
+    /** The merchant's ledger balance not yet paid out; negative when refunds exceed unpaid earnings. */
     private long availableBalanceCents;
+    /** PENDING simulated payouts: already out of the balance, not yet PAID or returned. */
+    private long inTransitCents;
     private long pendingSettlementCents;
     private long totalVolumeCents;
     private long totalFeesCents;
