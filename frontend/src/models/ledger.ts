@@ -30,7 +30,10 @@ export interface Journal {
 
 export interface MerchantBalance {
   merchantId: string;
+  /** Not yet paid out; negative when refunds exceed unpaid earnings. */
   availableBalanceCents: number;
+  /** PENDING simulated payouts, already out of the balance. */
+  inTransitCents: number;
   pendingSettlementCents: number;
   totalVolumeCents: number;
   totalFeesCents: number;

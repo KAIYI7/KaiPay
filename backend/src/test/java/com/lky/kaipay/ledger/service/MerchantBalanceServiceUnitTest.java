@@ -10,6 +10,7 @@ import com.lky.kaipay.merchant.domain.Merchant;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.merchant.repository.MerchantRepository;
 import com.lky.kaipay.payment.repository.PaymentRepository;
+import com.lky.kaipay.payout.repository.PayoutRepository;
 import com.lky.kaipay.refund.repository.RefundRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -48,6 +49,9 @@ class MerchantBalanceServiceUnitTest {
 
     @Mock
     private RefundRepository refundRepository;
+
+    @Mock
+    private PayoutRepository payoutRepository;
 
     @InjectMocks
     private MerchantBalanceService merchantBalanceService;
@@ -88,6 +92,7 @@ class MerchantBalanceServiceUnitTest {
                     .thenReturn(Optional.of(payableAccount));
             when(ledgerEntryRepository.calculateAccountBalance(payableAccount.getId())).thenReturn(9680L);
             when(paymentRepository.sumPendingSettlementByMerchantId(merchantId)).thenReturn(5000L);
+            when(payoutRepository.sumPendingByMerchantId(merchantId)).thenReturn(1200L);
             when(paymentRepository.sumSuccessfulVolumeByMerchantId(merchantId)).thenReturn(10000L);
             when(ledgerEntryRepository.calculateMerchantFees(merchantId)).thenReturn(320L);
             when(refundRepository.sumRefundsByMerchantId(merchantId)).thenReturn(0L);
@@ -98,6 +103,7 @@ class MerchantBalanceServiceUnitTest {
             assertThat(response.getMerchantId()).isEqualTo(merchantId);
             assertThat(response.getAvailableBalanceCents()).isEqualTo(9680L);
             assertThat(response.getPendingSettlementCents()).isEqualTo(5000L);
+            assertThat(response.getInTransitCents()).isEqualTo(1200L);
             assertThat(response.getTotalVolumeCents()).isEqualTo(10000L);
             assertThat(response.getTotalFeesCents()).isEqualTo(320L);
             assertThat(response.getTotalRefundsCents()).isEqualTo(0L);

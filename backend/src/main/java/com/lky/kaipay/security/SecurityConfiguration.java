@@ -64,6 +64,9 @@ public class SecurityConfiguration {
                             "/v1/reconciliation/runs/*/observations").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.GET, "/v1/admin/reconciliation/runs", "/v1/admin/reconciliation/runs/*",
                             "/v1/admin/reconciliation/runs/*/observations").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/v1/payouts", "/v1/payouts/*", "/v1/payouts/*/items").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.GET, "/v1/admin/payouts", "/v1/admin/payouts/*",
+                            "/v1/admin/payouts/*/items").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/*/capture", "/v1/payments/*/refunds").hasRole("MERCHANT")
                     .anyRequest().denyAll())
             .formLogin(login -> login.loginPage("/v1/auth/login").loginProcessingUrl("/v1/auth/login")

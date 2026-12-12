@@ -11,6 +11,7 @@ import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
+import { MerchantBalanceFigure } from '../../components/ledger/MerchantBalanceFigure';
 import { formatCentsToCurrency, formatDate, truncateId } from '../../utils/formatters';
 import { formatJournalTotal, isJournalBalanced } from '../../utils/ledger';
 import {
@@ -215,7 +216,7 @@ const LedgerExplorer: React.FC = () => {
                 </Badge>
               </div>
               <p className="text-slate-400 text-xs mt-0.5">
-                Capture and refund operations post balanced journals across Asset (1000 Customer Receivable), Liability (2000 Merchant Liability), and Revenue (4000 Platform Fee) accounts. Authorization alone posts no journal.
+                Capture and refund operations post balanced journals across Asset (1000 Customer Receivable), Liability (2000 Merchant Liability), and Revenue (4000 Platform Fee) accounts. Simulated payouts move the merchant liability through 2100 Payouts In Transit. Authorization alone posts no journal.
               </p>
             </div>
           </div>
@@ -231,7 +232,7 @@ const LedgerExplorer: React.FC = () => {
 
       {/* Real-time Merchant Financial Balance Cards */}
       {!isAdmin && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Available Payout Balance */}
+        {/* Merchant Balance */}
         <Card className="relative overflow-hidden border-emerald-500/30 bg-gradient-to-b from-emerald-950/20 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
             <span>Merchant Balance (MYR only)</span>
@@ -246,14 +247,7 @@ const LedgerExplorer: React.FC = () => {
           ) : isBalanceError ? (
             <div className="text-xs text-rose-400 mt-2">Error loading balance</div>
           ) : (
-            <div className="mt-2">
-              <div className="text-2xl font-bold font-mono text-emerald-400">
-                {formatCentsToCurrency(balance?.availableBalanceCents ?? 0, balance?.currency || 'MYR')}
-              </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Simulated ledger balance; no payout facility
-              </p>
-            </div>
+            <MerchantBalanceFigure balance={balance} className="text-2xl font-bold font-mono" />
           )}
         </Card>
 
@@ -367,7 +361,7 @@ const LedgerExplorer: React.FC = () => {
             <BookOpen className="w-10 h-10 text-slate-600 mx-auto mb-2.5 opacity-50" />
             <p className="text-sm font-medium text-slate-300">No financial journals found</p>
             <p className="text-xs text-slate-400 mt-1">
-              Journals are automatically created when authorized payments are captured or refunds are executed.
+              Journals are automatically created when authorized payments are captured, refunds are executed or simulated payouts run.
             </p>
             {!isAdmin && <div className="mt-4">
               <Link to="/payments">

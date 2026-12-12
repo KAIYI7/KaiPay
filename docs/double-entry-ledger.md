@@ -1,6 +1,6 @@
 # Double-entry ledger and accounting invariants
 
-KaiPay records simulated capture/refund accounting in journals and ledger entries rather than updating a stored balance scalar. New activity uses MYR integer minor units: 100 sen = RM1.00. This is an application accounting model, not a real acquiring, clearing, settlement or payout integration, and no accounting-standard or security certification is claimed.
+KaiPay records simulated capture, refund and payout accounting in journals and ledger entries rather than updating a stored balance scalar. New activity uses MYR integer minor units: 100 sen = RM1.00. This is an application accounting model, not a real acquiring, clearing, settlement or payout integration, and no accounting-standard or security certification is claimed.
 
 ## Posting invariants
 
@@ -19,11 +19,12 @@ The cross-row balance check is application validation, not a database constraint
 
 | Account number | Type / scope | Role in this simulation |
 | --- | --- | --- |
-| `1000-CUSTOMER-RECEIVABLE` | ASSET, system | Debited for captured gross, credited for refunds. |
-| `2000-MERCHANT-{UUID}-LIABILITY` | LIABILITY, merchant | Credited for captured net, debited for the merchant refund share. |
+| `1000-CUSTOMER-RECEIVABLE` | ASSET, system | Debited for captured gross, credited for refunds and completed simulated payouts. |
+| `2000-MERCHANT-{UUID}-LIABILITY` | LIABILITY, merchant | Credited for captured net and returned payouts, debited for the merchant refund share and new payouts. |
+| `2100-PAYOUTS-IN-TRANSIT` | LIABILITY, system | Credited when a simulated payout is created, debited when it completes or fails. |
 | `4000-PLATFORM-FEE-REVENUE` | REVENUE, system | Credited for capture fees, debited for the refunded percentage component. |
 
-These names represent simulated obligations, not evidence of funds at a bank or an implemented settlement/payout workflow. Historical non-MYR records remain in their original currency and are not relabelled or converted.
+These names represent simulated obligations, not evidence of funds at a bank or of real settlement. Historical non-MYR records remain in their original currency and are not relabelled or converted.
 
 ## Capture and refund examples
 
@@ -65,6 +66,18 @@ A single full RM100.00 refund reverses RM2.90 of fee and debits the merchant RM9
 
 The minus-30-sen example is not a universal formula for all payment sizes or refund splits. Capture fees are capped at gross for small payments, and independently rounded partial refunds can differ from a single full refund. Zero-value journal lines are omitted, so a journal does not always have exactly three entries. Each actual journal must remain balanced.
 
+## Payout journals
+
+A [simulated payout](payouts.md) posts two balanced `SETTLEMENT` journals: one when it is created and one when it completes or fails. For the RM96.80 merchant share above:
+
+| Step | Debit | Credit | Amount (MYR) |
+| --- | --- | --- | --- |
+| Created | Merchant liability | Payouts in transit | RM96.80 |
+| Paid | Payouts in transit | Customer receivable | RM96.80 |
+| Failed, instead of paid | Payouts in transit | Merchant liability | RM96.80 |
+
+Crediting the receivable represents the simulated acquirer paying the merchant's share directly, so KaiPay models no cash account.
+
 ## Concurrency and balance projections
 
 Refunds lock the owned parent payment with `PESSIMISTIC_WRITE` before checking its refundable state and completed refund total. Competing refund operations on that payment serialize, so a later request reassesses the remaining amount after the earlier transaction. Idempotency and database constraints provide additional duplicate-request protection. See [RefundService](../backend/src/main/java/com/lky/kaipay/refund/service/RefundService.java) and [PaymentRepository](../backend/src/main/java/com/lky/kaipay/payment/repository/PaymentRepository.java).
@@ -73,8 +86,8 @@ Balances are derived through [LedgerEntryRepository](../backend/src/main/java/co
 
 ## Two distinct assessment capabilities
 
-[Authorization reconciliation](reconciliation.md) compares retained simulator authorization evidence to payment records and stores immutable bounded reports visible to merchant/ADMIN sessions. It does not assess capture/refund journals.
+[Authorization reconciliation](reconciliation.md) compares retained simulator authorization evidence to payment records and stores immutable bounded reports visible to merchant/ADMIN sessions. It does not assess capture, refund or payout journals.
 
-The [internal accounting consistency audit](internal-accounting-audit.md) is a separate transient read-only operator CLI. It checks retained capture/refund/journal/entry relationships, ownership, role, currency and source gross amounts. It adds no UI, HTTP endpoint, persistent report tables or scheduler. Fee allocation is outside its assessment: a balanced but incorrectly split fee can pass those structural checks. Neither assessment repairs financial records or proves provider acceptance or settlement.
+The [internal accounting consistency audit](internal-accounting-audit.md) is a separate transient read-only operator CLI. It checks retained capture/refund/journal/entry relationships, ownership, role, currency and source gross amounts. It adds no UI, HTTP endpoint, persistent report tables or scheduler. Structurally sound payout journals are reported as `NOT_ASSESSED`. Fee allocation is outside its assessment: a balanced but incorrectly split fee can pass those structural checks. Neither assessment repairs financial records or proves provider acceptance or settlement.
 
 [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java) exercises bounded database-backed posting scenarios. Tests establish their assertions, not a universal proof of accounting correctness or privileged-write immutability.

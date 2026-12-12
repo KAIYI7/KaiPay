@@ -172,7 +172,7 @@ public abstract class AbstractPayoutIntegrationTest extends AbstractPostgresInte
     }
 
     /**
-     * The B invariants, computed in SQL independently of the service's selection query:
+     * The payout invariants, computed in SQL independently of the service's selection query:
      * every journal balances; each merchant's liability balance equals the sum of its unpaid items; in-transit
      * equals the sum of PENDING payouts; each payout equals the sum of its items and its create journal; and each
      * payout has exactly the SETTLEMENT journals its status implies.

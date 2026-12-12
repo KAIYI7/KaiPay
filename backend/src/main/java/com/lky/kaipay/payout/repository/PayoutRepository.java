@@ -20,6 +20,10 @@ public interface PayoutRepository extends JpaRepository<Payout, UUID> {
 
     List<Payout> findByCutoffOrderByIdAsc(Instant cutoff);
 
+    /** Money already taken out of the merchant's balance whose simulated transfer is not complete. */
+    @Query("SELECT COALESCE(SUM(p.amountCents), 0L) FROM Payout p WHERE p.merchantId = :merchantId AND p.status = 'PENDING'")
+    Long sumPendingByMerchantId(@Param("merchantId") UUID merchantId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Payout p WHERE p.id = :id")
     Optional<Payout> findByIdForUpdate(@Param("id") UUID id);

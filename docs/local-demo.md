@@ -4,20 +4,21 @@ KaiPay demonstrates simulated payments in a local environment. There is no hoste
 
 ## Prepare a disposable environment
 
-Use a fresh local database with synthetic data, separate from any retained financial dataset. Starting the backend applies pending V1–V11 migrations to its configured database; do not point a demonstration at retained data without a separate upgrade plan. Follow the [root setup instructions](../README.md#8-running-the-project) and [backend configuration and individual account provisioning](../backend/README.md). Use JDK 21, the explicit `local` profile and loopback access. Keep Kafka/data management ports private.
+Use a fresh local database with synthetic data, separate from any retained financial dataset. Starting the backend applies pending V1–V12 migrations to its configured database; do not point a demonstration at retained data without a separate upgrade plan. Follow the [root setup instructions](../README.md#8-running-the-project) and [backend configuration and individual account provisioning](../backend/README.md). Use JDK 21, the explicit `local` profile and loopback access. Keep Kafka/data management ports private.
 
 The operator provisions a MERCHANT account with an assigned merchant and, separately, an ADMIN account for diagnostics. Startup seeds synthetic merchants/customers but creates no login accounts. Use a synthetic customer belonging to the selected merchant; the sandbox offers hints for known seed data and accepts a customer UUID for other provisioned merchants. Obtain each account privately from the operator; never embed credentials in screenshots, URLs or this guide.
 
 ## Merchant walkthrough
 
-1. Sign in as a merchant. The merchant selector lists only assigned memberships. **Dashboard** shows MYR ledger projections and recent payments, not real funds available for payout.
+1. Sign in as a merchant. The merchant selector lists only assigned memberships. **Dashboard** shows MYR ledger projections and recent payments, not real funds.
 2. Open **Testing Sandbox**. Submit **RM50.00** for an owned synthetic customer. The backend commits `CREATED` plus an outbox event; Kafka drives `PROCESSING` and then simulator `AUTHORIZED`. Open the payment from the result and refresh if authorization is still pending.
 3. Before changing the sandbox inputs or generating a new key, use its idempotent replay action. The same key and request return the original creation response and payment ID; that cached response may still say `CREATED`. Read current status on the payment detail page. The conflict action reuses the key with a changed amount and should produce `409`, without another payment.
 4. On the authorized payment, use **Capture Funds** and confirm the capture. This posts the simulated capture journal synchronously; it does not contact a real bank or settle funds. Then use **Issue Refund** for RM20.00, inspect `PARTIALLY_REFUNDED`, and refund the remaining RM30.00 to reach `REFUNDED`.
 5. Open **Ledger & Accounts** and inspect the capture and refund journals. Each journal balances debits and credits. For this example the capture fee is RM1.75; the two refund fee reversals total RM1.45. The fixed RM0.30 remains as platform revenue. These are demonstration formulas, not provider pricing. Other merchant activity can affect the dashboard's aggregate balance.
 6. Open **Reconciliation**. It displays stored simulated authorization reports created manually by the operator; viewing it never runs reconciliation. Capture/refund accounting is outside this page's scope. An empty list means no reports exist for this scope, not that all payments are healthy.
-7. Open **Webhooks**. This is read-only enrollment/delivery history. An unenrolled merchant sees no endpoint and no historical backfill. Enrollment and runtime dispatch are distinct: an enrolled endpoint alone does not prove the dispatcher is enabled. External dispatch remains disabled for this demonstration.
-8. Sign out before switching identities. A different merchant sees only its assigned resources; an ADMIN account uses separate diagnostics and does not impersonate the merchant.
+7. Open **Payouts**. It lists simulated payouts that the operator ran with the [payout command](payouts.md#operator-command), with the captures and refunds in each one. An empty list means no payout has run for this merchant. Viewing the page never creates or completes a payout.
+8. Open **Webhooks**. This is read-only enrollment/delivery history. An unenrolled merchant sees no endpoint and no historical backfill. Enrollment and runtime dispatch are distinct: an enrolled endpoint alone does not prove the dispatcher is enabled. External dispatch remains disabled for this demonstration.
+9. Sign out before switching identities. A different merchant sees only its assigned resources; an ADMIN account uses separate diagnostics and does not impersonate the merchant.
 
 Optional failure scenarios create additional synthetic payments:
 
@@ -32,7 +33,7 @@ These triggers belong to the [durable local simulator](../backend/src/main/java/
 
 ## Operator walkthrough
 
-Sign in separately as ADMIN. **Outbox Stream** shows event status, retry timing and quarantine; **DLT Explorer** shows safe diagnostic metadata. Raw payloads and exception details are omitted in the browser. A clean or empty diagnostic list is not a system-health certificate. **Ledger & Accounts** provides global journal diagnostics; **Reconciliation** requires an explicit merchant UUID.
+Sign in separately as ADMIN. **Outbox Stream** shows event status, retry timing and quarantine; **DLT Explorer** shows safe diagnostic metadata. Raw payloads and exception details are omitted in the browser. A clean or empty diagnostic list is not a system-health certificate. **Ledger & Accounts** provides global journal diagnostics; **Payouts** and **Reconciliation** require an explicit merchant UUID.
 
 The two manual assessment tools serve different purposes:
 

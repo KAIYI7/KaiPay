@@ -64,7 +64,7 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
         assertThat(paid.get("paid_journal_id")).isNotNull();
         assertThat(paid.get("completed_at")).isNotNull();
         assertThat(systemBalance(IN_TRANSIT)).isZero();
-        // PD-3: the receivable (a debit-normal asset, so its credit-minus-debit sum is negative) is credited by the payout.
+        // The receivable (a debit-normal asset, so its credit-minus-debit sum is negative) is credited by the payout.
         assertThat(systemBalance(RECEIVABLE)).isEqualTo(receivableBefore + net);
         assertInvariants();
 

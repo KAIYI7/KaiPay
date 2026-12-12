@@ -33,7 +33,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Simulated merchant payouts (option B, itemized). No bank, file or real transfer exists.
+ * Simulated, itemized merchant payouts. No bank, file or real transfer exists.
  *
  * <p>Create: one transaction per merchant locks the merchant's liability account row, re-checks the
  * {@code (merchant, cutoff)} cycle key, holds (skips) a merchant that is not ACTIVE, selects the unpaid journals
