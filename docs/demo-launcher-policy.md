@@ -37,6 +37,37 @@ This assumes the maintenance database is not protected and loopback reaches the
 verified PostgreSQL instance directly, with no database-aware routing. A fence
 against concurrent administrators and historical clients remains required.
 
+## Schema history and upgrades
+
+Start accepts an empty `kaipay` database, or one whose Flyway history has the
+same versions as this checkout's scripts in
+`backend/src/main/resources/db/migration`, from V1 on: every versioned entry a
+successful SQL migration, no gaps and nothing unknown. It refuses anything else, including
+tables without a history, a baselined database and one that a newer checkout
+already migrated. Status makes the same check and lists pending migrations.
+
+The launcher compares version numbers only. Flyway compares script contents when
+the backend starts. Script names must look like `V12__create_payouts.sql`, with a
+whole-number version; any other file in that folder stops Start. A history that
+ends before V5 is also refused, because the currency check needs the ledger
+tables. Start rebuilds a backend JAR whose packaged script names differ from the
+checkout's.
+
+If an existing database is behind the checkout, Start refuses to launch the
+backend unless you add `-UpgradeDatabase`. Migrations cannot be undone, and an
+older checkout refuses the upgraded database. The launcher takes no backup, so
+before you opt in:
+
+1. Read the pending scripts and any upgrade checks documented for them.
+2. Stop the demo. Start refuses to upgrade while its backend is running.
+3. Back up the database and verify the backup.
+
+```powershell
+pwsh -NoProfile -File scripts/KaiPay-Demo.ps1 -Action Start -UpgradeDatabase
+```
+
+An empty database needs no switch, and neither does one that is already current.
+
 ## Isolated instance (optional)
 
 By default the launcher uses Compose project `kaipay`, containers
