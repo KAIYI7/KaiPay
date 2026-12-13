@@ -34,7 +34,8 @@ public class Merchant {
     @Column(nullable = false, length = 100)
     private String name;
 
-    @Column(name = "api_key_hash", nullable = false, unique = true, length = 64)
+    /** Legacy synthetic value, not a credential; null for merchants created after V13. */
+    @Column(name = "api_key_hash", unique = true, length = 64)
     private String apiKeyHash;
 
     @Column(name = "webhook_url", length = 255)
