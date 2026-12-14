@@ -3,7 +3,9 @@
 # isolated instance (distinct Compose project, container names and loopback ports)
 # and disposable, uniquely labelled PostgreSQL 16 and Kafka 3.8 fixtures. It never
 # uses an existing volume, container, port or the default instance, and removes only
-# resources it created after rechecking their labels.
+# resources it created after rechecking their labels. The upgrade stage lets the
+# launcher rebuild the copied backend, so Maven uses the shared local repository and
+# may download missing dependencies.
 #   pwsh -NoProfile -File tests/demo-launcher-isolated-startup.e2e.ps1 [-RepositoryRoot <checkout>]
 # RepositoryRoot supplies committed sources, the existing backend artifact and the
 # installed frontend dependencies; none of them is modified.
@@ -66,8 +68,12 @@ function Get-Snapshot {
     }
     return @{ containers = $rows; listeners = $listeners }
 }
-function Invoke-Launcher([string]$Action, [switch]$ExpectFailure, [string]$ExpectedError = '') {
+function Get-History([string]$Container) {
+    return Invoke-Psql $Container 'kaipay' "SELECT COALESCE(string_agg(version, ',' ORDER BY installed_rank), '') || '|' || COALESCE(bool_and(success)::text, 'none') FROM flyway_schema_history WHERE version IS NOT NULL"
+}
+function Invoke-Launcher([string]$Action, [switch]$ExpectFailure, [string]$ExpectedError = '', [switch]$UpgradeDatabase) {
     $arguments = @{ Action = $Action }
+    if ($UpgradeDatabase) { $arguments.UpgradeDatabase = $true }
     if ($Action -eq 'Start') {
         $arguments.DatabasePassword = ConvertTo-SecureString -String $secret -AsPlainText -Force
         $arguments.ReadyTimeoutSeconds = $ReadyTimeoutSeconds
@@ -200,8 +206,12 @@ try {
     $state = Read-CopyState
     Assert-True ($state.apps.ContainsKey('backend') -and $state.apps.ContainsKey('frontend') -and $state.generation.phase -ceq 'established') 'Start did not record both apps and an established generation.'
     Assert-True ($start -match 'Observed dependency identities: .*\(matched\)' -and $start -match 'backend managed, ready' -and $start -match 'frontend managed, ready') 'Start did not report verified, ready apps.'
-    $history = Invoke-Psql $pg 'kaipay' "SELECT string_agg(version, ',' ORDER BY installed_rank) || '|' || bool_and(success)::text FROM flyway_schema_history WHERE version IS NOT NULL"
-    Assert-True ($history -ceq '1,2,3,4,5,6,7,8,9,10,11|true') "Unexpected Flyway history: $history"
+    # Expected versions are read from the committed scripts, not taken from the launcher.
+    $migrationDirectory = Join-Path $copy 'backend/src/main/resources/db/migration'
+    $versions = @(Get-ChildItem -LiteralPath $migrationDirectory -File | ForEach-Object { [int]($_.Name.Substring(1) -split '__')[0] } | Sort-Object)
+    $latest = $versions[-1]
+    $history = Get-History $pg
+    Assert-True ($versions.Count -ge 12 -and $history -ceq "$($versions -join ',')|true") "Unexpected Flyway history: $history"
     $topics = @(Invoke-DockerTest @('exec', $kafka, '/opt/kafka/bin/kafka-topics.sh', '--bootstrap-server', 'localhost:9092', '--list'))
     foreach ($topic in @("kaipay.myr.$generation", "kaipay.myr.$generation-retry-1000", "kaipay.myr.$generation-retry-2000", "kaipay.myr.$generation-dlt")) {
         Assert-True ($topic -cin $topics) "Missing generation topic $topic."
@@ -221,7 +231,7 @@ try {
     $firstJdbcCatalog = Find-Line $logs 'connection authorized: user=kaipay database=postgres$'
     $firstJdbcDirect = Find-Line $logs 'connection authorized: user=kaipay database=kaipay$'
     Assert-True ($firstJdbcCatalog -ge 0 -and $firstJdbcDirect -gt $firstJdbcCatalog) 'JDBC catalog stage did not precede the direct kaipay connection.'
-    Write-Host 'PASS isolated Start: identity stages ordered, Flyway V1-V11, generation established, backend attributed'
+    Write-Host "PASS isolated Start: identity stages ordered, empty database migrated to V1-V$latest, generation established, backend attributed"
 
     # The launcher-spawned processes must not hold connections to any default port.
     foreach ($app in @('backend', 'frontend')) {
@@ -253,6 +263,70 @@ try {
     Assert-True ($state.apps.Count -eq 0 -and $stop -match 'Cleared stale backend' -and $stop -match 'Stopped frontend') 'Stop did not clear the isolated apps.'
     Assert-True (((Invoke-DockerTest @('inspect', '--format', '{{.State.Status}}', $pg)) -join '').Trim() -ceq 'running') 'Stop stopped a borrowed dependency.'
     Write-Host 'PASS isolated Stop; borrowed dependencies left running'
+
+    # Retained database behind the checkout: one more script in the copy is now pending.
+    $next = $latest + 1
+    $pendingScript = Join-Path $migrationDirectory "V${next}__e2e_pending.sql"
+    [IO.File]::WriteAllText($pendingScript, "CREATE TABLE e2e_pending (id INTEGER PRIMARY KEY);`n")
+    $null = Invoke-Psql $pg 'kaipay' "UPDATE merchants SET name = 'e2e retained' WHERE id = (SELECT id FROM merchants ORDER BY id LIMIT 1)"
+    $retained = Invoke-Psql $pg 'kaipay' "SELECT count(*) || '|' || count(*) FILTER (WHERE name = 'e2e retained') FROM merchants"
+    Assert-True ($retained -cmatch '\A[1-9][0-9]*\|1\z') "Unexpected retained rows: $retained"
+    $jarStamp = (Get-Item -LiteralPath $jarCopy).LastWriteTimeUtc
+    $null = Invoke-Launcher 'Status' -UpgradeDatabase -ExpectFailure -ExpectedError '-UpgradeDatabase requires -Action Start'
+    $status = Invoke-Launcher 'Status'
+    Assert-True ($status -match '\(matched\)' -and $status -match "Pending migrations: V$next\.") 'Status did not report the pending migration.'
+    $null = Invoke-Launcher 'Start' -ExpectFailure -ExpectedError "would upgrade the existing database with V$next,.*-UpgradeDatabase"
+    Assert-True ((Get-History $pg) -ceq $history -and (Read-CopyState).apps.Count -eq 0 -and
+        (Get-Item -LiteralPath $jarCopy).LastWriteTimeUtc -eq $jarStamp) 'Refused upgrade changed the database, apps or backend artifact.'
+    Write-Host "PASS pending V$next reported by Status and refused by Start without opt-in, before any build or migration"
+
+    $start = Invoke-Launcher 'Start' -UpgradeDatabase
+    $upgraded = "$($versions -join ','),$next|true"
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'frontend managed, ready' -and $start -notmatch 'Pending migrations') 'Opted-in Start did not finish ready and fully migrated.'
+    Assert-True ((Get-History $pg) -ceq $upgraded) 'Opted-in Start did not apply exactly the pending migration.'
+    Assert-True ((Invoke-Psql $pg 'kaipay' "SELECT count(*) || '|' || count(*) FILTER (WHERE name = 'e2e retained') FROM merchants") -ceq $retained) 'Upgrade did not keep the retained rows.'
+    $null = Invoke-Launcher 'Stop'
+    Write-Host "PASS opted-in Start rebuilt the backend and upgraded the retained database to V$next"
+
+    # Histories that are not a clean, successful prefix are refused even with the opt-in.
+    $null = Invoke-Psql $pg 'kaipay' 'CREATE TABLE e2e_history AS TABLE flyway_schema_history'
+    $badHistories = [ordered]@{
+        'failed migration' = "UPDATE flyway_schema_history SET success = false WHERE version = '$next'"
+        'gap in the history' = "DELETE FROM flyway_schema_history WHERE version = '5'"
+        'unknown newer version' = "UPDATE flyway_schema_history SET version = '$($next + 1)' WHERE version = '$next'"
+        'baseline row instead of an applied migration' = "UPDATE flyway_schema_history SET type = 'BASELINE' WHERE version = '1'"
+        'empty history beside existing tables' = 'DELETE FROM flyway_schema_history'
+        'no history table beside existing tables' = 'ALTER TABLE flyway_schema_history RENAME TO e2e_moved'
+    }
+    foreach ($case in $badHistories.Keys) {
+        $moved = $case -like 'no history table*'
+        $expected = if ($moved) { 'relation "flyway_schema_history" does not exist' } else { 'migration history .* is failed, baselined, incomplete or unknown' }
+        $null = Invoke-Psql $pg 'kaipay' $badHistories[$case]
+        $badHistory = if (!$moved) { Get-History $pg }
+        $null = Invoke-Launcher 'Start' -UpgradeDatabase -ExpectFailure -ExpectedError $expected
+        Assert-True ((Invoke-Launcher 'Status') -match "Target identities unverified: .*$expected") "Status did not refuse: $case."
+        Assert-True ((Read-CopyState).apps.Count -eq 0) "Refused Start recorded an app: $case."
+        if ($moved) { $null = Invoke-Psql $pg 'kaipay' 'ALTER TABLE e2e_moved RENAME TO flyway_schema_history' }
+        else {
+            Assert-True ((Get-History $pg) -ceq $badHistory) "Refused Start changed the history: $case."
+            $null = Invoke-Psql $pg 'kaipay' 'DELETE FROM flyway_schema_history; INSERT INTO flyway_schema_history TABLE e2e_history'
+        }
+        Assert-True ((Get-History $pg) -ceq $upgraded) "Fixture history was not restored after: $case."
+        Write-Host "PASS refused: $case"
+    }
+
+    # An ordinary restart at the current version needs no opt-in and no rebuild.
+    $jarStamp = (Get-Item -LiteralPath $jarCopy).LastWriteTimeUtc
+    $start = Invoke-Launcher 'Start'
+    Assert-True ($start -match 'backend managed, ready' -and (Get-Item -LiteralPath $jarCopy).LastWriteTimeUtc -eq $jarStamp -and (Get-History $pg) -ceq $upgraded) 'Restart at the current version did not work unchanged.'
+    $null = Invoke-Launcher 'Stop'
+    Write-Host 'PASS restart of the retained, fully migrated database without opt-in'
+
+    # A checkout older than the database must not start against it.
+    Remove-Item -LiteralPath $pendingScript
+    $null = Invoke-Launcher 'Start' -UpgradeDatabase -ExpectFailure -ExpectedError "is failed, baselined, incomplete or unknown to this checkout \(V1–V$latest\)"
+    Assert-True ((Get-History $pg) -ceq $upgraded -and (Read-CopyState).apps.Count -eq 0) 'Refused older checkout changed the database or apps.'
+    Write-Host 'PASS database newer than the checkout refused'
 
     # Negative: the name kaipay now resolves to the protected database. Start must
     # refuse at the catalog stage, before any launcher client names kaipay.

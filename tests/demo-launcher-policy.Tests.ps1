@@ -26,9 +26,13 @@ function Assert-Throws([scriptblock]$Block, [string]$Label, [string]$Expected = 
 }
 foreach ($name in @('Read-ProtectedIdentities', 'Assert-UnprotectedIdentity', 'Assert-DatabaseIdentity', 'Assert-Targets',
     'Assert-Generation', 'Assert-EstablishedGeneration', 'Get-GenerationTopics',
-    'Get-GenerationTopicIds', 'Test-RecordedTarget', 'Stop-Runtime', 'Show-Status', 'Start-Runtime')) {
+    'Get-GenerationTopicIds', 'Test-RecordedTarget', 'Stop-Runtime', 'Show-Status', 'Start-Runtime',
+    'Get-MigrationScripts', 'Get-MigrationVersions', 'Get-PendingMigrations', 'Assert-UpgradeAllowed', 'Test-BackendArtifact')) {
     Import-Function $name
 }
+$migrationPath = Join-Path $root 'backend/src/main/resources/db/migration'
+$pendingMigrations = @()
+$UpgradeDatabase = $false
 $instance = [ordered]@{ name = 'kaipay'; postgresPort = 25432; kafkaPort = 29092; backendPort = 28080; frontendPort = 28081 }
 $isolatedInstance = $false
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kaipay-policy-test-' + [guid]::NewGuid().ToString('N'))
@@ -134,6 +138,88 @@ try {
     catch { Assert-True ($_.Exception.Message -match 'Kafka cluster identity mismatch') 'Unexpected error for Kafka cluster mismatch.' }
     Assert-True ($script:queries -eq 4) 'Kafka mismatch did not stop at metadata.'
     Write-Host 'PASS synthetic Kafka volume, image and cluster checks'
+
+    # Migration history: expected versions come from this checkout's scripts, in numeric order.
+    $scripts = @(Get-ChildItem -LiteralPath $migrationPath -File | ForEach-Object Name)
+    $versions = @(Get-MigrationVersions (Get-MigrationScripts))
+    $expected = @($scripts | ForEach-Object { [int]($_.Substring(1) -split '__')[0] } | Sort-Object)
+    Assert-True ($scripts.Count -ge 12 -and ($versions -join ',') -ceq ($expected -join ',')) 'Checkout migrations were not read in numeric order.'
+    foreach ($invalid in @(@(), @('R__views.sql'), @('V1__a.sql', 'V1.1__b.sql'), @('V1__a.sql', 'V1__b.sql'), @('V01__a.sql'), @('v1__a.sql'), @('V1_a.sql'), @('V1__a.sql.bak'))) {
+        Assert-Throws { Get-MigrationVersions $invalid } "migration scripts: $($invalid -join ' ')" 'Unsupported migration script|missing or share'
+    }
+    Assert-True (@(Get-PendingMigrations '1,2,3|true' @(1, 2, 3)).Count -eq 0) 'A fully migrated history reported pending migrations.'
+    Assert-True ((@(Get-PendingMigrations '1,2|true' @(1, 2, 3, 10)) -join ',') -ceq '3,10') 'Pending migrations were not the remaining scripts.'
+    foreach ($bad in @('|false', '|true', '', '1,2,3', '1,2,3|false', '1,2|false', '1,3|true', '2,3|true', '3|true', '2,1,3|true', '1,2,2|true',
+        '1,2,3,4|true', '1,2,4|true', '1,2,3,|true', '1,2,3|true|true', '1,2,3|TRUE', '1, 2|true', '1.0|true')) {
+        Assert-Throws { Get-PendingMigrations $bad @(1, 2, 3) } "migration history: $bad" 'migration history .* is failed, baselined, incomplete or unknown'
+    }
+
+    # Through Assert-Targets: a bad history stops before the financial-row query; a good one continues.
+    $script:history = ''
+    $script:objectCount = '40'
+    $script:currencyReached = $false
+    function Invoke-Docker([string[]]$Arguments, [int]$Timeout = 10) {
+        if ($Arguments[-1] -like '*pg_control_system*') { return 'kaipay|123456789012|43' }
+        if ($Arguments[-1] -like '*pg_class*') { return $script:objectCount }
+        if ($Arguments[-1] -like '*flyway_schema_history*') {
+            Assert-True ($Arguments[-1] -like "*bool_and(success AND type='SQL')*") 'The history query no longer requires successful SQL migrations.'
+            return $script:history
+        }
+        if ($Arguments[-1] -like '*IS DISTINCT FROM*') { $script:currencyReached = $true; return '0' }
+        throw 'stop after schema checks'
+    }
+    $latest = $versions[-1]
+    foreach ($bad in @("$($versions -join ',')|false", "$($versions -join ','),$($latest + 1)|true", "$(($versions | Where-Object { $_ -ne 5 }) -join ',')|true")) {
+        $script:history = $bad
+        Assert-Throws { Assert-Targets $observedTarget } "observed history: $bad" 'is failed, baselined, incomplete or unknown'
+        Assert-True (!$script:currencyReached) 'A refused history still reached the financial-row query.'
+    }
+    $script:history = "$($versions -join ',')|true"
+    Assert-Throws { Assert-Targets $observedTarget } 'current history continues' 'stop after schema checks'
+    Assert-True ($script:currencyReached -and !$pendingMigrations.Count) 'A current history was not accepted without pending migrations.'
+    Assert-UpgradeAllowed
+    $script:history = "$(($versions | Select-Object -SkipLast 1) -join ',')|true"
+    Assert-Throws { Assert-Targets $observedTarget } 'older history continues' 'stop after schema checks'
+    Assert-True (($pendingMigrations -join ',') -ceq "$latest") 'An older history did not report its pending migration.'
+    Assert-Throws { Assert-UpgradeAllowed } 'upgrade without opt-in' "would upgrade the existing database with V$latest.*-UpgradeDatabase"
+    $UpgradeDatabase = $true
+    Assert-UpgradeAllowed
+    $UpgradeDatabase = $false
+    # An empty database retains nothing, so it clears pending state and needs no opt-in.
+    $script:objectCount = '0'
+    Assert-Throws { Assert-Targets $observedTarget } 'empty database continues' 'stop after schema checks'
+    Assert-True (!$pendingMigrations.Count) 'An empty database reported a pending upgrade.'
+    $checkoutMigrations = $migrationPath
+    $migrationPath = Join-Path $tmp 'migration'
+    $null = New-Item -ItemType Directory -Path $migrationPath
+    [IO.File]::WriteAllText((Join-Path $migrationPath 'R__views.sql'), '')
+    Assert-Throws { Assert-Targets $observedTarget } 'empty database with an unverifiable script' 'Unsupported migration script'
+    Remove-Item -LiteralPath (Join-Path $migrationPath 'R__views.sql')
+    Write-Host 'PASS migration history prefix, refusals and upgrade opt-in'
+
+    # The JAR must package exactly this checkout's scripts, or Start rebuilds it.
+    $backend = Join-Path $tmp 'backend'; $jar = 'app.jar'
+    $null = New-Item -ItemType Directory -Path (Join-Path $backend 'src/main'), (Join-Path $backend '.mvn')
+    foreach ($file in @('pom.xml', 'mvnw.cmd')) { [IO.File]::WriteAllText((Join-Path $backend $file), '') }
+    foreach ($file in @('V1__a.sql', 'V2__b.sql')) { [IO.File]::WriteAllText((Join-Path $migrationPath $file), '') }
+    function New-FixtureJar([string[]]$Migrations) {
+        $path = Join-Path $backend $jar
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
+        $archive = [IO.Compression.ZipFile]::Open($path, 'Create')
+        try {
+            foreach ($entry in @('org/springframework/boot/loader/launch/JarLauncher.class', 'BOOT-INF/classes/application-local.yaml', 'BOOT-INF/classes/db/migration/') +
+                @($Migrations | ForEach-Object { "BOOT-INF/classes/db/migration/$_" })) { $null = $archive.CreateEntry($entry) }
+        } finally { $archive.Dispose() }
+        (Get-Item -LiteralPath $path).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(1)
+    }
+    New-FixtureJar @('V1__a.sql', 'V2__b.sql')
+    Assert-True (Test-BackendArtifact) 'A JAR with the same migrations was not current.'
+    New-FixtureJar @('V1__a.sql', 'V2__b.sql', 'V3__removed.sql')
+    Assert-True (!(Test-BackendArtifact)) 'A JAR with a migration this checkout lacks was treated as current.'
+    New-FixtureJar @('V1__a.sql')
+    Assert-True (!(Test-BackendArtifact)) 'A JAR without one of the migrations was treated as current.'
+    $migrationPath = $checkoutMigrations
+    Write-Host 'PASS backend artifact is current only with the same migrations'
 
     Remove-Item -LiteralPath $protectedPath
     $apps = [ordered]@{}; $dependencies = [ordered]@{}
@@ -333,12 +419,85 @@ try {
     $reservation = $start.IndexOf('Assert-Generation')
     $appStart = $start.IndexOf('Start-App')
     $build = $start.IndexOf('Invoke-Build')
+    $consent = $start.IndexOf('Assert-UpgradeAllowed')
+    Assert-True ($consent -ge 0 -and $consent -lt $build -and $start.LastIndexOf('Assert-UpgradeAllowed') -gt $build -and
+        $start.LastIndexOf('Assert-UpgradeAllowed') -lt $appStart) 'Upgrade opt-in must be checked before the build and again before backend startup.'
     Assert-True ($hostCheck -ge 0 -and $build -gt $hostCheck -and $reservation -gt $hostCheck -and $appStart -gt $reservation) 'Host JDBC verification must precede build, reservation and backend startup.'
     $pgGuard = [IO.File]::ReadAllText((Join-Path $root 'scripts/kaipay-demo-postgres-guard.sh'))
     Assert-True ($pgGuard -match 'pg_controldata' -and $pgGuard -match 'PG_VERSION' -and $pgGuard -match 'exec su-exec postgres postgres -D' -and $pgGuard -notmatch '(?m)^\s*initdb\b') 'PostgreSQL guard lost existing-cluster-only safeguards.'
     $kafkaOverlay = [IO.File]::ReadAllText((Join-Path $root 'scripts/kaipay-demo-kafka.compose.yml'))
     Assert-True ($kafkaOverlay -match 'external:\s*true' -and $kafkaOverlay -match 'KAIPAY_DEMO_KAFKA_VOLUME:\?' -and $kafkaOverlay -match 'KAIPAY_DEMO_KAFKA_CLUSTER_ID:\?') 'Kafka overlay lost required volume or cluster identity.'
     Write-Host 'PASS host verification order and static PostgreSQL/Kafka safeguards'
+
+    # Real Start-Runtime with fakes: when the upgrade opt-in is required, and what runs before a refusal.
+    [IO.File]::WriteAllText($protectedPath, '999999999999|42')
+    $instance = [ordered]@{ name = 'kaipay'; postgresPort = 25432; kafkaPort = 29092; backendPort = 28080; frontendPort = 28081 }
+    $apps = [ordered]@{ backend = 28080; frontend = 28081 }
+    $runtime = $tmp; $frontend = $tmp; $vite = 'fixture-vite'; $engine = 'fixture-engine'; $Rebuild = $false; $DatabasePassword = $null
+    function Read-Target { return @{ postgresSystemId = '123456789012'; postgresDatabaseOid = '43'; generation = 'fixture' } }
+    function Get-Jdk { return 'fixture-jdk' }
+    function Get-Command([string]$Name) { return [pscustomobject]@{ Source = 'Invoke-FakeTool' } }
+    function Invoke-FakeTool { $global:LASTEXITCODE = 0 }
+    function Invoke-Native { return 'v22.0.0' }
+    function Connect-Docker { }
+    function Read-Host { $script:events.Add('prompt'); return (ConvertTo-SecureString -String 'fixture' -AsPlainText -Force) }
+    function Get-OwnedProcess([string]$Name) {
+        if ($Name -cin $script:runningApps) { return ([pscustomobject]@{ Id = 1 } | Add-Member ScriptMethod Dispose { } -PassThru) }
+    }
+    function Test-RecordedTarget { return $true }
+    function Test-BackendConnection { return $true }
+    function Assert-PortAvailable { }
+    function Assert-HostPostgresTarget { }
+    function Test-BackendArtifact { return $script:built }
+    function Test-FrontendDependencies { return $true }
+    function Invoke-Build { $script:events.Add('build'); $script:built = $true }
+    function Assert-Generation { }
+    function Complete-Generation { }
+    function Wait-Ready { }
+    function Show-Status { }
+    function Start-App([string]$Name) { $script:events.Add("launch $Name"); $state.apps[$Name] = @{ stdout = ''; stderr = '' } }
+    function Assert-Targets {
+        $script:pendingMigrations = @($script:observations.Dequeue())
+        return @{ postgres = @{}; kafka = @{} }
+    }
+    function Invoke-StartCase([object[]]$Observations, [string[]]$Running, [bool]$Upgrade) {
+        $script:observations = [Collections.Generic.Queue[object]]::new()
+        foreach ($item in $Observations) { $script:observations.Enqueue($item) }
+        $script:events = [Collections.Generic.List[string]]::new()
+        $script:runningApps = $Running; $script:built = $false; $script:pendingMigrations = @()
+        $script:UpgradeDatabase = $Upgrade
+        $script:state = @{ apps = @{}; containers = @{}; engine = $null }
+        foreach ($app in $Running) { $script:state.apps[$app] = @{ stdout = ''; stderr = '' } }
+        $failure = ''
+        try { Start-Runtime 6>$null } catch { $failure = $_.Exception.Message }
+        return "$($script:events -join ',')|$failure"
+    }
+    $none = @(); $behind = @(12)
+    foreach ($case in @(
+        @('retained database behind, no opt-in', @($behind), @(), $false, '\A\|This build would upgrade .*V12.*-UpgradeDatabase'),
+        @('database falls behind during the build, no opt-in', @($none, $behind), @(), $false, '\Aprompt,build\|This build would upgrade .*V12'),
+        @('current or empty database, no opt-in', @($none, $none, $none), @(), $false, '\Aprompt,build,launch backend,launch frontend\|\z'),
+        @('retained database behind, opted in', @($behind, $behind, $none), @(), $true, '\Aprompt,build,launch backend,launch frontend\|\z'),
+        @('migration still pending after launch', @($behind, $behind, $behind), @(), $true, '\Aprompt,build,launch backend\|Backend started without applying V12'),
+        @('older backend already running, no opt-in', @($behind, $behind, $behind), @('backend'), $false, '\Aprompt,launch frontend\|\z'),
+        @('older backend already running, opted in', @($behind), @('backend'), $true, '\A\|Stop the managed demo before upgrading'),
+        @('current backend already running, opted in', @($none, $none, $none), @('backend'), $true, '\Aprompt,launch frontend\|\z'),
+        @('only the frontend running, opted in', @($behind, $behind, $none), @('frontend'), $true, '\Aprompt,build,launch backend\|\z'))) {
+        $result = Invoke-StartCase $case[1] $case[2] $case[3]
+        Assert-True ($result -cmatch $case[4]) "Start case '$($case[0])' gave: $result"
+    }
+    Write-Host 'PASS Start requires the upgrade opt-in before prompt, build and launch, only when it launches the backend'
+
+    # Pending migrations stay visible when a later Status check fails.
+    Import-Function 'Show-Status'
+    function Assert-EstablishedGeneration { throw 'fixture generation mismatch' }
+    $apps = [ordered]@{}; $dependencies = [ordered]@{}
+    $script:observations = [Collections.Generic.Queue[object]]::new(); $script:observations.Enqueue($behind)
+    $target = @{ postgresSystemId = '123456789012'; postgresDatabaseOid = '43'; kafkaClusterId = 'fixture-cluster'; generation = 'fixture' }
+    function Read-Target { return $target }
+    $statusOutput = (Show-Status *>&1 | Out-String)
+    Assert-True ($statusOutput -match 'Pending migrations: V12\.' -and $statusOutput -match 'unverified: fixture generation mismatch') 'Status hid pending migrations behind a later failure.'
+    Write-Host 'PASS Status reports pending migrations before the Kafka generation check'
 } finally {
     Remove-Item -LiteralPath $tmp -Recurse -Force
 }

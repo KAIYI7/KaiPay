@@ -10,6 +10,9 @@ param(
 
     [switch]$Rebuild,
 
+    # Allow Start to apply pending migrations to a database that already has data.
+    [switch]$UpgradeDatabase,
+
     [securestring]$DatabasePassword,
 
     [ValidateRange(5, 600)]
@@ -32,6 +35,7 @@ $postgresGuard = Join-Path $root 'scripts/kaipay-demo-postgres-guard.sh'
 $composeOverride = Join-Path $runtime 'dependencies.compose.yml'
 $backend = Join-Path $root 'backend'
 $frontend = Join-Path $root 'frontend'
+$migrationPath = Join-Path $backend 'src/main/resources/db/migration'
 $jar = 'target/KaiPay-0.0.1-SNAPSHOT.jar'
 $vite = 'node_modules/vite/bin/vite.js'
 # Docker names and loopback ports are global on the engine/host. An optional
@@ -74,6 +78,7 @@ $engine = $null
 $composeTargetVolume = $null
 $composeKafkaClusterId = $null
 $composePostgresSystemId = $null
+$pendingMigrations = @()
 
 function Invoke-Native([string]$Executable, [string[]]$Arguments, [int]$Timeout = 10) {
     $startInfo = [Diagnostics.ProcessStartInfo]::new($Executable)
@@ -309,6 +314,36 @@ function Assert-DatabaseIdentity([string]$Identity, $Target, $Policy) {
     if ($Identity -cne "kaipay|$($Target.postgresSystemId)|$($Target.postgresDatabaseOid)") { throw 'PostgreSQL cluster or database identity mismatch.' }
 }
 
+function Get-MigrationScripts {
+    return @(Get-ChildItem -LiteralPath $migrationPath -Recurse -File | ForEach-Object Name)
+}
+
+function Get-MigrationVersions([string[]]$Scripts) {
+    # Versions in the order Flyway applies them. Anything this cannot order is refused.
+    $versions = @(foreach ($file in $Scripts) {
+        if ($file -cnotmatch '\AV([1-9][0-9]{0,8})__.+\.sql\z') { throw "Unsupported migration script name '$file'." }
+        [int]$Matches[1]
+    }) | Sort-Object
+    if (!$versions -or @($versions | Select-Object -Unique).Count -ne @($versions).Count) { throw 'Migration scripts are missing or share a version.' }
+    return @($versions)
+}
+
+function Get-PendingMigrations([string]$History, [int[]]$Versions) {
+    # The history must be successful and match this checkout's migrations from the first one on,
+    # without gaps or extras. Returns the versions the backend would still apply.
+    $count = $History.Split(',').Count
+    if ($History -cne "$(($Versions | Select-Object -First $count) -join ',')|true") {
+        throw "Database migration history '$History' is failed, baselined, incomplete or unknown to this checkout (V1–V$($Versions[-1])); backend startup is prohibited."
+    }
+    return @($Versions | Select-Object -Skip $count)
+}
+
+function Assert-UpgradeAllowed {
+    if ($pendingMigrations.Count -and !$UpgradeDatabase) {
+        throw "This build would upgrade the existing database with V$($pendingMigrations -join ', V'), which cannot be undone. Back up the database, then rerun Start with -UpgradeDatabase."
+    }
+}
+
 function Assert-Targets($Target) {
     $policy = Read-ProtectedIdentities
     Assert-UnprotectedIdentity $Target.postgresSystemId $Target.postgresDatabaseOid $policy
@@ -343,10 +378,14 @@ function Assert-Targets($Target) {
     $schemaSql = "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')"
     $objectCount = Invoke-Docker @('exec', $containers.postgres.id, 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', 'kaipay', '-d', 'kaipay', '-c', $schemaSql)
     if ($objectCount -cnotmatch '^\d+$') { throw 'Cannot determine PostgreSQL schema state.' }
+    # Checked for an empty database too: the backend must not migrate what this cannot verify later.
+    $versions = Get-MigrationVersions (Get-MigrationScripts)
+    $script:pendingMigrations = @()
     if ([long]$objectCount -ne 0) {
-        $historySql = "SELECT COALESCE(string_agg(version,',' ORDER BY installed_rank),'') || '|' || COALESCE(bool_and(success)::text,'false') FROM flyway_schema_history WHERE version IS NOT NULL"
+        # A BASELINE row marks a version as present without running its script, so it is not an applied migration.
+        $historySql = "SELECT COALESCE(string_agg(version,',' ORDER BY installed_rank),'') || '|' || COALESCE(bool_and(success AND type='SQL')::text,'false') FROM flyway_schema_history WHERE version IS NOT NULL"
         $history = Invoke-Docker @('exec', $containers.postgres.id, 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', 'kaipay', '-d', 'kaipay', '-c', $historySql)
-        if ($history -cne '1,2,3,4,5,6,7,8,9,10,11|true') { throw 'Database is not empty or fully migrated V1–V11; backend startup is prohibited.' }
+        $script:pendingMigrations = @(Get-PendingMigrations $history $versions)
         $currencySql = "SELECT (SELECT count(*) FROM payments WHERE currency IS DISTINCT FROM 'MYR') + (SELECT count(*) FROM refunds WHERE currency IS DISTINCT FROM 'MYR') + (SELECT count(*) FROM accounts WHERE currency IS DISTINCT FROM 'MYR') + (SELECT count(*) FROM ledger_entries WHERE currency IS DISTINCT FROM 'MYR')"
         $otherCurrency = Invoke-Docker @('exec', $containers.postgres.id, 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', 'kaipay', '-d', 'kaipay', '-c', $currencySql)
         if ($otherCurrency -cne '0') { throw 'Database contains non-MYR financial rows; backend startup is prohibited.' }
@@ -647,8 +686,13 @@ function Test-BackendArtifact {
     }
     try {
         $archive = [IO.Compression.ZipFile]::OpenRead($path)
-        try { return [bool]($archive.GetEntry('org/springframework/boot/loader/launch/JarLauncher.class') -and
-            $archive.GetEntry('BOOT-INF/classes/application-local.yaml')) }
+        try {
+            # A removed script leaves no newer file behind, so compare the packaged set as well.
+            $packaged = @($archive.Entries | Where-Object { $_.Name -and $_.FullName.StartsWith('BOOT-INF/classes/db/migration/', [StringComparison]::Ordinal) } | ForEach-Object Name)
+            return [bool]($archive.GetEntry('org/springframework/boot/loader/launch/JarLauncher.class') -and
+                $archive.GetEntry('BOOT-INF/classes/application-local.yaml') -and
+                !(Compare-Object (Get-MigrationScripts) $packaged -CaseSensitive))
+        }
         finally { $archive.Dispose() }
     } catch { return $false }
 }
@@ -746,6 +790,7 @@ function Show-Status {
         if (!$engine) { Connect-Docker }
         $observed = Assert-Targets $target
         Write-Host "Observed dependency identities: database=kaipay system=$($target.postgresSystemId) oid=$($target.postgresDatabaseOid); Kafka cluster=$($target.kafkaClusterId) (matched)."
+        if ($pendingMigrations.Count) { Write-Host "Pending migrations: V$($pendingMigrations -join ', V'). Starting the backend from this checkout needs -UpgradeDatabase." }
         Assert-EstablishedGeneration $target $observed.kafka
         Write-Host 'Observed Kafka topic identities match the established generation.'
         $verified = $true
@@ -811,6 +856,7 @@ function Start-Runtime {
         if ($process) {
             $process.Dispose()
             if ($Rebuild) { throw 'Stop the managed demo before rebuilding.' }
+            if ($name -eq 'backend' -and $UpgradeDatabase -and $pendingMigrations.Count) { throw 'Stop the managed demo before upgrading the database.' }
             if ($name -eq 'backend' -and (!(Test-RecordedTarget $state.apps.backend $target) -or
                 !(Test-BackendConnection $target $state.apps.backend $observed.postgres))) { throw 'Running backend target is missing or differs from the verified target.' }
             $running[$name] = $true
@@ -825,6 +871,7 @@ function Start-Runtime {
             Assert-PortAvailable $name $apps[$name]
         }
     }
+    if (!$running['backend']) { Assert-UpgradeAllowed }
     $applicationName = 'kaipay-demo-' + [guid]::NewGuid().ToString('N')
     $databaseUrl = "jdbc:postgresql://127.0.0.1:$($instance.postgresPort)/kaipay?ApplicationName=$applicationName"
     if (!$DatabasePassword) { $DatabasePassword = Read-Host 'PostgreSQL password for kaipay' -AsSecureString }
@@ -848,6 +895,7 @@ function Start-Runtime {
     }
 
     $observed = Assert-Targets $target
+    if (!$running['backend']) { Assert-UpgradeAllowed }
     # A build may replace the JDBC driver, so verify the final artifact as well.
     Assert-HostPostgresTarget $java $databaseUrl $script:databaseUsername $script:plainDatabasePassword $target
     Assert-Generation $target $observed.kafka
@@ -874,6 +922,7 @@ function Start-Runtime {
         } $hint
         if ($name -eq 'backend') {
             $observed = Assert-Targets $target
+            if (!$running['backend'] -and $pendingMigrations.Count) { throw "Backend started without applying V$($pendingMigrations -join ', V')." }
             if (!(Test-BackendConnection $target $state.apps.backend $observed.postgres)) { throw 'Backend database connection could not be attributed to the selected target.' }
             Complete-Generation $target $observed.kafka
         }
@@ -882,6 +931,7 @@ function Start-Runtime {
 }
 
 if ($Rebuild -and $Action -ne 'Start') { throw '-Rebuild requires -Action Start.' }
+if ($UpgradeDatabase -and $Action -ne 'Start') { throw '-UpgradeDatabase requires -Action Start.' }
 if ($JdkHome -and $Action -ne 'Start') { throw '-JdkHome requires -Action Start.' }
 if ($DatabasePassword -and $Action -ne 'Start') { throw '-DatabasePassword requires -Action Start.' }
 New-Item -ItemType Directory -Path $runtime -Force | Out-Null
