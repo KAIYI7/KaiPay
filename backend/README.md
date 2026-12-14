@@ -9,7 +9,7 @@ Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V12; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports and V12 simulated payouts. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V13; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts and V13 merchant status history. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
@@ -77,6 +77,53 @@ java "-Dloader.main=com.lky.kaipay.security.DemoAccountCli" -cp target/KaiPay-0.
 ```
 
 Rotation replaces the hash and increments the credential version. Disablement also increments that version. Rotation does not re-enable a disabled account. Never share administrator credentials or expose this provisioning capability through an HTTP endpoint.
+
+## Merchant lifecycle
+
+[MerchantCli](src/main/java/com/lky/kaipay/merchant/cli/MerchantCli.java) creates simulated merchants and changes their status. It uses the same database environment as the account CLI, starts no server or worker, and has no HTTP route. Run it against a database that the application has already migrated. It collects no real business or identity details.
+
+```text
+java "-Dloader.main=com.lky.kaipay.merchant.cli.MerchantCli" -cp target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher <command>
+
+create --name <name> --operator <name> --reason <CODE> [--allow-duplicate-name]
+suspend --merchant <uuid> --operator <name> --reason <CODE>
+reactivate --merchant <uuid> --from <SUSPENDED|INACTIVE> --operator <name> --reason <CODE>
+deactivate --merchant <uuid> --from <ACTIVE|SUSPENDED> --operator <name> --reason <CODE>
+```
+
+`create` adds an `ACTIVE` merchant and one synthetic customer, then prints both UUIDs. The first payment needs the customer UUID and no page shows it before then, so keep the output. To give the merchant a browser account, provision one with the account CLI above; that CLI cannot add a merchant to an existing account.
+
+| Status | Meaning | Can become |
+| --- | --- | --- |
+| `ACTIVE` | Transacts normally | `SUSPENDED`, `INACTIVE` |
+| `SUSPENDED` | Temporary stop | `ACTIVE`, `INACTIVE` |
+| `INACTIVE` | Closed; merchants are never deleted | `ACTIVE` |
+
+A merchant that is not `ACTIVE` takes no new payments and gets no new [payout](../docs/payouts.md). Its users lose access to it, so they cannot capture or refund its existing payments either, and the integration API refuses it. A webhook delivery that comes due during that time is cancelled for good. Authorizations already in progress finish. The status is checked without a lock, so a payment or payout that passed the check just before a suspension still goes through.
+
+Each change records the operator, reason code, old status and new status in `merchant_status_events`, in the same transaction. Events cannot be edited. The operator name is recorded as typed, not authenticated, and direct SQL can change a status without an event. Merchants that existed before V13 have no event until their first change.
+
+To read a merchant's history, oldest first:
+
+```sql
+SELECT from_status, to_status, actor, reason_code, created_at FROM merchant_status_events WHERE merchant_id = '<uuid>' ORDER BY id;
+```
+
+`--from` is the status you believe the merchant has. If its status is different when the command runs, the command refuses, so lifting a suspension cannot reopen a merchant that was closed meanwhile.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | The command failed and its result is unknown. See below before running it again. |
+| 2 | Refused, nothing changed: invalid arguments, an unknown merchant, a different current status, or a name that already exists |
+
+After exit code 1, a plain `create` can simply be run again: if the merchant exists, the command refuses and prints its UUIDs. With `--allow-duplicate-name` a repeat would add a second merchant, so first run it without that flag to list the merchants with that name. For a status change, read the history first, because someone may have changed the merchant since.
+
+V13 rejects any other stored status. Before upgrading a retained database, check that this returns no rows:
+
+```sql
+SELECT status, count(*) FROM merchants WHERE status NOT IN ('ACTIVE', 'SUSPENDED', 'INACTIVE') GROUP BY status;
+```
 
 ## Browser contract
 
