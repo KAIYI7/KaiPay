@@ -18,7 +18,7 @@ KaiPay is a modular Spring Boot application for simulated payments. This guide m
 | Correlation | [CorrelationContext](../backend/src/main/java/com/lky/kaipay/common/observability/CorrelationContext.java) carries validated HTTP/outbox/Kafka identifiers and MDC context. | Diagnostic correlation is not W3C distributed tracing or an authorization/idempotency mechanism. |
 | Webhooks | Atomic notification intents, HMAC signing, bounded delivery engine and merchant read-only visibility; see [webhooks](webhooks.md). | Application runtime accepts disabled mode only. External delivery remains inactive. |
 | Authorization reconciliation | [Stored authorization reports](reconciliation.md) compare current payment and retained simulator evidence. | Operator creates runs; merchant/ADMIN pages read them. No accounting assessment or financial repair. |
-| Internal accounting audit | [Standalone read-only CLI](internal-accounting-audit.md) checks retained capture/refund/journal relationships. | Transient operator report; no UI, HTTP endpoint, persistent report tables or fee-allocation certification. |
+| Internal accounting audit | [Standalone read-only CLI](internal-accounting-audit.md) checks retained capture/refund/payout/journal relationships. | Transient operator report; no UI, HTTP endpoint, persistent report tables or fee-allocation certification. |
 
 ## Payment and messaging lifecycle
 

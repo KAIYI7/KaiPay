@@ -357,9 +357,10 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
     }
 
     @Test
-    void internalAccountingAuditFindsNothingInconsistentAndDoesNotAssessPayoutJournals() throws Exception {
+    void internalAccountingAuditFindsEveryServiceMadePayoutConsistent() throws Exception {
         Merchant merchant = merchant("Payout audit");
-        UUID payment = capture(merchant, 10_000, T0.plusSeconds(10));
+        // Microseconds, as real journals have: the item's copied posting time must match its journal exactly.
+        UUID payment = capture(merchant, 10_000, T0.plusSeconds(10).plusNanos(123_456_000));
         refund(merchant, payment, 2_000, T0.plusSeconds(20));
         capture(merchant, 3_000, T0.plusSeconds(30));
         Instant cycle1 = T0.plusSeconds(100);
@@ -369,8 +370,14 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
         Instant cycle2 = T0.plusSeconds(300);
         UUID failed = only(payoutService.createPayouts(cycle2), merchant).payoutId();
         payoutService.settle(cycle2, Set.of(failed));
-        // Date the payout journals inside the audit window.
-        jdbc.update("UPDATE journals SET posted_at = ? WHERE source_type = 'SETTLEMENT'", java.sql.Timestamp.from(T0.plusSeconds(400)));
+        // The returned money is paid again, together with a refund that makes one item negative.
+        jdbc.update("UPDATE journals SET posted_at = ? WHERE source_type = 'SETTLEMENT'", java.sql.Timestamp.from(T0.plusSeconds(350)));
+        refund(merchant, payment, 1_000, T0.plusSeconds(360));
+        UUID pending = only(payoutService.createPayouts(T0.plusSeconds(380)), merchant).payoutId();
+        assertThat(itemJournals(pending)).hasSize(2);
+        // Date the last create journal inside the audit window too.
+        jdbc.update("UPDATE journals SET posted_at = ? WHERE source_type = 'SETTLEMENT' AND source_id = ?",
+                java.sql.Timestamp.from(T0.plusSeconds(400)), pending.toString());
         assertInvariants();
 
         JsonNode report;
@@ -378,16 +385,19 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
             report = new ObjectMapper().readTree(new InternalAccountingAudit().run(connection,
                     new AccountingAuditRequest(merchant.getId(), T0.minusSeconds(3600), T0.plusSeconds(3600)), "payout-test"));
         }
-        int settlementJournals = 0;
+        int payouts = 0;
+        int payoutJournals = 0;
         for (JsonNode observation : report.path("observations")) {
-            assertThat(observation.path("classification").asText()).as(observation.toString()).isNotEqualTo("INCONSISTENT");
-            if (observation.path("kind").asText().equals("JOURNAL")
-                    && observation.path("evidence").path("sourceType").asText().equals("OTHER")) {
-                settlementJournals++;
-                assertThat(observation.path("classification").asText()).isEqualTo("NOT_ASSESSED");
+            assertThat(observation.path("classification").asText()).as(observation.toString()).isEqualTo("CONSISTENT");
+            if (observation.path("kind").asText().equals("PAYOUT")) {
+                payouts++;
+            }
+            if (observation.path("evidence").path("sourceType").asText().equals("SETTLEMENT")) {
+                payoutJournals++;
             }
         }
-        assertThat(settlementJournals).as("create+paid and create+failed journals").isEqualTo(4);
+        assertThat(payouts).as("the PAID, the FAILED and the PENDING payout").isEqualTo(3);
+        assertThat(payoutJournals).as("create+paid, create+failed and create journals").isEqualTo(5);
         assertThat(paid).isNotEqualTo(failed);
     }
 }

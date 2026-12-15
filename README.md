@@ -530,7 +530,7 @@ The [merchant webhook contract](docs/webhooks.md) covers signed lifecycle notifi
 
 The [simulated authorization reconciliation contract](docs/reconciliation.md) describes bounded manual comparison of durable simulator outcomes with payment evidence, immutable reports and read-only merchant/admin visibility. Reconciliation never changes financial records; capture/refund accounting and real bank clearing are outside its assessed scope.
 
-The [internal accounting consistency audit](docs/internal-accounting-audit.md) provides a bounded, standalone read-only operator report of capture/refund source relationships, journal balance, ownership and currency. It creates no persistent reports or HTTP surface and does not assess fee policy, provider outcomes or bank settlement.
+The [internal accounting consistency audit](docs/internal-accounting-audit.md) provides a bounded, standalone read-only operator report of capture/refund/payout source relationships, journal balance, ownership and currency. It creates no persistent reports or HTTP surface and does not assess fee policy, provider outcomes or bank settlement.
 
 The [simulated payout contract](docs/payouts.md) describes itemized merchant payouts: lifecycle journals, invariants, the operator command and read-only views. No bank transfer takes place.
 
