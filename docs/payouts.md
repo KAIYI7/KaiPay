@@ -32,6 +32,8 @@ The [lifecycle](../backend/src/test/java/com/lky/kaipay/payout/PayoutLifecycleIn
 
 [V12](../backend/src/main/resources/db/migration/V12__create_payouts.sql) adds database guards: a journal belongs to at most one payout, a merchant has at most one payout per cutoff, and the status decides which completion journal exists. [PayoutService](../backend/src/main/java/com/lky/kaipay/payout/service/PayoutService.java) creates each merchant's payout in its own transaction under a lock on the merchant's liability account, and completes each payout under a lock on its row. One failure does not roll back the others. Privileged database writes are outside these guarantees.
 
+Payouts don't wait for any reconciliation. The read-only [internal accounting audit](internal-accounting-audit.md) checks them afterwards: each payout against its items and journals, and each payout journal against its payout. It reports problems and repairs nothing.
+
 ## Operator command
 
 Payouts run only from [PayoutCli](../backend/src/main/java/com/lky/kaipay/payout/cli/PayoutCli.java). There is no scheduler, startup task or HTTP route that creates or completes one. Unlike the reconciliation and audit commands, this one writes financial records. Supply `DB_URL`, `DB_USERNAME` and `DB_PASSWORD` in the operator environment, never as arguments. Run it against a database that the application has already migrated:
@@ -69,4 +71,4 @@ ADMIN sessions use `/v1/admin/payouts` with the same suffixes and an explicit `m
 
 ## Limits
 
-There are no merchant webhooks or domain events for payouts, per-merchant schedules, holding periods, minimum amounts, payout fees or manual adjustments. The [internal accounting audit](internal-accounting-audit.md) does not assess payouts: a structurally sound payout journal is reported as `NOT_ASSESSED`, and [authorization reconciliation](reconciliation.md) does not cover them.
+There are no merchant webhooks or domain events for payouts, per-merchant schedules, holding periods, minimum amounts, payout fees or manual adjustments. [Authorization reconciliation](reconciliation.md) does not cover payouts.

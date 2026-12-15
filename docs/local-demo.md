@@ -40,7 +40,7 @@ The two manual assessment tools serve different purposes:
 | Tool | Reads and output | Demonstration boundary |
 | --- | --- | --- |
 | [Authorization reconciliation](reconciliation.md) | Compares payment/consumer evidence with durable simulator outcomes; persists immutable reports for merchant/admin read-only views | Operator CLI, one current snapshot and a bounded payment creation cohort. Choose the interval/grace as documented; very recent payments can be outside coverage. No capture/refund provider assessment or repair. |
-| [Internal accounting audit](internal-accounting-audit.md) | Checks retained capture/refund sources, journals, ownership and currency; emits transient JSON | Standalone SELECT-only operator CLI, no HTTP/UI, persistence or scheduler. Inspect all classifications and unassessed records. Balanced structural relationships do not certify fee policy or real settlement. |
+| [Internal accounting audit](internal-accounting-audit.md) | Checks retained capture/refund/payout sources, journals, ownership and currency; emits transient JSON | Standalone SELECT-only operator CLI, no HTTP/UI, persistence or scheduler. Inspect all classifications and unassessed records. Balanced structural relationships do not certify fee policy or real settlement. |
 
 Use the existing contracts for invocation and least-privilege database grants. Keep database credentials and report exports private. Operator database access is separate from browser account access; neither command sends a payment, enables webhooks or repairs a finding.
 

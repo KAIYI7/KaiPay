@@ -51,7 +51,9 @@ public final class InternalAccountingAudit {
             c.setAutoCommit(false);
             for (String setting : new String[]{"SET LOCAL statement_timeout='2s'",
                     "SET LOCAL lock_timeout='500ms'", "SET LOCAL idle_in_transaction_session_timeout='15s'",
-                    "SET LOCAL search_path=pg_catalog,public"}) {
+                    "SET LOCAL search_path=pg_catalog,public",
+                    // Compiling this one large statement costs seconds and runs once: never worth it here.
+                    "SET LOCAL jit=off"}) {
                 try (var p = prepare(c, setting, started)) { p.execute(); }
             }
             Instant observed;
