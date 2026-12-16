@@ -2,6 +2,7 @@ package com.lky.kaipay.common.api;
 
 import com.lky.kaipay.common.observability.FailureDiagnostics;
 
+import com.lky.kaipay.common.exception.ConflictException;
 import com.lky.kaipay.common.exception.DatabaseIntegrityClassifier;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
 import com.lky.kaipay.common.exception.IdempotencyConflictException;
@@ -50,6 +51,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IdempotencyConflictException.class)
     public ResponseEntity<ErrorResponse> handleIdempotencyConflictException(IdempotencyConflictException ex, HttpServletRequest request) {
         log.warn("Idempotency conflict");
+        ErrorResponse response = ErrorResponse.builder()
+                .status(HttpStatus.CONFLICT.value())
+                .error(HttpStatus.CONFLICT.getReasonPhrase())
+                .message(ex.getMessage())
+                .path(request.getRequestURI())
+                .build();
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(response);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflictException(ConflictException ex, HttpServletRequest request) {
+        log.warn("Conflict with the current state");
         ErrorResponse response = ErrorResponse.builder()
                 .status(HttpStatus.CONFLICT.value())
                 .error(HttpStatus.CONFLICT.getReasonPhrase())

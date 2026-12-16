@@ -8,12 +8,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * Creates merchants and changes their status; each writes one merchant_status_events row in the same transaction.
- * No HTTP route reaches it. No money moves: ledger accounts are still created at a merchant's first posting.
+ * Over HTTP, only approving a merchant application writes through it, to create one. No money moves: ledger accounts are
+ * still created at a merchant's first posting.
  *
  * <p>It joins the caller's transaction when there is one, so a larger step can include a creation atomically. It uses
  * JDBC only: the operator command builds it without a Spring context, and a Merchant entity already loaded in the
@@ -117,13 +119,20 @@ public class MerchantLifecycleService {
 
     /** Merchants with this name, ignoring case, oldest first; at most 20. */
     public List<MerchantRef> findByName(String name) {
+        return find("lower(m.name) = lower(?) ORDER BY m.created_at, m.id LIMIT 20", normalizeName(name));
+    }
+
+    public Optional<MerchantRef> find(UUID merchantId) {
+        return find("m.id = ?", merchantId).stream().findFirst();
+    }
+
+    private List<MerchantRef> find(String condition, Object value) {
         return jdbc.query("""
                 SELECT m.id, c.id AS customer_id, m.status
                   FROM merchants m LEFT JOIN customers c ON c.merchant_id = m.id AND c.email = ?
-                 WHERE lower(m.name) = lower(?) ORDER BY m.created_at, m.id LIMIT 20
-                """, (row, index) -> new MerchantRef(row.getObject("id", UUID.class),
+                 WHERE\s""" + condition, (row, index) -> new MerchantRef(row.getObject("id", UUID.class),
                 row.getObject("customer_id", UUID.class), MerchantStatus.valueOf(row.getString("status"))),
-                DEFAULT_CUSTOMER_EMAIL, normalizeName(name));
+                DEFAULT_CUSTOMER_EMAIL, value);
     }
 
     private void recordEvent(UUID merchantId, MerchantStatus from, MerchantStatus to, Attribution by) {

@@ -7,3 +7,6 @@ kaipay:
       # Broad HTTP/financial suites share one loopback peer; enforcement is covered separately.
       peer-attempts: 10000
       total-attempts: 100000
+  onboarding:
+    # Other suites leave merchants behind in the shared database; the limit is tested with its own value.
+    max-active-merchants: 100000

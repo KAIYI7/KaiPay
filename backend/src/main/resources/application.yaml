@@ -30,6 +30,10 @@ spring:
     converters:
       # Keep the strict minor-unit deserializer and existing API JSON contracts.
       preferred-json-mapper: jackson2
+  jackson2:
+    deserialization:
+      # Otherwise 0 or "0" would mean the first constant of an enum in a request body.
+      fail-on-numbers-for-enums: true
   application:
     name: KaiPay
   datasource:
@@ -91,6 +95,9 @@ kaipay:
     secret-directory: ${WEBHOOK_SECRET_DIRECTORY:}
   security:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  onboarding:
+    # Approving an application is refused at this many ACTIVE merchants. The operator command is not limited.
+    max-active-merchants: 25
   kafka:
     topics:
       payment-requests: kaipay.payment.requests

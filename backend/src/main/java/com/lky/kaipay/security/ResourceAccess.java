@@ -34,6 +34,18 @@ public class ResourceAccess {
             throw new AccessDeniedException("Access denied");
         }
     }
+    /** The signed-in merchant user, for work that does not act for one of their merchants. */
+    public DemoPrincipal merchantUser() {
+        try {
+            DemoPrincipal principal = principal();
+            if (!"MERCHANT".equals(principal.role())) throw new AccessDeniedException("Access denied");
+            return principal;
+        } catch (AccessDeniedException exception) {
+            SecurityDiagnostics.record(SecurityDiagnostics.Event.MERCHANT_ACCESS_DENIED,
+                    SecurityContextHolder.getContext().getAuthentication(), null);
+            throw exception;
+        }
+    }
     public void admin() {
         try {
             if (!"ADMIN".equals(principal().role())) throw new AccessDeniedException("Access denied");

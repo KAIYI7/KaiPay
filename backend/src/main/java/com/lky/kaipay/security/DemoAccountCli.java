@@ -13,7 +13,7 @@ public final class DemoAccountCli {
     private DemoAccountCli() {}
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || !args[1].matches("[A-Za-z0-9._@-]{3,100}")) {
-            throw new IllegalArgumentException("Usage: provision <username> <MERCHANT|ADMIN> [merchant UUIDs...] | rotate <username> | disable <username>");
+            throw new IllegalArgumentException("Usage: provision <username> MERCHANT [merchant UUIDs...] | provision <username> ADMIN | rotate <username> | disable <username>");
         }
         String action = args[0];
         if (!action.equals("provision") && !action.equals("rotate") && !action.equals("disable")) {
@@ -21,8 +21,8 @@ public final class DemoAccountCli {
         }
         String role = args.length > 2 ? args[2] : "";
         if (action.equals("provision") && (!role.equals("MERCHANT") && !role.equals("ADMIN")
-                || role.equals("ADMIN") && args.length != 3 || role.equals("MERCHANT") && args.length < 4)) {
-            throw new IllegalArgumentException("Merchant users require memberships; administrators must have none");
+                || role.equals("ADMIN") && args.length != 3)) {
+            throw new IllegalArgumentException("The role must be MERCHANT or ADMIN, and administrators have no merchant memberships");
         }
         if (!action.equals("provision") && args.length != 2) throw new IllegalArgumentException("Unexpected arguments");
         String hash = action.equals("disable") ? null : passwordHash(System.console());
@@ -56,6 +56,9 @@ public final class DemoAccountCli {
                 }
                 connection.commit();
                 System.out.println("Account operation completed.");
+                if (role.equals("MERCHANT") && args.length == 3) {
+                    System.out.println("No merchant assigned: this user can only apply for one.");
+                }
             } catch (Exception exception) {
                 connection.rollback();
                 // Do not echo database diagnostics or parameters into operator logs.
