@@ -9,7 +9,7 @@ Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V13; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts and V13 merchant status history. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V14; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history and V14 merchant applications. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
@@ -68,7 +68,7 @@ Replace the example username and merchant UUID below with the intended individua
 java "-Dloader.main=com.lky.kaipay.security.DemoAccountCli" -cp target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher provision demo.alice MERCHANT 11111111-1111-1111-1111-111111111111
 ```
 
-Append additional merchant UUIDs for explicitly assigned memberships. Invalid or inactive merchants, duplicate accounts/memberships, and database errors roll back the entire provisioning operation. Administrators must have no merchant memberships:
+Append additional merchant UUIDs for explicitly assigned memberships. Without any UUID, the user has no merchant and can only [apply for one](#merchant-applications). Invalid or inactive merchants, duplicate accounts/memberships, and database errors roll back the entire provisioning operation. Administrators must have no merchant memberships:
 
 ```powershell
 java "-Dloader.main=com.lky.kaipay.security.DemoAccountCli" -cp target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher provision operator.alice ADMIN
@@ -101,7 +101,7 @@ deactivate --merchant <uuid> --from <ACTIVE|SUSPENDED> --operator <name> --reaso
 
 A merchant that is not `ACTIVE` takes no new payments and gets no new [payout](../docs/payouts.md). Its users lose access to it, so they cannot capture or refund its existing payments either, and the integration API refuses it. A webhook delivery that comes due during that time is cancelled for good. Authorizations already in progress finish. The status is checked without a lock, so a payment or payout that passed the check just before a suspension still goes through.
 
-Each change records the operator, reason code, old status and new status in `merchant_status_events`, in the same transaction. Events cannot be edited. The operator name is recorded as typed, not authenticated, and direct SQL can change a status without an event. Merchants that existed before V13 have no event until their first change.
+Each change records the operator, reason code, old status and new status in `merchant_status_events`, in the same transaction. Events cannot be edited. The operator name is recorded as typed, not authenticated. For a merchant created by approving an [application](#merchant-applications), it is the account ID of the signed-in administrator who approved it, with the reason `ONBOARDING_APPROVED`. Direct SQL can change a status without an event. Merchants that existed before V13 have no event until their first change.
 
 To read a merchant's history, oldest first:
 
@@ -125,16 +125,70 @@ V13 rejects any other stored status. Before upgrading a retained database, check
 SELECT status, count(*) FROM merchants WHERE status NOT IN ('ACTIVE', 'SUSPENDED', 'INACTIVE') GROUP BY status;
 ```
 
+## Merchant applications
+
+A merchant user can apply for a simulated merchant, and administrators review the application. Approval creates the merchant. There is no public signup: an operator provisions the applicant first. There are no pages for this yet, only the API. No real business, identity or document is checked.
+
+```text
+SUBMITTED -> IN_REVIEW -> PENDING_APPROVAL -> APPROVED
+IN_REVIEW or PENDING_APPROVAL -> CHANGES_REQUESTED -> SUBMITTED (resubmitted)
+SUBMITTED, IN_REVIEW, PENDING_APPROVAL or CHANGES_REQUESTED -> REJECTED
+SUBMITTED or CHANGES_REQUESTED -> WITHDRAWN
+```
+
+`APPROVED`, `REJECTED` and `WITHDRAWN` are final.
+
+| Route | Who | Body |
+| --- | --- | --- |
+| `POST /v1/onboarding/applications` | MERCHANT | `details`, `detailsSynthetic`, `detailsComplete` |
+| `GET /v1/onboarding/applications`, `GET .../{id}` | MERCHANT | |
+| `POST .../{id}/resubmit` | MERCHANT | `version` and the submission body |
+| `POST .../{id}/withdraw` | MERCHANT | `version` |
+| `GET /v1/admin/onboarding/applications`, `GET .../{id}` | ADMIN | |
+| `POST .../{id}/start-review`, `.../recommend` | ADMIN | `version` |
+| `POST .../{id}/request-changes`, `.../reject` | ADMIN | `version`, `reasonCode` |
+| `POST .../{id}/approve` | ADMIN | `version`, and `reasonCode` if the registry check did not match |
+
+These routes take no `X-Merchant-Id`. Lists accept `page` (0–100) and `size` (1–100, default 20), newest first; the administrator list also accepts `status`.
+
+`details` accepts made-up values only:
+
+| Field | Rule |
+| --- | --- |
+| `legalName` | At most 100 characters. It becomes the merchant's name. |
+| `businessType` | `RETAIL`, `FOOD_AND_BEVERAGE`, `PROFESSIONAL_SERVICES`, `DIGITAL_GOODS`, `EDUCATION`, `TRAVEL` or `OTHER` |
+| `registrationNumber` | `SIM-` and 8 digits |
+| `contactEmail` | On `example.com`, `example.net`, `example.org`, or a name ending in `.example`, `.invalid` or `.test` |
+| `website` | Optional. `https://` on the same kind of domain, without a port, query or fragment. It is never opened. |
+| `description` | At most 200 characters |
+
+`detailsSynthetic` and `detailsComplete` must both be `true`: the applicant confirms that the details are made up and complete.
+
+Rules:
+
+- A user has at most one open application. A second submission gets 409 with the open application's ID.
+- Every later action sends the `version` it last saw. If someone changed the application since, the answer is 409 and nothing happens. An action that the current status doesn't allow gets 422.
+- The administrator who recommended the application cannot approve it. Approval therefore needs two ADMIN accounts; rejection needs one.
+- The registry check is simulated. `SIM-40400000` gives `NOT_FOUND`, `SIM-40900000` gives `NAME_MISMATCH` and every other number gives `MATCH`. It decides nothing, but approving without a `MATCH` needs `NAME_VARIATION_ACCEPTED` or `REGISTRATION_CONFIRMED_MANUALLY` as the reason. With a `MATCH`, an approval takes no reason. A missing or unneeded reason gets 422; any other code gets 400.
+- `request-changes` takes `LEGAL_NAME_UNCLEAR`, `REGISTRATION_NUMBER_INCORRECT` or `BUSINESS_DETAILS_UNCLEAR`. `reject` takes `REGISTRATION_NOT_VERIFIED`, `BUSINESS_NOT_SUPPORTED` or `DUPLICATE_APPLICATION`.
+- An approval is refused with 409 when the applicant's account is disabled, when `kaipay.onboarding.max-active-merchants` (default 25) `ACTIVE` merchants exist, or when another change to merchants keeps it waiting for more than 5 seconds. The merchant command above is not limited.
+
+Approval creates the `ACTIVE` merchant, its synthetic customer, its first status event and the applicant's membership in one transaction, so a failure leaves none of them. The applicant can use the merchant at once, without signing in again. Their view of the application then shows `merchantId` and `customerId`, which the first payment needs.
+
+Applicants see only their own applications: the status, the reason for a rejection or a request for changes, and the times. They don't see the registry check result, an override or who reviewed. Administrators see everything, including other merchants with the same name.
+
+Every change adds one row to `merchant_application_events` with the user, the statuses and any reason code. These rows cannot be edited. Resubmitting replaces the details and the old ones are not kept, but the history keeps each submission's registry check result.
+
 ## Browser contract
 
 1. GET `/v1/auth/csrf` with session credentials. Its `data` contains the masked `token` and `headerName` (`X-CSRF-TOKEN`). Keep the token in memory.
 2. POST `/v1/auth/login` using `application/x-www-form-urlencoded` fields `username` and `password`, the returned CSRF header, and session credentials. Successful login returns 204 and changes the session ID.
 3. Fetch a fresh CSRF token after login. GET `/v1/auth/me` returns `data: {id, username, roles, merchants: [{id, name}]}`. Only server-provided merchant memberships may be selected.
-4. Business calls send the selected `X-Merchant-Id` as requested context. Every mutation also sends the current CSRF header. The server independently checks membership and resource ownership before financial work or idempotent replies.
+4. Business calls send the selected `X-Merchant-Id` as requested context; [merchant applications](#merchant-applications) belong to the user and need none. Every mutation also sends the current CSRF header. The server independently checks membership and resource ownership before financial work or idempotent replies.
 5. POST `/v1/auth/logout` with CSRF and session credentials. It returns 204 and invalidates the session. Clear identity-scoped frontend state and fetch a new CSRF token before a subsequent login.
 
 401 means authentication is absent, expired, revoked, or invalid. 403 means an authenticated account lacks permission or its mutation has invalid/missing CSRF. Owned-resource lookup failures return 404 without granting access to another merchant. Default-deny rules protect unclassified routes and methods; `/login`, health/diagnostic endpoints and unknown APIs are not public.
 
-MERCHANT accounts can use only assigned active merchants' payment, capture, refund, balance and journal resources. Null/global journals and foreign-account lines are denied. System balancing entries inside an owned journal retain the existing journal response contract. ADMIN accounts can read DLT/outbox diagnostics and global journals, with no `X-Merchant-Id` on journal requests; they cannot perform merchant business operations.
+MERCHANT accounts can use only assigned active merchants' payment, capture, refund, balance and journal resources. Null/global journals and foreign-account lines are denied. System balancing entries inside an owned journal retain the existing journal response contract. ADMIN accounts can read DLT/outbox diagnostics and global journals, with no `X-Merchant-Id` on journal requests, and decide merchant applications; they cannot perform merchant business operations.
 
 The HTTP regression suite provisions persisted synthetic identities and performs actual session/CSRF exchanges. No test or development profile bypasses application authentication.

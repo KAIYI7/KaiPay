@@ -68,6 +68,15 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.GET, "/v1/admin/payouts", "/v1/admin/payouts/*",
                             "/v1/admin/payouts/*/items").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/*/capture", "/v1/payments/*/refunds").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.GET, "/v1/onboarding/applications", "/v1/onboarding/applications/*").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.POST, "/v1/onboarding/applications", "/v1/onboarding/applications/*/resubmit",
+                            "/v1/onboarding/applications/*/withdraw").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.GET, "/v1/admin/onboarding/applications",
+                            "/v1/admin/onboarding/applications/*").hasRole("ADMIN")
+                    // The only administrator routes that change anything.
+                    .requestMatchers(HttpMethod.POST, "/v1/admin/onboarding/applications/*/start-review",
+                            "/v1/admin/onboarding/applications/*/request-changes", "/v1/admin/onboarding/applications/*/recommend",
+                            "/v1/admin/onboarding/applications/*/approve", "/v1/admin/onboarding/applications/*/reject").hasRole("ADMIN")
                     .anyRequest().denyAll())
             .formLogin(login -> login.loginPage("/v1/auth/login").loginProcessingUrl("/v1/auth/login")
                     .successHandler((request, response, authentication) -> {

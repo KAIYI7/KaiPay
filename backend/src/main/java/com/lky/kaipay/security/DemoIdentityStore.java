@@ -36,5 +36,9 @@ public class DemoIdentityStore implements UserDetailsService {
                 WHERE mm.user_id=? AND m.status='ACTIVE' ORDER BY m.name,m.id
                 """, (rs, row) -> new MerchantMembership(rs.getObject("id", UUID.class), rs.getString("name")), userId);
     }
+    /** Takes effect on the user's next request; joins the caller's transaction. */
+    public void addMembership(UUID userId, UUID merchantId) {
+        jdbc.update("INSERT INTO demo_merchant_memberships (user_id, merchant_id) VALUES (?, ?)", userId, merchantId);
+    }
     public record MerchantMembership(UUID id, String name) {}
 }
