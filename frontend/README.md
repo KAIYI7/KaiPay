@@ -52,6 +52,12 @@ The client does not replay saved credentials or renew sessions with a timer. A f
 clears private client views. Reload and retry logout before sharing the browser if
 server invalidation could not be confirmed.
 
+A merchant user without an active merchant sees only **Merchant applications**, where they can apply
+for one. Application requests send no merchant header, because applications belong to the user.
+The page keeps a half-filled application form in memory while the session is rechecked on window
+focus, gives it back only to the same user and form, and drops it on submission and at sign-out.
+See the [onboarding guide](../docs/merchant-onboarding.md).
+
 The sandbox's known seed customers are synthetic input hints for assigned merchants.
 Other provisioned merchants can enter their synthetic customer UUID. The backend
 validates ownership. Payments remain simulated.

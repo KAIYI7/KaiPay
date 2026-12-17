@@ -1,12 +1,16 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useMerchant } from '../../context/MerchantContext';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote } from 'lucide-react';
+import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
   const { user } = useAuth();
   const isAdmin = user?.roles.includes('ADMIN');
   const isMerchant = user?.roles.includes('MERCHANT');
+  const { availableMerchants } = useMerchant();
+  // A merchant user without an active merchant can only apply for one.
+  const onlyApplications = isMerchant && !availableMerchants.length;
   const paymentCoreItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
     { label: 'Payments', path: '/payments', icon: CreditCard },
@@ -15,7 +19,8 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
     { label: 'Webhooks', path: '/webhooks', icon: Webhook },
     { label: 'Outbox Stream', path: '/events/outbox', icon: Layers },
     { label: 'DLT Explorer', path: '/events/dlt', icon: AlertOctagon },
-  ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant);
+  ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant && !onlyApplications);
+  paymentCoreItems.push({ label: 'Merchant applications', path: isAdmin ? '/admin/applications' : '/applications', icon: ClipboardList });
 
   const financialCoreItems = [
     { label: 'Ledger & Accounts', path: '/ledger', icon: BookOpen },
@@ -56,7 +61,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
         </div>
 
         {/* Accounting and report navigation */}
-        <div>
+        {!onlyApplications && <div>
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-3 mb-2">
             Accounting & reports
           </div>
@@ -82,7 +87,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
               );
             })}
           </nav>
-        </div>
+        </div>}
       </div>
 
       <div className="p-3 bg-slate-800/40 border border-slate-800 rounded-xl">

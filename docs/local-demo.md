@@ -35,6 +35,8 @@ These triggers belong to the [durable local simulator](../backend/src/main/java/
 
 Sign in separately as ADMIN. **Outbox Stream** shows event status, retry timing and quarantine; **DLT Explorer** shows safe diagnostic metadata. Raw payloads and exception details are omitted in the browser. A clean or empty diagnostic list is not a system-health certificate. **Ledger & Accounts** provides global journal diagnostics; **Payouts** and **Reconciliation** require an explicit merchant UUID.
 
+To show how a merchant is created, follow the [merchant onboarding walkthrough](merchant-onboarding.md#walkthrough). It needs a merchant user without a merchant and two ADMIN accounts.
+
 The two manual assessment tools serve different purposes:
 
 | Tool | Reads and output | Demonstration boundary |

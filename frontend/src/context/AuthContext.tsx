@@ -12,6 +12,8 @@ interface AuthState {
   transitioning: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Reads the session again, for example after an approval added a merchant. Rebuilds every page. */
+  refresh: () => Promise<void>;
 }
 const AuthContext = createContext<AuthState | undefined>(undefined);
 async function refreshCsrf() {
@@ -149,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, notice, transitioning, login, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, notice, transitioning, login, logout, refresh: () => revalidate() }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

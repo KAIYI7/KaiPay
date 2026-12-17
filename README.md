@@ -45,6 +45,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Merchant workflows | Implemented; individually provisioned accounts, assigned merchants, session/CSRF protection | [Access model](docs/security.md), [frontend routes](frontend/src/App.tsx) |
 | Authorization and recovery | Durable local simulator; retries depend on retained Kafka deliveries | [Recovery service](backend/src/main/java/com/lky/kaipay/payment/service/AuthorizationRecoveryService.java), [failure handling](docs/failure-handling-and-retries.md) |
 | Capture, refunds and MYR ledger | Implemented synchronous local accounting; no bank settlement | [Accounting model](docs/double-entry-ledger.md) |
+| Merchant onboarding | Simulated application with admin review; a second administrator approves, which creates the merchant. No KYC or public signup | [Onboarding guide](docs/merchant-onboarding.md) |
 | Merchant payouts | Simulated, itemized payouts run by an operator command; merchant/admin read-only views, no bank transfer | [Payout contract](docs/payouts.md) |
 | Signed webhooks | Durable signed notifications and read-only merchant history; external dispatch disabled, local test evidence only | [Webhook contract](docs/webhooks.md) |
 | Authorization reconciliation | Manual operator-created, stored reports; merchant/admin read-only views | [Reconciliation contract](docs/reconciliation.md) |
@@ -59,6 +60,7 @@ KaiPay demonstrates production-style solutions to these engineering challenges:
 - **Non-Blocking Multi-Topic Retries**: Moves retryable failures to delayed retry topics (1s, 2s; three delivery attempts), allowing the primary partition to continue after a failed call. The synchronous call itself still occupies its listener thread; retry topics can reorder messages. Exhausted deliveries reach `kaipay.payment.requests-dlt`.
 - **Double-Entry Financial Ledger**: Capture/refund workflows append journals and validate balanced entries ($\sum \text{Debits} = \sum \text{Credits}$) using integer minor units (MYR sen; `BIGINT amount_cents`). Privileged database writes remain outside that application invariant.
 - **Pessimistic Locking on Financial Aggregates**: Guards against concurrent partial and full refund race conditions (`SELECT ... FOR UPDATE`) to prevent over-refunding.
+- **Two-Person Merchant Approval**: One administrator recommends an application and another must approve it. The merchant, its access and the decision commit together, so a failed or repeated approval leaves no extra merchant.
 - **Role-Scoped Visibility**: Merchants see their payments, ledger, simulated payouts, webhook history and stored authorization reports. Administrators read outbox/DLT diagnostics, global journals and explicitly scoped payouts and authorization reports. Browser diagnostics omit raw payloads and exception details.
 
 ---
@@ -515,6 +517,7 @@ KaiPay/
 │   ├── event-catalog.md                 # Domain event schemas and topic topology
 │   ├── failure-handling-and-retries.md  # Non-blocking retries, DLT, and deduplication
 │   ├── double-entry-ledger.md           # Accounting proofs and balance projections
+│   ├── merchant-onboarding.md           # Simulated merchant applications and two-person approval
 │   ├── engineering-benchmark.md         # Architectural tradeoffs and improvement proposals
 │   ├── engineering-journal-...md        # Engineering post-mortem & distributed systems lessons
 │   └── screenshots/                     # Current synthetic merchant/admin browser captures
