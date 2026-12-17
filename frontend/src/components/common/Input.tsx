@@ -17,6 +17,7 @@ export const Input: React.FC<InputProps> = ({
   ...props
 }) => {
   const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  const messageId = inputId && (error || helperText) ? `${inputId}-message` : undefined;
 
   return (
     <div className="w-full">
@@ -27,6 +28,8 @@ export const Input: React.FC<InputProps> = ({
       )}
       <input
         id={inputId}
+        aria-invalid={!!error || undefined}
+        aria-describedby={messageId}
         className={twMerge(
           clsx(
             'w-full bg-slate-900/90 border rounded-lg px-3.5 py-2 text-sm text-slate-100 placeholder-slate-400 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent',
@@ -36,8 +39,8 @@ export const Input: React.FC<InputProps> = ({
         )}
         {...props}
       />
-      {error && <p className="text-xs text-rose-400 mt-1">{error}</p>}
-      {helperText && !error && <p className="text-xs text-slate-400 mt-1">{helperText}</p>}
+      {error && <p id={messageId} className="text-xs text-rose-400 mt-1">{error}</p>}
+      {helperText && !error && <p id={messageId} className="text-xs text-slate-400 mt-1">{helperText}</p>}
     </div>
   );
 };

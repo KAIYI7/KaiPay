@@ -18,6 +18,9 @@ import { LoginPage } from './pages/Login/LoginPage';
 import { WebhooksPage } from './pages/Webhooks/WebhooksPage';
 import { ReconciliationPage } from './pages/Reconciliation/ReconciliationPage';
 import { PayoutsPage } from './pages/Payouts/PayoutsPage';
+import { ApplicationsPage } from './pages/Onboarding/ApplicationsPage';
+import { clearDraft } from './pages/Onboarding/ApplicationForm';
+import { ReviewPage, ReviewQueuePage } from './pages/Onboarding/ReviewPage';
 
 // A new QueryClient is allocated for every authenticated lifetime, even when
 // another account shares the same merchant. Unmounted mutation callbacks cannot
@@ -37,14 +40,17 @@ function RoleRoutes({ role }: { role: string }) {
 }
 function MerchantView({ children }: { children: React.ReactNode }) {
   const { activeMerchant } = useMerchant();
-  if (!activeMerchant.id) return <p role="alert">No merchant membership is assigned. Contact the demo operator.</p>;
+  // Without an active merchant there is nothing to show here, and applying for one is the next step.
+  if (!activeMerchant.id) return <Navigate to="/applications" replace />;
   return <React.Fragment key={activeMerchant.id}>{children}</React.Fragment>;
 }
 function SessionApp() {
   const { user, initializing, revision } = useAuth();
+  useEffect(() => { if (!user && !initializing) clearDraft(); }, [user, initializing]);
   if (initializing) return <p className="p-8 text-slate-300">Initializing session...</p>;
   if (!user) return <LoginPage />;
-  const home = user.roles.includes('MERCHANT') ? '/dashboard' : '/events/outbox';
+  const isMerchant = user.roles.includes('MERCHANT');
+  const home = !isMerchant ? '/events/outbox' : user.merchants.length ? '/dashboard' : '/applications';
   return <PrincipalQueries key={revision}>
     <MerchantProvider memberships={user.merchants}>
       <Routes>
@@ -59,14 +65,17 @@ function SessionApp() {
             <Route path="/webhooks" element={<MerchantView><WebhooksPage /></MerchantView>} />
             <Route path="/payouts" element={<MerchantView><PayoutsPage /></MerchantView>} />
             <Route path="/reconciliation" element={<MerchantView><ReconciliationPage /></MerchantView>} />
+            <Route path="/applications" element={<ApplicationsPage />} />
           </Route>
           <Route element={<RoleRoutes role="ADMIN" />}>
             <Route path="/events/outbox" element={<OutboxStreamPage />} />
             <Route path="/events/dlt" element={<DltExplorerPage />} />
             <Route path="/admin/payouts" element={<PayoutsPage admin />} />
             <Route path="/admin/reconciliation" element={<ReconciliationPage admin />} />
+            <Route path="/admin/applications" element={<ReviewQueuePage />} />
+            <Route path="/admin/applications/:id" element={<ReviewPage />} />
           </Route>
-          <Route path="/ledger" element={<LedgerPage />} />
+          <Route path="/ledger" element={isMerchant ? <MerchantView><LedgerPage /></MerchantView> : <LedgerPage />} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Route>
       </Routes>

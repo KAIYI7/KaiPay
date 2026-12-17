@@ -127,7 +127,7 @@ SELECT status, count(*) FROM merchants WHERE status NOT IN ('ACTIVE', 'SUSPENDED
 
 ## Merchant applications
 
-A merchant user can apply for a simulated merchant, and administrators review the application. Approval creates the merchant. There is no public signup: an operator provisions the applicant first. There are no pages for this yet, only the API. No real business, identity or document is checked.
+A merchant user can apply for a simulated merchant, and administrators review the application. Approval creates the merchant. There is no public signup: an operator provisions the applicant first. No real business, identity or document is checked. The [onboarding guide](../docs/merchant-onboarding.md) walks through the pages; this section describes the API.
 
 ```text
 SUBMITTED -> IN_REVIEW -> PENDING_APPROVAL -> APPROVED
