@@ -32,10 +32,14 @@ import java.util.UUID;
 class OnboardingStore {
 
     private static final String SELECT = """
-            SELECT a.*, applicant.username AS applicant_username, recommender.username AS recommender_username
+            SELECT a.*, applicant.username AS applicant_username, recommender.username AS recommender_username,
+                   invitation.invited_by, inviter.username AS inviter_username
               FROM merchant_applications a
               JOIN demo_users applicant ON applicant.id = a.applicant_user_id
               LEFT JOIN demo_users recommender ON recommender.id = a.recommended_by
+              -- At most one row: an account comes from at most one invitation.
+              LEFT JOIN merchant_user_invitations invitation ON invitation.user_id = a.applicant_user_id
+              LEFT JOIN demo_users inviter ON inviter.id = invitation.invited_by
             """;
 
     private final JdbcTemplate jdbc;
@@ -44,8 +48,8 @@ class OnboardingStore {
         this.jdbc = jdbc;
     }
 
-    /** recommendedBy and merchantId follow the status; see V14. */
-    record Application(UUID id, Account applicant, ApplicationStatus status, int version, ApplicationDetails details,
+    /** recommendedBy and merchantId follow the status; see V14. invitedBy is null for an account made by the operator. */
+    record Application(UUID id, Account applicant, Account invitedBy, ApplicationStatus status, int version, ApplicationDetails details,
                        RegistryCheck registryCheck, ReviewReason reasonCode, Account recommendedBy, UUID merchantId,
                        Instant createdAt, Instant updatedAt) {
     }
@@ -173,8 +177,10 @@ class OnboardingStore {
 
     private static Application application(ResultSet rs, int row) throws SQLException {
         UUID recommendedBy = rs.getObject("recommended_by", UUID.class);
+        UUID invitedBy = rs.getObject("invited_by", UUID.class);
         return new Application(rs.getObject("id", UUID.class),
                 new Account(rs.getObject("applicant_user_id", UUID.class), rs.getString("applicant_username")),
+                invitedBy == null ? null : new Account(invitedBy, rs.getString("inviter_username")),
                 ApplicationStatus.valueOf(rs.getString("status")), rs.getInt("version"),
                 new ApplicationDetails(rs.getString("legal_name"), BusinessType.valueOf(rs.getString("business_type")),
                         rs.getString("registration_number"), rs.getString("contact_email"), rs.getString("website"),

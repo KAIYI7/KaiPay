@@ -11,8 +11,11 @@ npm run build
 
 The development server proxies `/v1` to the local backend on port 28080. Use the
 backend's explicit `local` profile for HTTP development; the default server cookie
-configuration requires HTTPS. Accounts are individually provisioned by the operator.
-There is no public registration or shared default account.
+configuration requires HTTPS. Accounts are individual. The operator creates them, and an
+administrator can also invite a merchant user under **Merchant users**; that person sets
+a password at `/setup`, linked from the sign-in page. There is no public registration
+or shared default account. The setup code stays in page state only, never in the
+address, browser storage or the query cache.
 
 The browser bootstraps an existing server session with `/v1/auth/csrf` and
 `/v1/auth/me`. Login uses a CSRF-protected form POST. After login and logout it

@@ -26,8 +26,12 @@ public final class OnboardingViews {
     public record AdminSummary(UUID applicationId, ApplicationStatus status, int version, String legalName, Account applicant,
                                RegistryCheck registryCheck, Instant createdAt, Instant updatedAt) {}
 
-    /** merchantsWithSameName lists other merchants only. recommendedBy cannot approve; it is set from the recommendation on. */
+    /**
+     * merchantsWithSameName lists other merchants only. recommendedBy cannot approve; it is set from the recommendation on.
+     * applicantInvitedBy is the administrator who invited the applicant, or null for an account made by the operator.
+     */
     public record AdminApplication(UUID applicationId, ApplicationStatus status, int version, Account applicant,
+                                   Account applicantInvitedBy,
                                    ApplicationDetails details, RegistryCheck registryCheck, List<UUID> merchantsWithSameName,
                                    ReviewReason reasonCode, Account recommendedBy, UUID merchantId, Instant createdAt,
                                    Instant updatedAt, List<AdminEvent> history) {}

@@ -14,7 +14,7 @@ The feature defaults disabled. An operator can supply `kaipay.integrations.enabl
 | `customer-id` | Existing synthetic customer owned by that merchant |
 | `keys` | One or two entries containing `key-id` and `sha256` |
 
-Configuration supports up to 16 bindings; integration IDs, merchant IDs and key IDs must be unique. Missing enabled configuration or malformed binding data fails closed. No API provisions accounts or credentials. Never rebind an integration to another merchant/customer. Retained namespace records with another binding are rejected.
+Configuration supports up to 16 bindings; integration IDs, merchant IDs and key IDs must be unique. Missing enabled configuration or malformed binding data fails closed. No API provisions integration credentials, and integrations cannot create accounts. Never rebind an integration to another merchant/customer. Retained namespace records with another binding are rejected.
 
 Send `Authorization: Bearer kp_int_<keyId>.<secret>`. `keyId` is 1–32 ASCII letters, digits, `_` or `-`. Generate 32 cryptographically random secret bytes and encode them as canonical base64url without padding (43 characters). `sha256` is the lowercase hexadecimal SHA-256 digest of the **decoded 32 bytes**, not the encoded text. Only the verifier belongs in KaiPay's private configuration; the client holds the raw credential. Secret comparison is constant time. Two verifier slots allow bounded overlap during rotation; apply configuration with a controlled restart, preserving the integration ID and binding. Disable/remove a verifier to revoke it.
 

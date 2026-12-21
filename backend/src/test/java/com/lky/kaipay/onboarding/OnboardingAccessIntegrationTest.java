@@ -121,7 +121,7 @@ class OnboardingAccessIntegrationTest extends AbstractOnboardingIntegrationTest 
                 assertThat(fields(summary)).containsExactly("applicationId", "status", "version", "legalName", "createdAt", "updatedAt"));
 
         JsonNode admin = data(get(ADMIN + "/" + pending.id(), secondAdmin));
-        assertThat(fields(admin)).containsExactly("applicationId", "status", "version", "applicant", "details", "registryCheck",
+        assertThat(fields(admin)).containsExactly("applicationId", "status", "version", "applicant", "applicantInvitedBy", "details", "registryCheck",
                 "merchantsWithSameName", "reasonCode", "recommendedBy", "merchantId", "createdAt", "updatedAt", "history");
         assertThat(admin.path("history")).allSatisfy(event ->
                 assertThat(fields(event)).containsExactly("status", "reasonCode", "registryCheck", "actor", "createdAt"));
@@ -130,6 +130,7 @@ class OnboardingAccessIntegrationTest extends AbstractOnboardingIntegrationTest 
                         "registryCheck", "createdAt", "updatedAt"));
         assertThat(admin.path("applicant").path("username").asText()).isEqualTo(applicant.account().username());
         assertThat(admin.path("recommendedBy").path("userId").asText()).isEqualTo(firstAdmin.id().toString());
+        assertThat(admin.path("applicantInvitedBy").isNull()).as("made by the operator, not invited").isTrue();
         assertThat(admin.path("history")).hasSize(3);
         assertThat(admin.path("history").get(2).path("actor").path("username").asText()).isEqualTo(firstAdmin.account().username());
         assertThat(fields(admin.path("applicant"))).as("no hash or credential version").containsExactly("userId", "username");

@@ -1,6 +1,6 @@
 # Backend authentication and local operation
 
-KaiPay processes simulated payments. Browser API calls require individually provisioned accounts and server-side sessions. There is no public signup, shared default password, anonymous payment access, or administrator impersonation of merchants.
+KaiPay processes simulated payments. Browser API calls require individual accounts and server-side sessions. Administrators are created only with the account command below; merchant users are created with it or [invited by an administrator](#merchant-user-invitations). There is no public signup, shared default password, anonymous payment access, or administrator impersonation of merchants.
 
 Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven installation is optional. Confirm its reported Java runtime is 21, setting `JAVA_HOME` if needed. Docker must be available for the PostgreSQL/Kafka integration tests. From `backend/` on Windows PowerShell:
 
@@ -9,7 +9,7 @@ Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V14; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history and V14 merchant applications. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V15; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications and V15 merchant user invitations. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
@@ -76,7 +76,7 @@ java "-Dloader.main=com.lky.kaipay.security.DemoAccountCli" -cp target/KaiPay-0.
 java "-Dloader.main=com.lky.kaipay.security.DemoAccountCli" -cp target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher disable demo.alice
 ```
 
-Rotation replaces the hash and increments the credential version. Disablement also increments that version. Rotation does not re-enable a disabled account. Never share administrator credentials or expose this provisioning capability through an HTTP endpoint.
+Rotation replaces the hash and increments the credential version. Disablement also increments that version. Rotation does not re-enable a disabled account. Never share administrator credentials or expose this command's capabilities through an HTTP endpoint. The browser can only [invite merchant users](#merchant-user-invitations): it cannot create administrators, choose roles, rotate or disable accounts, or add memberships.
 
 ## Merchant lifecycle
 
@@ -127,7 +127,7 @@ SELECT status, count(*) FROM merchants WHERE status NOT IN ('ACTIVE', 'SUSPENDED
 
 ## Merchant applications
 
-A merchant user can apply for a simulated merchant, and administrators review the application. Approval creates the merchant. There is no public signup: an operator provisions the applicant first. No real business, identity or document is checked. The [onboarding guide](../docs/merchant-onboarding.md) walks through the pages; this section describes the API.
+A merchant user can apply for a simulated merchant, and administrators review the application. Approval creates the merchant. There is no public signup: an operator creates the applicant, or an administrator invites them. No real business, identity or document is checked. The [onboarding guide](../docs/merchant-onboarding.md) walks through the pages; this section describes the API.
 
 ```text
 SUBMITTED -> IN_REVIEW -> PENDING_APPROVAL -> APPROVED
@@ -179,6 +179,22 @@ Applicants see only their own applications: the status, the reason for a rejecti
 
 Every change adds one row to `merchant_application_events` with the user, the statuses and any reason code. These rows cannot be edited. Resubmitting replaces the details and the old ones are not kept, but the history keeps each submission's registry check result.
 
+## Merchant user invitations
+
+An administrator invites a person, who then chooses their own password. The account is always an enabled `MERCHANT` without a merchant, and accepting does not sign in. The [security notes](../docs/security.md#merchant-user-invitations) explain the rules and what an inviting administrator can do.
+
+| Route | Who | Body | Answer |
+| --- | --- | --- | --- |
+| `POST /v1/admin/invitations` | ADMIN | JSON `username` | 201 with `invitation` and the `setupCode`, shown only here |
+| `GET /v1/admin/invitations` | ADMIN | | Invitations, newest first; `page` (0–100) and `size` (1–100, default 20) only |
+| `POST /v1/admin/invitations/{id}/cancel` | ADMIN | | The cancelled invitation |
+| `POST /v1/auth/accept-invitation` | anyone, with CSRF | URL-encoded `username`, `code`, `password` | 204 |
+
+- A username has 3–50 lowercase letters, digits, dots, hyphens or underscores. Inviting is refused with 409 while an invitation for that name is open, or when an account of that name exists in any letter case.
+- A code is valid for 24 hours. Cancelling a closed or expired invitation gets 409; an unknown ID gets 404. The list shows an open invitation past its time as `EXPIRED`.
+- Accepting checks the form first: fields only in the body, exactly the three above plus an optional `_csrf`, otherwise 400 or 415. The password rules of the account command come next (400). A wrong username or code, and an expired, cancelled or used invitation, all get the same 422. If the name was taken meanwhile, the answer is 409. Accepting shares the sign-in limit, so it can also get 429.
+- Each invitation records who invited and who cancelled. The table stores only the SHA-256 hash of the code.
+
 ## Browser contract
 
 1. GET `/v1/auth/csrf` with session credentials. Its `data` contains the masked `token` and `headerName` (`X-CSRF-TOKEN`). Keep the token in memory.
@@ -189,6 +205,6 @@ Every change adds one row to `merchant_application_events` with the user, the st
 
 401 means authentication is absent, expired, revoked, or invalid. 403 means an authenticated account lacks permission or its mutation has invalid/missing CSRF. Owned-resource lookup failures return 404 without granting access to another merchant. Default-deny rules protect unclassified routes and methods; `/login`, health/diagnostic endpoints and unknown APIs are not public.
 
-MERCHANT accounts can use only assigned active merchants' payment, capture, refund, balance and journal resources. Null/global journals and foreign-account lines are denied. System balancing entries inside an owned journal retain the existing journal response contract. ADMIN accounts can read DLT/outbox diagnostics and global journals, with no `X-Merchant-Id` on journal requests, and decide merchant applications; they cannot perform merchant business operations.
+MERCHANT accounts can use only assigned active merchants' payment, capture, refund, balance and journal resources. Null/global journals and foreign-account lines are denied. System balancing entries inside an owned journal retain the existing journal response contract. ADMIN accounts can read DLT/outbox diagnostics and global journals, with no `X-Merchant-Id` on journal requests, decide merchant applications and invite merchant users; they cannot perform merchant business operations.
 
 The HTTP regression suite provisions persisted synthetic identities and performs actual session/CSRF exchanges. No test or development profile bypasses application authentication.

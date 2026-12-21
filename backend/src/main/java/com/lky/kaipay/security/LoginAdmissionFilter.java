@@ -9,22 +9,28 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/** Constructed only inside the security chain, after CSRF and before form login. */
+/**
+ * Constructed only inside the security chain, after CSRF and before form login. Signing in and accepting an invitation
+ * share one budget: both can lead to password hashing, and one budget keeps the limit of concurrent hashes.
+ */
 final class LoginAdmissionFilter extends OncePerRequestFilter {
     private final LoginAdmission admission;
     private final ObjectMapper mapper;
     // Match the same servlet path semantics as formLogin, including a deployed context path.
-    private final PathPatternRequestMatcher login = PathPatternRequestMatcher.withDefaults()
-            .matcher(HttpMethod.POST, "/v1/auth/login");
+    private final RequestMatcher limited = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/v1/auth/login"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, InvitationFormFilter.PATH));
 
     LoginAdmissionFilter(LoginAdmission admission, ObjectMapper mapper) {
         this.admission = admission; this.mapper = mapper;
     }
-    @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !login.matches(request); }
+    @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !limited.matches(request); }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                               FilterChain chain) throws ServletException, IOException {
         var decision = admission.acquire(request.getRemoteAddr());
@@ -39,7 +45,7 @@ final class LoginAdmissionFilter extends OncePerRequestFilter {
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/json");
             mapper.writeValue(response.getOutputStream(), ErrorResponse.builder().status(429)
-                    .error("Too Many Requests").message("Login temporarily unavailable; try again later")
+                    .error("Too Many Requests").message("Temporarily unavailable; try again later")
                     .path(request.getRequestURI()).build());
             return;
         }

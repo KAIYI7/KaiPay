@@ -69,12 +69,18 @@ public final class SecurityHttpFixtures {
     public HttpHeaders adminHeaders() { return login(provision("ADMIN", true)).headers(); }
     public record Account(UUID id, String username, String password) {}
     public static final class Browser {
+        /**
+         * The shared test client keeps cookies, and sends its last stored session with any request that has no Cookie
+         * header of its own. A browser without a session sends this cookie instead, so it never uses another test's
+         * session; the server ignores it.
+         */
+        static final String NO_SESSION = "kaipay-test-browser=new";
         public String cookie;
         public String token;
         public String headerName = "X-CSRF-TOKEN";
         public HttpHeaders headers() {
             HttpHeaders headers = new HttpHeaders();
-            if (cookie != null) headers.set(HttpHeaders.COOKIE, cookie);
+            headers.set(HttpHeaders.COOKIE, cookie != null ? cookie : NO_SESSION);
             if (token != null) headers.set(headerName, token);
             return headers;
         }

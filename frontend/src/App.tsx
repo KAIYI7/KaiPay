@@ -21,6 +21,8 @@ import { PayoutsPage } from './pages/Payouts/PayoutsPage';
 import { ApplicationsPage } from './pages/Onboarding/ApplicationsPage';
 import { clearDraft } from './pages/Onboarding/ApplicationForm';
 import { ReviewPage, ReviewQueuePage } from './pages/Onboarding/ReviewPage';
+import { InvitationsPage } from './pages/Invitations/InvitationsPage';
+import { SetupPage } from './pages/Setup/SetupPage';
 
 // A new QueryClient is allocated for every authenticated lifetime, even when
 // another account shares the same merchant. Unmounted mutation callbacks cannot
@@ -48,7 +50,12 @@ function SessionApp() {
   const { user, initializing, revision } = useAuth();
   useEffect(() => { if (!user && !initializing) clearDraft(); }, [user, initializing]);
   if (initializing) return <p className="p-8 text-slate-300">Initializing session...</p>;
-  if (!user) return <LoginPage />;
+  // Every address shows the sign-in page while signed out, except the page for using a setup code. A new revision,
+  // from signing in or out in another tab, empties that form.
+  if (!user) return <Routes>
+    <Route path="/setup" element={<SetupPage key={revision} />} />
+    <Route path="*" element={<LoginPage />} />
+  </Routes>;
   const isMerchant = user.roles.includes('MERCHANT');
   const home = !isMerchant ? '/events/outbox' : user.merchants.length ? '/dashboard' : '/applications';
   return <PrincipalQueries key={revision}>
@@ -74,6 +81,7 @@ function SessionApp() {
             <Route path="/admin/reconciliation" element={<ReconciliationPage admin />} />
             <Route path="/admin/applications" element={<ReviewQueuePage />} />
             <Route path="/admin/applications/:id" element={<ReviewPage />} />
+            <Route path="/admin/invitations" element={<InvitationsPage />} />
           </Route>
           <Route path="/ledger" element={isMerchant ? <MerchantView><LedgerPage /></MerchantView> : <LedgerPage />} />
           <Route path="*" element={<Navigate to={home} replace />} />
