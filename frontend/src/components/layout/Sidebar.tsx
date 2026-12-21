@@ -2,7 +2,7 @@ import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
   const { user } = useAuth();
@@ -21,6 +21,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
     { label: 'DLT Explorer', path: '/events/dlt', icon: AlertOctagon },
   ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant && !onlyApplications);
   paymentCoreItems.push({ label: 'Merchant applications', path: isAdmin ? '/admin/applications' : '/applications', icon: ClipboardList });
+  if (isAdmin) paymentCoreItems.push({ label: 'Merchant users', path: '/admin/invitations', icon: UserPlus });
 
   const financialCoreItems = [
     { label: 'Ledger & Accounts', path: '/ledger', icon: BookOpen },

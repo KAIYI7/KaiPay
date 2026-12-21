@@ -20,7 +20,9 @@ final class SecurityDiagnostics {
         SESSION_REVOKED("session", "revoked"),
         MERCHANT_ACCESS_DENIED("merchant_access", "denied"),
         ADMIN_ACCESS_GRANTED("admin_access", "granted"),
-        ADMIN_ACCESS_DENIED("admin_access", "denied");
+        ADMIN_ACCESS_DENIED("admin_access", "denied"),
+        INVITATION_ACCEPTED("invitation", "accepted"),
+        INVITATION_REFUSED("invitation", "refused");
 
         private final String operation;
         private final String outcome;

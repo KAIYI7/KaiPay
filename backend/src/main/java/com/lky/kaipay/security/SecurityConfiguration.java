@@ -53,6 +53,8 @@ public class SecurityConfiguration {
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(HttpMethod.GET, "/v1/auth/csrf").permitAll()
                     .requestMatchers(HttpMethod.POST, "/v1/auth/login", "/v1/auth/logout").permitAll()
+                    // Anonymous on purpose: the person has no account yet. InvitationFormFilter owns its format.
+                    .requestMatchers(HttpMethod.POST, InvitationFormFilter.PATH).permitAll()
                     .requestMatchers(HttpMethod.GET, "/v1/auth/me").authenticated()
                     .requestMatchers(HttpMethod.GET, "/v1/events/dlt", "/v1/events/outbox").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.GET, "/v1/ledger/journals", "/v1/ledger/journals/*").hasAnyRole("MERCHANT", "ADMIN")
@@ -73,10 +75,12 @@ public class SecurityConfiguration {
                             "/v1/onboarding/applications/*/withdraw").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.GET, "/v1/admin/onboarding/applications",
                             "/v1/admin/onboarding/applications/*").hasRole("ADMIN")
-                    // The only administrator routes that change anything.
+                    .requestMatchers(HttpMethod.GET, "/v1/admin/invitations").hasRole("ADMIN")
+                    // The only administrator routes that change anything: application reviews and invitations.
                     .requestMatchers(HttpMethod.POST, "/v1/admin/onboarding/applications/*/start-review",
                             "/v1/admin/onboarding/applications/*/request-changes", "/v1/admin/onboarding/applications/*/recommend",
                             "/v1/admin/onboarding/applications/*/approve", "/v1/admin/onboarding/applications/*/reject").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/v1/admin/invitations", "/v1/admin/invitations/*/cancel").hasRole("ADMIN")
                     .anyRequest().denyAll())
             .formLogin(login -> login.loginPage("/v1/auth/login").loginProcessingUrl("/v1/auth/login")
                     .successHandler((request, response, authentication) -> {
@@ -121,6 +125,7 @@ public class SecurityConfiguration {
             .httpBasic(basic -> basic.disable());
         http.addFilterBefore(new SessionIdentityFilter(identities), CsrfFilter.class);
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
+        http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new LoginAdmissionFilter(admission, mapper), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

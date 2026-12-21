@@ -66,16 +66,22 @@ function Review({ id }: { id: string }) {
   if (!detail.data) return <div className="space-y-4">{back}{detail.isError ? <p role="alert" className="text-rose-300">The application could not be loaded.</p> :
     <p role="status" className="text-slate-400">Loading the application…</p>}</div>;
   const application = detail.data;
+  const inviter = application.applicantInvitedBy;
+  const sameAdministrator = !!inviter && inviter.userId === application.recommendedBy?.userId;
   return <div className="space-y-6">
     <div className="space-y-2">{back}
       <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold text-slate-100">{application.details.legalName}</h1>
         <span role="status"><StatusBadge status={application.status} /></span></div></div>
     {review.isError && <p role="alert" className="text-rose-300">{actionError(review.error)}</p>}
     {detail.isError && <Outdated retry="Reload the page" />}
+    {sameAdministrator && <div role="note" className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-4 text-sm text-slate-200">
+      {inviter.username} invited the applicant and also recommended this application. They knew the setup code, so they could control
+      the applicant&apos;s account. Check the details yourself before you approve.</div>}
     <Decide key={application.version} application={application} pending={review.isPending}
       decide={(decision) => review.mutate({ ...decision, version: application.version })} />
     <Card title="Details"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
       <Fact term="Applicant">{application.applicant.username}</Fact>
+      <Fact term="Invited by">{inviter ? inviter.username : 'Nobody: the operator command created this account'}</Fact>
       <Fact term="Simulated registry check"><CheckBadge check={application.registryCheck} /></Fact>
       <DetailFacts details={application.details} />
       {application.reasonCode && <Fact term="Reason for the current status">{reasons[application.reasonCode] ?? application.reasonCode}</Fact>}

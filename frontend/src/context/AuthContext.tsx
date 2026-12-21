@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { apiRequest, onUnauthorized, resetSessionTransport, setCsrfToken } from '../api/fetchClient';
+import { apiRequest, onUnauthorized, resetSessionTransport, setCsrfToken, StaleSessionError } from '../api/fetchClient';
 import { ApiError } from '../models/api';
 
 export interface MerchantMembership { id: string; name: string }
@@ -14,8 +14,12 @@ interface AuthState {
   logout: () => Promise<void>;
   /** Reads the session again, for example after an approval added a merchant. Rebuilds every page. */
   refresh: () => Promise<void>;
+  /** Creates the account an administrator invited. It does not sign in, so it is not a session transition. */
+  acceptInvitation: (username: string, code: string, password: string) => Promise<void>;
 }
 const AuthContext = createContext<AuthState | undefined>(undefined);
+/** Accepting stopped before the form was sent, so nothing can have been created. */
+export class InvitationNotSentError extends Error {}
 async function refreshCsrf() {
   setCsrfToken(await apiRequest<{ token: string; headerName: string }>('/v1/auth/csrf', { authRequest: true }));
 }
@@ -129,6 +133,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
+  const acceptInvitation = async (username: string, code: string, password: string) => {
+    if (transition.current || remoteTransition.current) {
+      throw new InvitationNotSentError('Another tab is signing in or out. Nothing was sent; try again when it has finished.');
+    }
+    // A fresh token, as for signing in: the form may have waited while the code was copied.
+    try { await refreshCsrf(); }
+    catch (failure) {
+      throw new InvitationNotSentError(failure instanceof StaleSessionError ?
+        'Another tab is signing in or out. Nothing was sent; try again when it has finished.' :
+        'KaiPay could not be reached, so nothing was sent. Try again.');
+    }
+    await apiRequest<void>('/v1/auth/accept-invitation', { authRequest: true, method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username, code, password }).toString() });
+    if (mounted.current) setNotice('Your password is set. Sign in with your username and new password.');
+  };
   const logout = async () => {
     if (transition.current || remoteTransition.current) return;
     transition.current = true; setTransitioning(true);
@@ -151,7 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, notice, transitioning, login, logout, refresh: () => revalidate() }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, notice, transitioning, login, logout, refresh: () => revalidate(), acceptInvitation }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

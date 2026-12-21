@@ -2,7 +2,6 @@ package com.lky.kaipay.security;
 
 
 import java.io.Console;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.Arrays;
@@ -76,10 +75,9 @@ public final class DemoAccountCli {
         char[] password = console.readPassword("New individual password: ");
         char[] confirmation = console.readPassword("Confirm password: ");
         try {
-            if (password == null || confirmation == null || password.length < 12 || !Arrays.equals(password, confirmation)
-                    || new String(password).indexOf('\0') >= 0
-                    || new String(password).getBytes(StandardCharsets.UTF_8).length > 72) {
-                throw new IllegalArgumentException("Passwords must match, exclude NUL, and contain at least 12 characters and at most 72 UTF-8 bytes");
+            if (password == null || confirmation == null || !Arrays.equals(password, confirmation)
+                    || !PasswordRules.acceptable(new String(password))) {
+                throw new IllegalArgumentException("Passwords must match and have " + PasswordRules.DESCRIPTION);
             }
             return new BoundedBcryptPasswordEncoder().encode(new String(password));
         } finally {

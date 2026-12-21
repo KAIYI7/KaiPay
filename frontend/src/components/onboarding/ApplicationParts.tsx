@@ -61,9 +61,10 @@ export function DetailFacts({ details }: { details: ApplicationDetails }) {
   </>;
 }
 
-export function Pager({ total, page, last, setPage }: { total: number; page: number; last: boolean; setPage: (page: number) => void }) {
+export function Pager({ total, page, last, setPage, noun = ['application', 'applications'] }:
+  { total: number; page: number; last: boolean; setPage: (page: number) => void; noun?: [string, string] }) {
   return <div className="flex flex-wrap items-center justify-between gap-3 mt-4 text-sm text-slate-400">
-    <span>{total} {total === 1 ? 'application' : 'applications'} · Page {page + 1}</span>
+    <span>{total} {total === 1 ? noun[0] : noun[1]} · Page {page + 1}</span>
     <div className="flex gap-2"><Button size="sm" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
       <Button size="sm" variant="outline" disabled={last || page >= 100} onClick={() => setPage(page + 1)}>Next</Button></div></div>;
 }

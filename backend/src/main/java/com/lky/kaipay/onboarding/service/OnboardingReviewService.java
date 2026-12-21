@@ -158,7 +158,7 @@ public class OnboardingReviewService {
         var sameName = merchants.findByName(application.details().legalName()).stream().map(MerchantRef::merchantId)
                 .filter(merchant -> !merchant.equals(application.merchantId())).toList();
         return new AdminApplication(application.id(), application.status(), application.version(), application.applicant(),
-                application.details(), application.registryCheck(), sameName, application.reasonCode(),
+                application.invitedBy(), application.details(), application.registryCheck(), sameName, application.reasonCode(),
                 application.recommendedBy(), application.merchantId(), application.createdAt(), application.updatedAt(), history);
     }
 

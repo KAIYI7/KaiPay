@@ -73,6 +73,8 @@ export interface AdminSummary extends ApplicationCore {
 
 export interface AdminApplication extends ApplicationCore {
   applicant: Account;
+  /** Null when the operator command created the applicant's account. */
+  applicantInvitedBy?: Account | null;
   details: ApplicationDetails;
   registryCheck: RegistryCheck;
   merchantsWithSameName: string[];
