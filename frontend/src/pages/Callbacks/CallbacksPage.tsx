@@ -54,12 +54,14 @@ export function CallbacksPage() {
         <p role="status" className="text-slate-400 mt-5">Loading callbacks…</p> : <>
           {list.isError && <div className="mt-5"><Outdated retry="Choose Refresh" /></div>}
           {!list.data.content.length ? <p className="text-slate-400 mt-5">{page ? 'There is nothing on this page.' : state ? 'No callbacks have this status.' : 'No callbacks yet.'}</p> :
-            <div className="data-scroll mt-5" tabIndex={0} role="region" aria-label="Callbacks table"><table className="w-full text-left text-sm">
+            <div className="data-scroll mt-5" tabIndex={0} role="region" aria-label="Callbacks table">
+              {/* Narrower than other tables, so that no button is out of sight in a small window. */}
+              <table className="w-full text-left text-sm" style={{ minWidth: '40rem' }}>
               <thead className="text-slate-400"><tr><th className="py-2 pr-4">Merchant</th><th className="pr-4">Address</th><th className="pr-4">Status</th>
-                <th className="pr-4">Requested</th><th className="pr-4">Decision</th><th><span className="sr-only">Action</span></th></tr></thead>
+                <th>Requested</th></tr></thead>
               <tbody>{list.data.content.map((item) => <Fragment key={item.id}>
                 <Row item={item} busy={!!busy} asking={asking?.id === item.id ? asking.action : null} ask={(action) => { setError(''); setAsking({ id: item.id, action }); }} />
-                {asking?.id === item.id && actions[asking.action].from.includes(item.state) && <tr><td colSpan={6} className="pb-4">
+                {asking?.id === item.id && actions[asking.action].from.includes(item.state) && <tr><td colSpan={4} className="pb-4">
                   <Confirm key={asking.action} item={item} action={asking.action} pending={busy === item.id} cancel={() => setAsking(null)}
                     confirm={(reason) => void decide(item.id, asking.action, reason)} /></td></tr>}
               </Fragment>)}</tbody></table></div>}
@@ -74,14 +76,14 @@ function Row({ item, busy, asking, ask }: { item: AdminCallback; busy: boolean; 
   return <tr className="border-t border-slate-700 text-slate-300 align-top">
     <td className="py-3 pr-4">{item.merchantName}<span className={`${by} font-mono`}>{item.merchantId}</span></td>
     <td className="py-3 pr-4"><span className="font-mono break-all">{item.url}</span>{item.rotation && <span className={by}>New signing secret for an approved address</span>}</td>
-    <td className="py-3 pr-4"><CallbackBadge state={item.state} />{item.reasonCode && <span className={by}>{callbackReasons[item.reasonCode] ?? item.reasonCode}</span>}</td>
-    <td className="py-3 pr-4 whitespace-nowrap">{formatDate(item.requestedAt)}<span className={by}>by {item.requestedBy.username}</span>
-      <span className={by}>{item.requesterInvitedBy ? `invited by ${item.requesterInvitedBy.username}` : 'account made by the operator'}</span></td>
-    <td className="py-3 pr-4 whitespace-nowrap">{item.decidedBy ? <>{formatDate(item.decidedAt ?? '')}<span className={by}>by {item.decidedBy.username}</span></> : '—'}
-      {item.endedBy && <span className={by}>ended {formatDate(item.endedAt ?? '')} by {item.endedBy.username}</span>}</td>
-    <td className="py-3"><div className="flex flex-wrap gap-2">{(Object.keys(actions) as Action[]).filter((action) => actions[action].from.includes(item.state)).map((action) =>
+    <td className="py-3 pr-4"><CallbackBadge state={item.state} />{item.reasonCode && <span className={by}>{callbackReasons[item.reasonCode] ?? item.reasonCode}</span>}
+      {item.decidedBy && <span className={by}>decided by {item.decidedBy.username}, {formatDate(item.decidedAt ?? '')}</span>}
+      {item.endedBy && <span className={by}>ended by {item.endedBy.username}, {formatDate(item.endedAt ?? '')}</span>}
+      <div className="flex flex-wrap gap-2 mt-2 empty:hidden">{(Object.keys(actions) as Action[]).filter((action) => actions[action].from.includes(item.state)).map((action) =>
       <Button key={action} size="sm" variant={action === 'approve' ? 'primary' : 'outline'} disabled={busy} aria-expanded={asking === action}
         aria-label={`${actions[action].label} ${item.url} for ${item.merchantName}`} onClick={() => ask(action)}>{actions[action].label}</Button>)}</div></td>
+    <td className="py-3">{formatDate(item.requestedAt)}<span className={by}>by {item.requestedBy.username}</span>
+      <span className={by}>{item.requesterInvitedBy ? `invited by ${item.requesterInvitedBy.username}` : 'account made by the operator'}</span></td>
   </tr>;
 }
 

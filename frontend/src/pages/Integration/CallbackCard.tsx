@@ -95,7 +95,7 @@ function Active({ callback, merchantId, busy, run, usable, rotatable, test }: Ac
 function Open({ callback, merchantId, busy, run, usable, hasActive, activate, created }:
   Act & { callback: Callback; usable: boolean; hasActive: boolean; activate: () => void; created: (secret: CreatedSecret | null) => void }) {
   const approved = callback.state === 'APPROVED';
-  return <section aria-label="Callback being set up" className="space-y-3 border-t border-slate-700 pt-4">
+  return <section aria-label="Callback being set up" className="space-y-3 border-t border-slate-700 pt-4 first:border-t-0 first:pt-0">
     <Address callback={callback}>
       {!approved ? <p>An administrator has to approve this address first. Nothing is sent to it before that.</p> :
         <ol className="list-decimal pl-5 space-y-1 max-w-3xl">
@@ -126,7 +126,7 @@ function Open({ callback, merchantId, busy, run, usable, hasActive, activate, cr
 }
 
 function Ended({ callback }: { callback: Callback }) {
-  return <section aria-label="Last request" className="border-t border-slate-700 pt-4"><Address callback={callback}>
+  return <section aria-label="Last request" className="border-t border-slate-700 pt-4 first:border-t-0 first:pt-0"><Address callback={callback}>
     {callback.reasonCode && <p>{callbackReasons[callback.reasonCode] ?? callback.reasonCode}. You can ask again below.</p>}</Address></section>;
 }
 
@@ -144,8 +144,8 @@ function RequestForm({ settings, merchantId, busy, run }: Act & { settings: Call
     run('request', async () => { await callbackApi.request(merchantId, url.trim()); setUrl(''); },
       `KaiPay could not confirm whether the request was sent. ${checkStatus}`);
   };
-  return <form className="space-y-3 max-w-xl border-t border-slate-700 pt-4" onSubmit={submit}>
-    <Input label={settings.active ? 'Another address' : 'Address of your server'} id="callback-url" value={url} autoComplete="off" spellCheck={false}
+  return <form className="space-y-3 max-w-xl border-t border-slate-700 pt-4 first:border-t-0 first:pt-0" onSubmit={submit}>
+    <Input label={settings.active && settings.rotatableUrl ? 'Another address' : 'Address of your server'} id="callback-url" value={url} autoComplete="off" spellCheck={false}
       placeholder={`${settings.allowedOrigins[0] ?? ''}/kaipay/events`}
       helperText={`It must start with ${settings.allowedOrigins.join(' or ')}, followed by a path. An administrator has to approve it.`}
       onChange={(event) => setUrl(event.target.value)} />
