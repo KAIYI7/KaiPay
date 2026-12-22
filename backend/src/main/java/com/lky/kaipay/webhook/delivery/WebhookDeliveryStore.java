@@ -13,25 +13,32 @@ import java.util.concurrent.ThreadLocalRandom;
 @Service
 public class WebhookDeliveryStore {
     private final JdbcTemplate jdbc;
+    private static final String SERVED = " EXISTS(SELECT 1 FROM merchant_webhook_endpoints e WHERE e.id=d.endpoint_id AND starts_with(e.secret_ref,?)=?)\n";
     private static final long[] DELAYS = {5, 30, 120, 600, 1800, 7200, 21600};
     public WebhookDeliveryStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
+    /** For operator-enrolled endpoints. */
     @Transactional
-    public Optional<WebhookClaim> claim(Instant now) {
+    public Optional<WebhookClaim> claim(Instant now) { return claim(now, false); }
+
+    /** portal selects which endpoints this worker serves: those from the merchant portal, or those an operator enrolled. */
+    @Transactional
+    public Optional<WebhookClaim> claim(Instant now, boolean portal) {
         // Recover one expired owner per tick, without another scheduler or resetting its budget.
         List<Map<String,Object>> abandoned = jdbc.queryForList("""
-                SELECT id,current_attempt_id,attempts,expires_at FROM merchant_webhook_deliveries
-                WHERE state='IN_FLIGHT' AND claim_deadline<=? ORDER BY claim_deadline,id LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, ts(now));
+                SELECT id,current_attempt_id,attempts,expires_at FROM merchant_webhook_deliveries d
+                WHERE state='IN_FLIGHT' AND claim_deadline<=? AND """ + SERVED + """
+                ORDER BY claim_deadline,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """, ts(now), PortalWebhookSecrets.REFERENCE_PREFIX, portal);
         if (!abandoned.isEmpty()) {
             var row = abandoned.getFirst();
             completeLocked((UUID)row.get("id"), (UUID)row.get("current_attempt_id"),
                     (Integer)row.get("attempts"), ((Timestamp)row.get("expires_at")).toInstant(), WebhookResult.UNKNOWN, null, now);
         }
         List<UUID> due = jdbc.query("""
-                SELECT id FROM merchant_webhook_deliveries WHERE state='PENDING' AND next_attempt_at<=?
+                SELECT id FROM merchant_webhook_deliveries d WHERE state='PENDING' AND next_attempt_at<=? AND """ + SERVED + """
                 ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
-                """, (rs,n)->rs.getObject(1,UUID.class), ts(now));
+                """, (rs,n)->rs.getObject(1,UUID.class), ts(now), PortalWebhookSecrets.REFERENCE_PREFIX, portal);
         if (due.isEmpty()) return Optional.empty();
         UUID id = due.getFirst();
         var rows = jdbc.query("""

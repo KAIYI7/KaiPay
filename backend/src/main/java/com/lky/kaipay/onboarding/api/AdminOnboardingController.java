@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Administrator review of simulated merchant applications. With invitations, the only administrator routes that change anything. */
+/** Administrator review of simulated merchant applications. With invitations and callback reviews, the only administrator routes that change anything. */
 @RestController
 @RequestMapping("/v1/admin/onboarding/applications")
 @RequiredArgsConstructor

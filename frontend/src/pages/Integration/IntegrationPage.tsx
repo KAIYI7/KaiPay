@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { integrationApi } from '../../api/integrationApi';
-import { ApiError } from '../../models/api';
 import { CreatedKey, Integration, IntegrationKey } from '../../models/integration';
 import { useMerchant } from '../../context/MerchantContext';
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { CopyButton } from '../../components/common/CopyButton';
+import { ShownOnce } from '../../components/common/ShownOnce';
 import { Outdated } from '../../components/onboarding/ApplicationParts';
 import { formatDate } from '../../utils/formatters';
+import { CallbackCard } from './CallbackCard';
+import { refusal } from './refusal';
 
 const maxActiveKeys = 2;
-const refusal = (failure: unknown, otherwise: string) =>
-  failure instanceof ApiError && failure.status >= 400 && failure.status < 500 ? failure.message : otherwise;
 
 /**
  * Creating and revoking are plain requests rather than mutations, because the query library keeps a mutation's result
@@ -52,12 +52,15 @@ export function IntegrationPage() {
         {settings.isError && <Outdated retry="Choose Refresh" />}
         <Card title="API keys" action={<Button size="sm" variant="outline" disabled={settings.isFetching} onClick={() => void settings.refetch()}>Refresh</Button>}>
           {error && <p role="alert" className="text-rose-300 text-sm mb-4">{error}</p>}
-          {created ? <CredentialPanel result={created} done={() => setCreated(null)} /> :
+          {created ? <ShownOnce name="credential" value={created.credential} done={() => setCreated(null)}
+            lost="If it is lost, revoke this key and create another.">Store this credential in your server&apos;s private settings. Whoever has it can
+            create payments for this merchant.</ShownOnce> :
             <NewKey settings={settings.data} pending={busy === 'create'} disabled={!!busy} create={() => void create()} />}
           <KeyTable keys={settings.data.keys} busy={busy} revoke={(keyId) => void revoke(keyId)} />
           <p className="text-sm text-slate-400 mt-4 max-w-3xl">A key keeps working when the person who created it changes their password or leaves.
             Revoke every key you no longer need. Everyone who can sign in to this merchant can do that.</p>
         </Card>
+        <CallbackCard merchantId={merchantId} />
         <Card title="Settings for your server">
           <dl className="space-y-3 text-sm">
             <Setting name="Merchant ID" value={settings.data.merchantId} />
@@ -110,20 +113,4 @@ function Setting({ name, value, missing }: { name: string; value: string | null;
   return <div><dt className="text-slate-400">{name}</dt>
     <dd className="text-slate-300">{value ? <span className="flex items-center gap-2"><code className="font-mono break-all">{value}</code>
       <CopyButton text={value} label={`Copy the ${name.toLowerCase()}`} /></span> : missing}</dd></div>;
-}
-
-function CredentialPanel({ result, done }: { result: CreatedKey; done: () => void }) {
-  const [copy, setCopy] = useState<'copied' | 'failed' | null>(null);
-  const heading = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
-  return <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 space-y-3 text-sm text-slate-300 max-w-3xl">
-    <p ref={heading} tabIndex={-1} className="font-semibold text-slate-100 focus:outline-none">Shown once. Copy it before you leave this window.</p>
-    <p>Store this credential in your server's private settings. Whoever has it can create payments for this merchant.</p>
-    <div><p id="credential-label" className="text-xs text-slate-400">Credential</p>
-      <div className="flex items-center gap-2"><code aria-describedby="credential-label" className="font-mono text-slate-100 break-all select-all">{result.credential}</code>
-        <CopyButton text={result.credential} label="Copy the credential" onResult={(copied) => setCopy(copied ? 'copied' : 'failed')} /></div></div>
-    <p role="status">{copy === 'copied' ? 'Copied.' : copy === 'failed' ? 'Copying failed. Select the credential and copy it yourself.' : ''}</p>
-    <p>If it is lost, revoke this key and create another.</p>
-    <Button size="sm" variant="outline" onClick={done}>Done</Button>
-  </div>;
 }

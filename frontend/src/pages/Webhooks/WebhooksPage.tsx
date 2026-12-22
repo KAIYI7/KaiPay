@@ -40,8 +40,8 @@ function MerchantWebhooks({ merchantId }: { merchantId: string }) {
         endpoint.isPending ? <p role="status" className="text-slate-400">Loading endpoint status…</p> :
           <p className="text-sm text-slate-100">{endpoint.data.enabled ?
             <>Endpoint enrolled · revision <span className="font-mono break-all">{endpoint.data.endpointId}</span></> :
-            'No endpoint is enrolled. New notifications start after operator enrollment; historical events are not backfilled.'}</p>}
-      <p className="text-sm text-slate-400 mt-3">Contact the operator for endpoint changes. This page is read-only.
+            'No endpoint is enrolled. New notifications start once a callback is active; historical events are not backfilled.'}</p>}
+      <p className="text-sm text-slate-400 mt-3">This page is read-only. Set up a callback under Integration, or ask the operator who enrolled the endpoint.
         Enrollment does not indicate whether runtime dispatch is enabled.</p>
       <details className="mt-4 border-t border-slate-700 pt-3 text-sm text-slate-400">
         <summary className="text-slate-300">Delivery contract</summary>

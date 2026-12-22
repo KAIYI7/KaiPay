@@ -29,4 +29,38 @@ class MerchantIntegrationSwitchedOffIntegrationTest extends AbstractMerchantInte
         assertThat(revoke(shopUser, "m_0123456789abcdef").getStatusCode().value()).isEqualTo(200);
         assertThat(count("merchant_integration_keys WHERE revoked_at IS NULL")).isZero();
     }
+
+    @Test void switchedOffCallbacksSendNothingAndCanBeDisabled() throws Exception {
+        UUID user = jdbc.queryForObject("SELECT user_id FROM demo_merchant_memberships WHERE merchant_id = ?", UUID.class, shop.merchantId());
+        UUID endpoint = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        String reference = "portal-v1_0123456789abcdef_" + key;
+        jdbc.update("INSERT INTO merchant_webhook_endpoints (id, merchant_id, url, hostname, path, pins, key_id, secret_ref, state, created_by, reason_code) "
+                + "VALUES (?, ?, 'http://127.0.0.1:9/hook', '127.0.0.1', '/hook', ARRAY['127.0.0.1'], ?, ?, 'ACTIVE', 'test', 'TEST')",
+                endpoint, shop.merchantId(), key, reference);
+        jdbc.update("INSERT INTO merchant_webhook_requests (id, merchant_id, url, state, requested_by, requested_at, decided_by, decided_at, key_id, secret_ref, endpoint_id) "
+                + "VALUES (?, ?, 'http://127.0.0.1:9/hook', 'ACTIVATED', ?, now(), ?, now(), ?, ?, ?)", UUID.randomUUID(), shop.merchantId(), user, user, key, reference, endpoint);
+        UUID payment = UUID.randomUUID();
+        jdbc.update("INSERT INTO payments (id, merchant_id, customer_id, amount_cents, currency, status, idempotency_key) VALUES (?, ?, ?, 1, 'MYR', 'AUTHORIZED', ?)",
+                payment, shop.merchantId(), shop.customerId(), payment.toString());
+        jdbc.update("INSERT INTO merchant_webhook_deliveries (id, event_id, merchant_id, endpoint_id, notification_key, event_type, event_version, payment_id, occurred_at, "
+                + "payload, state, next_attempt_at, expires_at) VALUES (gen_random_uuid(), gen_random_uuid(), ?, ?, ?, 'payment.authorized', 1, ?, now(), '{}', 'PENDING', "
+                + "now(), now() + interval '1 day')", shop.merchantId(), endpoint, "authorization:" + payment, payment);
+        org.awaitility.Awaitility.await().during(java.time.Duration.ofMillis(2500)).atMost(java.time.Duration.ofSeconds(5)).untilAsserted(() ->
+                assertThat(count("merchant_webhook_deliveries WHERE state = 'PENDING' AND attempts = 0 AND merchant_id = '" + shop.merchantId() + "'")).isEqualTo(1));
+        String callback = SETTINGS + "/callback";
+        var settings = data(browser(HttpMethod.GET, callback, null, shopUser));
+        assertThat(settings.path("enabled").asBoolean()).isFalse();
+        assertThat(settings.path("rotatableUrl").isNull()).isTrue();
+        assertThat(settings.path("allowedOrigins")).isEmpty();
+        for (String action : java.util.List.of("/test", "/rotate", "/secret", "/activate")) {
+            var refused = browser(HttpMethod.POST, callback + action, null, shopUser);
+            assertThat(refused.getStatusCode().value()).as(action).isEqualTo(409);
+            assertThat(refused.getBody()).as(action).contains("switched off");
+        }
+        assertThat(browser(HttpMethod.POST, callback, java.util.Map.of("url", "http://127.0.0.1:9/hook"), shopUser).getStatusCode().value()).isEqualTo(409);
+        assertThat(data(browser(HttpMethod.POST, callback + "/disable", null, shopUser)).path("state").asText()).isEqualTo("DISABLED");
+        assertThat(count("merchant_webhook_endpoints WHERE state = 'ACTIVE' AND id = '" + endpoint + "'")).isZero();
+        assertThat(count("merchant_webhook_tests")).isZero();
+    }
 }

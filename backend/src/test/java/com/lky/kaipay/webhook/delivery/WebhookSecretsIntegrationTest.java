@@ -73,10 +73,7 @@ class WebhookSecretsIntegrationTest extends AbstractPostgresIntegrationTest {
                     .isInstanceOf(IllegalStateException.class);
     }
     private Path write(String alias,byte[] bytes)throws Exception{Path file=root.resolve(alias);Files.write(file,bytes);restrict(file);return file;}
-    static void restrict(Path file)throws Exception{
-        if(Files.getFileAttributeView(file,PosixFileAttributeView.class)!=null)Files.setPosixFilePermissions(file,PosixFilePermissions.fromString(Files.isDirectory(file)?"rwx------":"rw-------"));
-        else{var acl=Files.getFileAttributeView(file,AclFileAttributeView.class);acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner()).setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));}
-    }
+    static void restrict(Path file)throws Exception{RestrictedFiles.restrict(file);}
     private WebhookClaim claim(UUID merchant,UUID endpoint,UUID key){return new WebhookClaim(UUID.randomUUID(),UUID.randomUUID(),merchant,endpoint,UUID.randomUUID(),1,
             Instant.now().plusSeconds(86400),Instant.now().plusSeconds(30),new byte[]{1},"https://receiver.example.test/webhook","receiver.example.test","/webhook",List.of("8.8.8.8"),key,"fixture");}
 }

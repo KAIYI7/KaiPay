@@ -21,6 +21,11 @@ public final class WebhookEndpointCli {
                 else try(var find=connection.prepareStatement("SELECT merchant_id FROM merchant_webhook_endpoints WHERE id=?")){
                     find.setObject(1,subject);try(var rs=find.executeQuery()){if(!rs.next())throw new IllegalArgumentException("Unknown endpoint");merchant=rs.getObject(1,UUID.class);}
                 }
+                // The portal keeps its own record of these endpoints; an administrator revokes them there.
+                if(args[0].equals("retire"))try(var portal=connection.prepareStatement("SELECT 1 FROM merchant_webhook_endpoints WHERE id=? AND starts_with(secret_ref,?)")){
+                    portal.setObject(1,subject);portal.setString(2,PortalWebhookSecrets.REFERENCE_PREFIX);
+                    try(var rs=portal.executeQuery()){if(rs.next())throw new IllegalArgumentException("Portal endpoint");}
+                }
                 String lockSql="SELECT id FROM merchants WHERE id=?"+(args[0].equals("enroll")?" AND status='ACTIVE'":"")+" FOR UPDATE";
                 try(var lock=connection.prepareStatement(lockSql)){
                     lock.setObject(1,merchant);try(var rs=lock.executeQuery()){if(!rs.next())throw new IllegalArgumentException("Merchant unavailable");}
@@ -34,7 +39,7 @@ public final class WebhookEndpointCli {
                     String url=args[4];var uri=java.net.URI.create(url);String host=uri.getHost(),path=uri.getRawPath();
                     var pins=List.of(args[5].split(","));var policy=new WebhookAddressPolicy();policy.endpoint(url,host,path);policy.addresses(pins);
                     UUID key=UUID.fromString(args[6]);String alias=args[7];
-                    if(!alias.matches("[A-Za-z0-9_-]{1,100}"))throw new IllegalArgumentException("Invalid secret alias");
+                    if(!alias.matches("[A-Za-z0-9_-]{1,100}")||alias.startsWith(PortalWebhookSecrets.REFERENCE_PREFIX))throw new IllegalArgumentException("Invalid secret alias");
                     Path root=Path.of(required("WEBHOOK_SECRET_DIRECTORY")).toAbsolutePath().normalize();WebhookSecrets.restrictedPermissions(root);
                     material=WebhookSecrets.readRestricted(root.resolve(alias));
                     // Avoid reusing material even when an operator chooses a different alias/revision.

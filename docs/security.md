@@ -48,3 +48,12 @@ An invitation cannot create an administrator, choose a role or name a merchant: 
 The [synthetic authorization API](integration-api.md) has its own stateless security chain. It refuses any request with a `Cookie` or `Origin` header and never reads a session. The browser routes refuse any request with a machine credential, even next to a valid session. The routes that manage keys are browser routes, so a key cannot create or revoke keys.
 
 An unknown, wrong or revoked key gets the same 401. A key of a merchant that is not active gets 403, and 503 means that KaiPay could not check the key. The key table holds hashes, never credentials; the log names the key ID, merchant and account of each creation and revocation.
+
+## Callback addresses
+
+A [callback](webhooks.md#callbacks-to-your-own-computer) makes the server send requests to an address that a user typed, so it is limited in several ways:
+
+- It is off by default, and with it on, only `http://127.0.0.1:<port>` origins that the operator listed can be reached. The address is compared as text, never resolved, and checked again before every request. Redirects are not followed.
+- An administrator must approve the address, and the receiver must prove that it has the signing secret before it gets an event. An administrator who invited the requester could control both sides, so the page says so.
+- The user learns only the result category, the HTTP status and whether the proof was right. A proof header that the server sent is compared, not stored or shown.
+- The secret is in one answer with `Cache-Control: no-store`, never in the database or the log. It is calculated from a master key file that only the operator can read.
