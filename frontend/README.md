@@ -45,10 +45,14 @@ merchant. Logout, expiry and identity changes clear cached private data, cancel 
 and fence late responses/mutation completions from earlier sessions. Same-origin
 tabs exchange only transition-begin/completion notifications through
 BroadcastChannel, clearing old private views before refreshing the server identity.
-The channel contains no identity, credential or token data. On browser focus or
-visibility restoration, private views are hidden and caches fenced immediately
-before CSRF/session revalidation; failed checks leave private data cleared. Where
-BroadcastChannel is unavailable, focus/visibility revalidation still applies. A
+The channel contains no identity, credential or token data. When a hidden tab becomes
+visible, private views are hidden and caches fenced immediately before CSRF/session
+revalidation. When a window that stayed visible regains focus, the session is checked
+first, for at most five seconds. The page stays if the same user still has the same role
+and merchants, so the click that brought the focus back is not lost. Until the user is
+confirmed it keeps its old CSRF token, which the server refuses in any other session.
+Any other answer, or none, clears private data. Where BroadcastChannel is unavailable,
+focus/visibility revalidation still applies. A
 remote transition interrupted before completion requires a reload to reinitialize.
 There is no cross-tab distributed lock; the server remains the authority.
 The client does not replay saved credentials or renew sessions with a timer. A failed server logout is reported explicitly and still
@@ -57,8 +61,8 @@ server invalidation could not be confirmed.
 
 A merchant user without an active merchant sees only **Merchant applications**, where they can apply
 for one. Application requests send no merchant header, because applications belong to the user.
-The page keeps a half-filled application form in memory while the session is rechecked on window
-focus, gives it back only to the same user and form, and drops it on submission and at sign-out.
+The page keeps a half-filled application form in memory while the session of a hidden tab is
+rechecked, gives it back only to the same user and form, and drops it on submission and at sign-out.
 See the [onboarding guide](../docs/merchant-onboarding.md).
 
 The sandbox's known seed customers are synthetic input hints for assigned merchants.

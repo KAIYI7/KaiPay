@@ -19,8 +19,8 @@ const empty: Values = { legalName: '', businessType: '', registrationNumber: '',
   synthetic: false, complete: false };
 type Errors = Partial<Record<keyof Values, string>>;
 
-// The app hides every page while it rechecks the session on window focus, which would empty a half-filled form each time
-// the user looks something up elsewhere. The draft stays in memory, is only given back to its own form, and is dropped
+// The app hides every page while it rechecks the session of a tab that was hidden, which would empty a half-filled form
+// each time the user looks something up elsewhere. The draft stays in memory, is only given back to its own form, and is dropped
 // on submission and whenever nobody is signed in.
 let draft: { key: string; values: Values } | null = null;
 export const hasDraft = (key: string) => draft?.key === key;

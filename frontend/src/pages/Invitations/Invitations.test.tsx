@@ -136,7 +136,7 @@ describe('inviting a merchant user', () => {
     expect(stored.replace(/-/g, '')).not.toContain(code.replace(/-/g, ''));
   });
 
-  it('loses the code when the page is left and when the window regains focus', async () => {
+  it('keeps the code when a visible window regains focus, and loses it when the page is left or the tab was hidden', async () => {
     let server: Server | undefined;
     server = new Server(admin, invitations(() => server!));
     open('/admin/invitations');
@@ -151,7 +151,11 @@ describe('inviting a merchant user', () => {
 
     await invite('new.user');
     await screen.findByText(code);
+    const reads = server.lists.length;
     act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(server!.lists.length).toBeGreaterThan(reads));
+    expect(screen.getByText(code)).toBeTruthy();
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(await screen.findByRole('button', { name: 'Create invitation' })).toBeTruthy();
     expect(screen.queryByText(code)).toBeNull();
   });

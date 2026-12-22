@@ -13,7 +13,7 @@ import { formatDate } from '../../utils/formatters';
 const scope = ['admin-applications'];
 const statusCodes = Object.keys(statuses) as ApplicationStatus[];
 
-/** The filter and page number are in the address, so they survive the session check on window focus and the Back button. */
+/** The filter and page number are in the address, so they survive the session check of a tab that was hidden and the Back button. */
 export function ReviewQueuePage() {
   const [search, setSearch] = useSearchParams();
   const status = statusCodes.find((code) => code === search.get('status')) ?? null;
