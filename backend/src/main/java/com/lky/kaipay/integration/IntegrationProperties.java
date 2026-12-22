@@ -5,9 +5,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 
-/** Operator-owned bindings. There is deliberately no provisioning or rebinding API. */
+/**
+ * Operator-owned bindings, which no API can add or change. merchantManaged separately allows the keys that merchants
+ * create themselves; neither switch needs the other.
+ */
 @ConfigurationProperties("kaipay.integrations")
-public record IntegrationProperties(boolean enabled, List<Binding> bindings) {
+public record IntegrationProperties(boolean enabled, boolean merchantManaged, List<Binding> bindings) {
     public IntegrationProperties {
         bindings = bindings == null ? List.of() : List.copyOf(bindings);
         if (bindings.size() > 16 || (enabled && bindings.isEmpty())) invalid();
@@ -20,14 +23,17 @@ public record IntegrationProperties(boolean enabled, List<Binding> bindings) {
                     || b.keys().isEmpty() || b.keys().size() > 2) invalid();
             for (Key k : b.keys()) {
                 if (k.keyId() == null || !k.keyId().matches("[A-Za-z0-9_-]{1,32}")
+                        || k.keyId().startsWith(IntegrationKeyStore.KEY_ID_PREFIX)
                         || !keys.add(k.keyId()) || k.sha256() == null
                         || !k.sha256().matches("[a-f0-9]{64}")) invalid();
             }
         }
     }
     private static void invalid() { throw new IllegalArgumentException("Invalid machine integration configuration"); }
-    public record Binding(UUID integrationId, UUID merchantId, UUID customerId, boolean enabled, List<Key> keys) {
+    public record Binding(UUID integrationId, UUID merchantId, UUID customerId, boolean enabled, List<Key> keys)
+            implements IntegrationBinding {
         public Binding { keys = keys == null ? List.of() : List.copyOf(keys); }
+        @Override public boolean merchantManaged() { return false; }
     }
     public record Key(String keyId, String sha256) {
         @Override public String toString() { return "IntegrationKey[redacted]"; }

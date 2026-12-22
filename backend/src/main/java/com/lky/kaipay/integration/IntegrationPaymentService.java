@@ -18,7 +18,7 @@ public class IntegrationPaymentService {
         this.store = store;
         this.payments = payments;
     }
-    public Projection put(IntegrationProperties.Binding binding, UUID reference, long amount) {
+    public Projection put(IntegrationBinding binding, UUID reference, long amount) {
         var before = checkedRead(binding, reference);
         if (before.paymentId() != null) return project(binding, reference, amount, before);
         if (before.cached()) return recover(binding, reference, amount);
@@ -35,7 +35,7 @@ public class IntegrationPaymentService {
         // A core cache hit can win after prelookup. Always validate retained current state.
         return recover(binding, reference, amount);
     }
-    public Projection get(IntegrationProperties.Binding binding, UUID reference) {
+    public Projection get(IntegrationBinding binding, UUID reference) {
         var snapshot = checkedRead(binding, reference);
         if (snapshot.paymentId() != null) return project(binding, reference, null, snapshot);
         if (snapshot.cached()) {
@@ -45,7 +45,7 @@ public class IntegrationPaymentService {
         }
         throw new IntegrationFailure(404, "NOT_FOUND");
     }
-    private Projection recover(IntegrationProperties.Binding binding, UUID reference, long amount) {
+    private Projection recover(IntegrationBinding binding, UUID reference, long amount) {
         var snapshot = checkedRead(binding, reference);
         if (snapshot.paymentId() != null) return project(binding, reference, amount, snapshot);
         // A second fresh single-statement snapshot avoids stale/mixed orphan classification.
@@ -54,12 +54,12 @@ public class IntegrationPaymentService {
         if (snapshot.cached()) throw new IntegrationFailure(409, "RECOVERY_REQUIRED");
         throw new IntegrationFailure(503, "TEMPORARILY_UNAVAILABLE");
     }
-    private IntegrationPaymentStore.Snapshot checkedRead(IntegrationProperties.Binding binding, UUID reference) {
+    private IntegrationPaymentStore.Snapshot checkedRead(IntegrationBinding binding, UUID reference) {
         var snapshot = store.read(binding, reference);
         if (!snapshot.active()) throw new IntegrationFailure(403, "FORBIDDEN");
         return snapshot;
     }
-    private Projection project(IntegrationProperties.Binding binding, UUID reference, Long amount,
+    private Projection project(IntegrationBinding binding, UUID reference, Long amount,
                                IntegrationPaymentStore.Snapshot snapshot) {
         if (!binding.customerId().equals(snapshot.customerId()) || snapshot.methodId() != null
                 || !snapshot.emptyMetadata() || !"MYR".equals(snapshot.currency()) || snapshot.amount() == null

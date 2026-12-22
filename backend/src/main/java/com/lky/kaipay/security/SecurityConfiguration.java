@@ -70,6 +70,9 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.GET, "/v1/admin/payouts", "/v1/admin/payouts/*",
                             "/v1/admin/payouts/*/items").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/*/capture", "/v1/payments/*/refunds").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.GET, "/v1/merchant-integration").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.POST, "/v1/merchant-integration/keys",
+                            "/v1/merchant-integration/keys/*/revoke").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.GET, "/v1/onboarding/applications", "/v1/onboarding/applications/*").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.POST, "/v1/onboarding/applications", "/v1/onboarding/applications/*/resubmit",
                             "/v1/onboarding/applications/*/withdraw").hasRole("MERCHANT")

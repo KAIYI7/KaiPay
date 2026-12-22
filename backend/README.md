@@ -9,7 +9,7 @@ Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V15; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications and V15 merchant user invitations. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V16; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations and V16 merchant integration keys. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
@@ -80,7 +80,7 @@ Rotation replaces the hash and increments the credential version. Disablement al
 
 ## Merchant lifecycle
 
-[MerchantCli](src/main/java/com/lky/kaipay/merchant/cli/MerchantCli.java) creates simulated merchants and changes their status. It uses the same database environment as the account CLI, starts no server or worker, and has no HTTP route. Run it against a database that the application has already migrated. It collects no real business or identity details.
+[MerchantCli](src/main/java/com/lky/kaipay/merchant/cli/MerchantCli.java) creates simulated merchants, changes their status and revokes their API keys. It uses the same database environment as the account CLI, starts no server or worker, and has no HTTP route. Run it against a database that the application has already migrated. It collects no real business or identity details.
 
 ```text
 java "-Dloader.main=com.lky.kaipay.merchant.cli.MerchantCli" -cp target/KaiPay-0.0.1-SNAPSHOT.jar org.springframework.boot.loader.launch.PropertiesLauncher <command>
@@ -89,6 +89,7 @@ create --name <name> --operator <name> --reason <CODE> [--allow-duplicate-name]
 suspend --merchant <uuid> --operator <name> --reason <CODE>
 reactivate --merchant <uuid> --from <SUSPENDED|INACTIVE> --operator <name> --reason <CODE>
 deactivate --merchant <uuid> --from <ACTIVE|SUSPENDED> --operator <name> --reason <CODE>
+revoke-keys --merchant <uuid> --operator <name> --reason <CODE>
 ```
 
 `create` adds an `ACTIVE` merchant and one synthetic customer, then prints both UUIDs. The first payment needs the customer UUID and no page shows it before then, so keep the output. To give the merchant a browser account, provision one with the account CLI above; that CLI cannot add a merchant to an existing account.
@@ -115,7 +116,9 @@ SELECT from_status, to_status, actor, reason_code, created_at FROM merchant_stat
 | --- | --- |
 | 0 | Done |
 | 1 | The command failed and its result is unknown. See below before running it again. |
-| 2 | Refused, nothing changed: invalid arguments, an unknown merchant, a different current status, or a name that already exists |
+| 2 | Refused, nothing changed: invalid arguments, an unknown merchant, a different current status, a name that already exists, or no active key to revoke |
+
+`revoke-keys` revokes every active [portal key](../docs/integration-api.md#portal-keys) of the merchant, whatever its status, and prints the key IDs. Use it when a key may be in the wrong hands or its creator has left; disable that account first. Suspending the merchant alone is not enough: its keys work again when it is reactivated. Keys in the operator's configuration are not affected. It can be run again after exit code 1.
 
 After exit code 1, a plain `create` can simply be run again: if the merchant exists, the command refuses and prints its UUIDs. With `--allow-duplicate-name` a repeat would add a second merchant, so first run it without that flag to list the merchants with that name. For a status change, read the history first, because someone may have changed the merchant since.
 

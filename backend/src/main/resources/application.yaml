@@ -88,6 +88,8 @@ kaipay:
   integrations:
     # Configure operator-owned synthetic bindings explicitly; source publication does not activate them.
     enabled: false
+    # Accept API keys that merchant users create in the portal. Independent of the operator's bindings above.
+    merchant-managed: false
   webhooks:
     # Nonlocal activation is unavailable until separately verified ownership and network egress controls.
     mode: disabled
