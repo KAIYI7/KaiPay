@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -82,10 +83,10 @@ public class MerchantCallbackService {
 
     /**
      * enabled says whether this installation sends callbacks at all, and allowedOrigins where to. active is the callback
-     * in use, latest the newest request in any state, and rotatable says whether rotate would work now.
+     * in use, latest the newest request in any state, and rotatableUrl the address that rotate would continue with now.
      */
     public record CallbackSettings(boolean enabled, boolean operatorManaged, List<String> allowedOrigins, CallbackView active,
-                                   CallbackView latest, boolean rotatable, List<TestView> tests) {}
+                                   CallbackView latest, String rotatableUrl, List<TestView> tests) {}
 
     /** The only answer that ever carries the secret: 32 bytes as unpadded base64url. */
     public record CreatedSecret(UUID keyId, String secret) {
@@ -100,7 +101,8 @@ public class MerchantCallbackService {
         boolean operatorManaged = store.operatorManaged(merchantId);
         return new CallbackSettings(origins.enabled(), operatorManaged, origins.list(), CallbackView.of(store.active(merchantId).orElse(null)),
                 CallbackView.of(store.latest(merchantId).orElse(null)),
-                origins.enabled() && !operatorManaged && store.open(merchantId).isEmpty() && store.rotatable(merchantId).filter(this::allowed).isPresent(),
+                origins.enabled() && !operatorManaged && store.open(merchantId).isEmpty()
+                        ? store.rotatable(merchantId).filter(this::allowed).map(Callback::url).orElse(null) : null,
                 tests("r.merchant_id = ?", merchantId));
     }
 
@@ -170,7 +172,8 @@ public class MerchantCallbackService {
     /** Tests the active callback. Changes nothing else. */
     public TestOutcome test(UUID merchantId) { return run(merchantId, false); }
 
-    private record Test(Callback target, UUID eventId, UUID user) {}
+    /** activeId is the callback in use when the test started, or null. */
+    private record Test(Callback target, UUID activeId, UUID eventId, UUID user) {}
 
     // Three steps, because no database connection may be held while a receiver takes its time.
     private TestOutcome run(UUID merchantId, boolean activation) {
@@ -212,10 +215,13 @@ public class MerchantCallbackService {
         UUID event = UUID.randomUUID();
         jdbc.update("INSERT INTO merchant_webhook_tests (id, request_id, key_id, started_by, started_at, result) "
                 + "VALUES (?, ?, ?, ?, statement_timestamp(), 'STARTED')", event, target.id(), target.keyId(), user());
-        return new Test(target, event, user());
+        return new Test(target, activeId(merchantId), event, user());
     }
 
-    /** Records the result in any case. Activates only what was tested: the same request, still approved, with the same key. */
+    /**
+     * Records the result in any case. Activates only what was tested, and only if nothing changed meanwhile: the same
+     * request, still approved, with the same key, and the same callback in use. A callback disabled during the test stays off.
+     */
     private TestOutcome finish(Test test, LocalWebhookTransport.Answer answer, boolean proven, boolean activation) {
         Callback target = test.target();
         boolean merchantActive = store.lockMerchant(target.merchantId()) == MerchantStatus.ACTIVE;
@@ -225,7 +231,8 @@ public class MerchantCallbackService {
                 """, answer.result().name(), answer.status(), proven, test.eventId());
         Callback now = store.get(target.id());
         boolean activated = activation && proven && merchantActive && now.state() == CallbackState.APPROVED
-                && target.keyId().equals(now.keyId()) && !store.operatorManaged(target.merchantId());
+                && target.keyId().equals(now.keyId())
+                && Objects.equals(test.activeId(), activeId(target.merchantId())) && !store.operatorManaged(target.merchantId());
         if (activated) {
             store.active(target.merchantId()).ifPresent(previous -> store.end(previous, CallbackState.REPLACED, test.user(), null));
             store.activate(now, origins.endpoint(now.url()).getRawPath(), test.user());
@@ -262,6 +269,8 @@ public class MerchantCallbackService {
         return store.open(merchantId).filter(open -> open.state() == CallbackState.APPROVED)
                 .orElseThrow(() -> new ConflictException("There is no approved callback request"));
     }
+
+    private UUID activeId(UUID merchantId) { return store.active(merchantId).map(Callback::id).orElse(null); }
 
     private void requireUsable(UUID merchantId) {
         if (!origins.enabled()) throw new ConflictException("Callbacks are switched off in this KaiPay installation");

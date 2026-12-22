@@ -63,10 +63,8 @@ public final class LocalWebhookReceiver {
     public static Path secretDirectory(byte[] master) throws IOException {
         Path directory = Files.createTempDirectory("kaipay-callback-test");
         Path file = Files.write(directory.resolve(PortalWebhookSecrets.MASTER_FILE), master);
-        try {
-            WebhookSecretsIntegrationTest.restrict(directory);
-            WebhookSecretsIntegrationTest.restrict(file);
-        } catch (Exception failure) { throw new IOException(failure); }
+        RestrictedFiles.restrict(directory);
+        RestrictedFiles.restrict(file);
         file.toFile().deleteOnExit();
         return directory;
     }

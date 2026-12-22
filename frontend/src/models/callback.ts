@@ -33,7 +33,8 @@ export interface CallbackSettings {
   allowedOrigins: string[];
   active: Callback | null;
   latest: Callback | null;
-  rotatable: boolean;
+  /** The approved address that can get a new secret without another approval, or null. */
+  rotatableUrl: string | null;
   tests: CallbackTest[];
 }
 

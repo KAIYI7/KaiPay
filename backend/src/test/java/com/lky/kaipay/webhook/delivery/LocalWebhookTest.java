@@ -85,11 +85,11 @@ class LocalWebhookTest {
                 local().withProperty("kaipay.webhooks.mode", "LOCAL-DEMO"), local().withProperty("kaipay.webhooks.mode", "enabled"))) {
             assertThatThrownBy(() -> configuration.localWebhookOrigins(environment)).isInstanceOf(IllegalStateException.class);
         }
-        WebhookSecretsIntegrationTest.restrict(empty);
+        RestrictedFiles.restrict(empty);
         assertThatThrownBy(() -> PortalWebhookSecrets.load("")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> PortalWebhookSecrets.load(empty.toString())).as("no file").isInstanceOf(IllegalStateException.class);
         Path shortKey = Files.write(empty.resolve(PortalWebhookSecrets.MASTER_FILE), new byte[31]);
-        WebhookSecretsIntegrationTest.restrict(shortKey);
+        RestrictedFiles.restrict(shortKey);
         assertThatThrownBy(() -> PortalWebhookSecrets.load(empty.toString())).as("31 bytes").isInstanceOf(IllegalStateException.class);
     }
 
@@ -161,6 +161,9 @@ class LocalWebhookTest {
             Instant started = Instant.now();
             assertThat(transport.post(url, KEY, KEY, new byte[] {1}, "s")).isEqualTo(new LocalWebhookTransport.Answer(WebhookResult.ACCEPTED, 200, null));
             assertThat(Duration.between(started, Instant.now())).as("the body is not awaited").isLessThan(Duration.ofSeconds(2));
+            serve(server, "HTTP/1.1 999 Odd\r\nContent-Length: 0\r\n\r\n");
+            assertThat(transport.post(url, KEY, KEY, new byte[] {1}, "s")).as("a status that can't be stored")
+                    .isEqualTo(new LocalWebhookTransport.Answer(WebhookResult.HTTP_TERMINAL, null, null));
             serve(server, "");
             assertThat(transport.post(url, KEY, KEY, new byte[] {1}, "s").result()).isEqualTo(WebhookResult.TIMEOUT);
         }

@@ -225,7 +225,7 @@ class MerchantCallbackIntegrationTest extends AbstractMerchantIntegrationTest {
 
     @Test void aNewSecretReplacesTheOldOneAndCancelsItsUnsentEvents() {
         String first = active();
-        assertThat(callback(shopUser).path("rotatable").asBoolean()).isTrue();
+        assertThat(callback(shopUser).path("rotatableUrl").asText()).isEqualTo(url);
         JsonNode rotation = data(post("/rotate"));
         assertThat(rotation.path("state").asText()).as("no second review for the same address").isEqualTo("APPROVED");
         assertThat(rotation.path("rotation").asBoolean()).isTrue();
@@ -267,10 +267,40 @@ class MerchantCallbackIntegrationTest extends AbstractMerchantIntegrationTest {
         assertThat(after.path("active").isNull()).isTrue();
         assertThat(after.path("latest").path("state").asText()).as("the rotation ended with it").isEqualTo("REVOKED");
         assertThat(after.path("latest").path("reasonCode").asText()).isEqualTo("SECURITY_CONCERN");
-        assertThat(after.path("rotatable").asBoolean()).isFalse();
+        assertThat(after.path("rotatableUrl").isNull()).isTrue();
         assertThat(post("/rotate").getStatusCode().value()).isEqualTo(409);
         assertThat(count("merchant_webhook_endpoints WHERE state = 'ACTIVE' AND merchant_id = '" + shop.merchantId() + "'")).isZero();
         assertThat(data(post("", Map.of("url", url))).path("state").asText()).as("back to a review").isEqualTo("REQUESTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void disablingDuringATestIsNotUndoneByIt(boolean newSecretForTheSameAddress) throws Exception {
+        active();
+        if (newSecretForTheSameAddress) data(post("/rotate")); else approved(url + "2");
+        secret();
+        forgetTests();
+        JsonNode outcome = whileTesting("/activate", () -> data(post("/disable")));
+        assertThat(outcome.path("test").path("proven").asBoolean()).isTrue();
+        assertThat(outcome.path("activated").asBoolean()).isFalse();
+        assertThat(callback(shopUser).path("active").isNull()).isTrue();
+        assertThat(count("merchant_webhook_endpoints WHERE state = 'ACTIVE' AND merchant_id = '" + shop.merchantId() + "'")).isZero();
+        forgetTests();
+        RECEIVER.answer(RECEIVER::correct);
+        assertThat(data(post("/activate")).path("activated").asBoolean()).as("on purpose, afterwards").isTrue();
+    }
+
+    @Test void aDisabledCallbackCanBeRevokedSoItsAddressNeedsAReviewAgain() {
+        active();
+        JsonNode disabled = data(post("/disable"));
+        data(post("", Map.of("url", url + "2")));
+        data(post("/withdraw"));
+        assertThat(callback(shopUser).path("rotatableUrl").asText()).as("not the withdrawn address").isEqualTo(url);
+        assertThat(data(admin(disabled, "revoke", REASON)).path("state").asText()).isEqualTo("REVOKED");
+        assertThat(callback(shopUser).path("rotatableUrl").isNull()).isTrue();
+        assertThat(post("/rotate").getStatusCode().value()).isEqualTo(409);
+        assertThat(jdbc.queryForObject("SELECT retirement_reason_code FROM merchant_webhook_endpoints WHERE merchant_id = ?", String.class, shop.merchantId()))
+                .as("who disabled it stays on record").isEqualTo("PORTAL_DISABLED");
     }
 
     @Test void revokingOnlyTheNewSecretAlsoAsksForAReview() {

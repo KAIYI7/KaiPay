@@ -20,7 +20,7 @@ const settings = (keys: IntegrationKey[], overrides: Partial<Integration> = {}):
 interface Request { method: string; path: string; headers: Headers }
 type Answer = { status?: number; message?: string; data?: unknown };
 let requests: Request[];
-const noCallback = { enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatable: false, tests: [] };
+const noCallback = { enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatableUrl: null, tests: [] };
 /** Session routes and the callback settings are answered here, the key routes by answer. Status 0 breaks the connection. */
 function serve(answer: (request: Request) => Answer | Promise<Answer>, user = merchantUser) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {

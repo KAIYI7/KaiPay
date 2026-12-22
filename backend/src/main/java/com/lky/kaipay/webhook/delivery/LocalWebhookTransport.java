@@ -55,7 +55,7 @@ public final class LocalWebhookTransport implements WebhookTransport {
 
     LocalWebhookTransport(LocalWebhookOrigins origins) { this.origins = origins; }
 
-    /** proof is the receiver's proof header, or null if it sent none or several. */
+    /** status is null if the receiver sent none that HTTP knows. proof is its proof header, or null for none or several. */
     public record Answer(WebhookResult result, Integer status, String proof) {}
 
     @Override public Response send(WebhookClaim claim, String signature) {
@@ -101,7 +101,9 @@ public final class LocalWebhookTransport implements WebhookTransport {
                 var response = client.executeOpen(null, request, null);
                 try {
                     var proof = response.getHeaders(PROOF_HEADER);
-                    return new Answer(WebhookResult.http(response.getCode()), response.getCode(), proof.length == 1 ? proof[0].getValue() : null);
+                    int status = response.getCode();
+                    // The database refuses any other status, and then the result could not be noted.
+                    return new Answer(WebhookResult.http(status), status >= 100 && status <= 599 ? status : null, proof.length == 1 ? proof[0].getValue() : null);
                 } finally {
                     // Closes the socket first, so closing the response can't read the rest of the body.
                     manager.close(CloseMode.IMMEDIATE);

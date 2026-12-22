@@ -17,7 +17,7 @@ const secret = 'S'.repeat(43);
 const callback = (state: Callback['state'], overrides: Partial<Callback> = {}): Callback =>
   ({ id: 'callback-1', url, state, rotation: false, keyId: null, requestedBy: { userId: 'user-merchant', username: 'shop.user' }, requestedAt: at, reasonCode: null, ...overrides });
 const settings = (overrides: Partial<CallbackSettings> = {}): CallbackSettings =>
-  ({ enabled: true, operatorManaged: false, allowedOrigins: [origin], active: null, latest: null, rotatable: false, tests: [], ...overrides });
+  ({ enabled: true, operatorManaged: false, allowedOrigins: [origin], active: null, latest: null, rotatableUrl: null, tests: [], ...overrides });
 const check = (result: string, overrides: Partial<CallbackTest> = {}): CallbackTest =>
   ({ eventId: `event-${result}`, keyId: 'key-1', startedAt: at, result, httpStatus: null, proven: false, ...overrides });
 
@@ -59,7 +59,7 @@ describe('the callback of a merchant', () => {
       }
       const active = callback('ACTIVATED', { keyId: 'key-1' });
       const proven = check('ACCEPTED', { httpStatus: 200, proven: true });
-      now = settings({ active, latest: active, rotatable: true, tests: [proven] });
+      now = settings({ active, latest: active, rotatableUrl: url, tests: [proven] });
       return { data: { test: proven, activated: true } };
     });
     open();
@@ -114,10 +114,10 @@ describe('the callback of a merchant', () => {
 
   it('asks before disabling, and keeps the old secret in use during a replacement', async () => {
     const active = callback('ACTIVATED', { keyId: 'key-1' });
-    let now = settings({ active, latest: active, rotatable: true });
+    let now = settings({ active, latest: active, rotatableUrl: url });
     serve((request) => {
       if (request.path === `${path}/rotate`) now = settings({ active, latest: callback('APPROVED', { id: 'callback-2', rotation: true }) });
-      if (request.path === `${path}/disable`) now = settings({ latest: callback('DISABLED'), rotatable: true });
+      if (request.path === `${path}/disable`) now = settings({ latest: callback('DISABLED'), rotatableUrl: url });
       return { data: request.method === 'GET' ? now : now.latest };
     });
     open();
@@ -130,7 +130,7 @@ describe('the callback of a merchant', () => {
     expect(posts()).toHaveLength(1);
     fireEvent.click(await button('Disable'));
     fireEvent.click(await button('Disable now'));
-    expect(await button('Set up the approved address again')).toBeTruthy();
+    expect(await button('Set it up again')).toBeTruthy();
     expect(posts().map((request) => request.path)).toEqual([`${path}/rotate`, `${path}/disable`]);
   });
 
@@ -163,7 +163,37 @@ describe('the callback of a merchant', () => {
     serve(() => ({ data: settings({ latest: callback('REVOKED', { reasonCode: 'SECURITY_CONCERN' }) }) }));
     open();
     expect(await screen.findByText(/There is a security concern\. You can ask again below/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Set up the approved address again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Set it up again' })).toBeNull();
+  });
+
+  it.each([['REJECTED', 'WRONG_ADDRESS', /The address looks wrong/], ['REVOKED', 'SECURITY_CONCERN', /There is a security concern/]] as const)(
+    'shows that another request was %s while a callback stays active', async (state, reasonCode, text) => {
+      serve(() => ({ data: settings({ active: callback('ACTIVATED', { keyId: 'key-1' }), latest: callback(state, { id: 'callback-2', url: `${url}2`, reasonCode }) }) }));
+      open();
+      const last = await screen.findByRole('region', { name: 'Last request' });
+      expect(within(last).getByText(`${url}2`)).toBeTruthy();
+      expect(within(last).getByText(text)).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Active callback' })).toBeTruthy();
+    });
+
+  it('names the address that can be set up again, not the one that was rejected', async () => {
+    serve(() => ({ data: settings({ latest: callback('REJECTED', { id: 'callback-2', url: `${url}2`, reasonCode: 'WRONG_ADDRESS' }), rotatableUrl: url }) }));
+    open();
+    expect((await screen.findByText(/needs no new approval/)).textContent).toBe(`The last active address, ${url}, needs no new approval.`);
+    fireEvent.click(await button('Set it up again'));
+    await waitFor(() => expect(posts().map((request) => request.path)).toEqual([`${path}/rotate`]));
+  });
+
+  it('takes the old secret away when the answer with the new one is lost', async () => {
+    let answer: Answer = { status: 201, data: { keyId: 'key-1', secret } };
+    serve((request) => request.method === 'POST' ? answer : { data: settings({ latest: callback('APPROVED', { keyId: posts().length ? 'key-1' : null }) }) });
+    open();
+    fireEvent.click(await button('Create signing secret'));
+    await screen.findByText(secret);
+    answer = { status: 0 };
+    fireEvent.click(await button('Create the secret again'));
+    expect(await screen.findByText(/Create it again: it was not shown/)).toBeTruthy();
+    expect(screen.queryByText(secret)).toBeNull();
   });
 
   it('offers only switching off when callbacks are switched off', async () => {
@@ -223,7 +253,7 @@ describe('the administrator page for callbacks', () => {
     expect(screen.queryByRole('group')).toBeNull();
   });
 
-  it.each([['Reject', 'REQUESTED'], ['Revoke', 'ACTIVATED']] as const)('needs a reason to %s', async (label, state) => {
+  it.each([['Reject', 'REQUESTED'], ['Revoke', 'ACTIVATED'], ['Revoke', 'DISABLED']] as const)('needs a reason to %s when it is %s', async (label, state) => {
     serve((request) => request.method === 'POST' ? { status: 409, message: 'The callback is already WITHDRAWN' } :
       list([item(state, { requesterInvitedBy: { userId: 'someone', username: 'admin.two' } })]), adminUser);
     open('/admin/callbacks');

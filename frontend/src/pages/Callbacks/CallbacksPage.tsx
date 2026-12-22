@@ -16,7 +16,7 @@ const actions: Record<Action, { label: string; from: CallbackState[]; effect: st
   approve: { label: 'Approve', from: ['REQUESTED'],
     effect: 'The merchant can then create a signing secret and test this address. Payment results are sent there once its server has proved that it has the secret.' },
   reject: { label: 'Reject', from: ['REQUESTED'], effect: 'The merchant sees this reason and can ask again.' },
-  revoke: { label: 'Revoke', from: ['APPROVED', 'ACTIVATED'],
+  revoke: { label: 'Revoke', from: ['APPROVED', 'ACTIVATED', 'DISABLED'],
     effect: 'KaiPay stops using this address at once. The merchant sees this reason and needs a new approval, even for the same address.' },
 };
 const states = Object.keys(callbackStates) as CallbackState[];

@@ -16,7 +16,7 @@ Enrollment is forward-only. Existing merchant webhook URLs are inert. Events bef
 
 | Mode | What it sends |
 | --- | --- |
-| `disabled` (default) | Nothing. Events for an enrolled endpoint are still recorded. |
+| `disabled` (default) | Nothing. Events for an active endpoint are still recorded. After a switch to `local-demo`, those of callbacks that are less than 24 hours old are sent. |
 | `local-demo` | Events of [callbacks that merchants set up](#callbacks-to-your-own-computer), to `http://127.0.0.1:<port>` addresses that the operator listed. Endpoints [enrolled by an operator](#operator-configuration-boundary) stay untouched. |
 
 No mode sends to another computer. That needs a separate operational change with verified destination ownership, certificate/secret configuration, approved public address pins and independent outbound network restrictions. There is no manual redrive API.
@@ -86,13 +86,13 @@ From then on every new event of the merchant goes there. Earlier events are not 
 | Send a test | One test event, at most one every ten seconds |
 | Replace the signing secret | A new secret for the same address, without another approval. The old one stays in use until the new one is activated. |
 | Disable | KaiPay stops sending. The address can be set up again without another approval. |
-| Revoke (administrator) | KaiPay stops sending, also for a suspended merchant. The address needs a new approval. |
+| Revoke (administrator) | KaiPay stops sending, also for a suspended merchant. The address needs a new approval. A disabled callback can be revoked too. |
 
-Every one of these changes cancels events that were not delivered yet, so ask for the payment status after a change. A user can also disable a callback while the mode is `disabled`.
+Events that were not delivered yet are cancelled when a callback is disabled or revoked, or when a new secret or address is activated. Ask for the payment status after such a change. A user can also disable a callback while the mode is `disabled`.
 
 | Route | Answer |
 | --- | --- |
-| `GET /v1/merchant-integration/callback` | Whether callbacks are on, the allowed origins, the active callback, the latest request and the last five tests |
+| `GET /v1/merchant-integration/callback` | Whether callbacks are on, the allowed origins, the active callback, the latest request, the address that `/rotate` would continue with, and the last five tests |
 | `POST /v1/merchant-integration/callback` with `{"url"}` | 201 with the request. 400 for an address that isn't allowed, 409 when a request is open |
 | `POST …/callback/secret`, `/activate`, `/test`, `/rotate`, `/withdraw`, `/disable` | The new state; `/secret` is the only answer with the secret. 409 says why it isn't possible |
 | `GET /v1/admin/callbacks`, `POST /v1/admin/callbacks/{id}/approve`, `/reject`, `/revoke` | For administrators. `/reject` and `/revoke` need a `reasonCode`: `WRONG_ADDRESS`, `NOT_RECOGNIZED` or `SECURITY_CONCERN` |

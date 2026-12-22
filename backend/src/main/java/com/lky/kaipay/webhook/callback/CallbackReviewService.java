@@ -76,13 +76,14 @@ public class CallbackReviewService {
     }
 
     /**
-     * Ends an approval that isn't active yet, or a running callback, also of a suspended merchant. The merchant can't
-     * continue with this address without a new review, so a new secret being set up for it ends too.
+     * Ends an approval that isn't active yet, a running callback, or a disabled one that the merchant could set up again,
+     * also of a suspended merchant. The merchant can't continue with this address without a new review, so a new secret
+     * being set up for it ends too. Who disabled a callback stays on its retired endpoint.
      */
     public AdminCallback revoke(UUID id, CallbackReason reason) {
         UUID administrator = administrator();
         requireReason(reason);
-        Callback callback = locked(id, Set.of(CallbackState.APPROVED, CallbackState.ACTIVATED), false);
+        Callback callback = locked(id, Set.of(CallbackState.APPROVED, CallbackState.ACTIVATED, CallbackState.DISABLED), false);
         store.end(callback, CallbackState.REVOKED, administrator, reason);
         store.open(callback.merchantId()).filter(open -> callback.id().equals(open.rotates())).ifPresent(rotation -> {
             store.end(rotation, CallbackState.REVOKED, administrator, reason);

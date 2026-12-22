@@ -37,6 +37,9 @@ export function CallbackCard({ merchantId }: { merchantId: string }) {
 
   const data = settings.data;
   const open = data?.latest && ['REQUESTED', 'APPROVED'].includes(data.latest.state) ? data.latest : null;
+  // While another callback is active, only a decision of an administrator is worth showing.
+  const ended = data?.latest && !open && data.latest.id !== data.active?.id &&
+    (!data.active || ['REJECTED', 'REVOKED'].includes(data.latest.state)) ? data.latest : null;
   const usable = !!data && data.enabled && !data.operatorManaged;
   return <Card title="Callback" action={<Button size="sm" variant="outline" disabled={settings.isFetching} aria-label="Refresh the callback"
     onClick={() => void settings.refetch()}>Refresh</Button>}>
@@ -52,11 +55,13 @@ export function CallbackCard({ merchantId }: { merchantId: string }) {
           lost="If it is lost, create it again. The lost one then never works.">Store it in your server&apos;s private settings, together with
           the key ID <code className="font-mono break-all">{secret.keyId}</code>. Your server uses it to check that a message comes from KaiPay.</ShownOnce>}
         {data.operatorManaged && <p>An operator manages this merchant&apos;s callback, so it cannot be changed here.</p>}
-        {!data.enabled && <p className="text-amber-300">Callbacks are switched off in this KaiPay installation, so none are sent to an address set up here.</p>}
-        {data.active && <Active callback={data.active} {...act} usable={usable} rotatable={data.rotatable} test={() => test(false)} />}
+        {!data.enabled && <p className="text-amber-300">Callbacks are switched off in this KaiPay installation, so none are sent now. Results of the last 24 hours
+          are sent to an active callback once the operator switches them on.</p>}
+        {data.active && <Active callback={data.active} {...act} usable={usable} rotatable={!!data.rotatableUrl} test={() => test(false)} />}
         {open && <Open callback={open} {...act} usable={usable} hasActive={!!data.active} activate={() => { test(true); }}
-          created={setSecret} withdrawn={() => setSecret(null)} />}
-        {!open && !data.active && data.latest && <Ended callback={data.latest} {...act} rotatable={data.rotatable} />}
+          created={setSecret} />}
+        {ended && <Ended callback={ended} />}
+        {!data.active && data.rotatableUrl && <SetUpAgain url={data.rotatableUrl} {...act} />}
         {!open && usable && <RequestForm {...act} settings={data} />}
         {!!data.tests.length && <Tests tests={data.tests} />}
       </div>}
@@ -87,8 +92,8 @@ function Active({ callback, merchantId, busy, run, usable, rotatable, test }: Ac
   </section>;
 }
 
-function Open({ callback, merchantId, busy, run, usable, hasActive, activate, created, withdrawn }:
-  Act & { callback: Callback; usable: boolean; hasActive: boolean; activate: () => void; created: (secret: CreatedSecret) => void; withdrawn: () => void }) {
+function Open({ callback, merchantId, busy, run, usable, hasActive, activate, created }:
+  Act & { callback: Callback; usable: boolean; hasActive: boolean; activate: () => void; created: (secret: CreatedSecret | null) => void }) {
   const approved = callback.state === 'APPROVED';
   return <section aria-label="Callback being set up" className="space-y-3 border-t border-slate-700 pt-4">
     <Address callback={callback}>
@@ -104,24 +109,32 @@ function Open({ callback, merchantId, busy, run, usable, hasActive, activate, cr
     <div className="flex flex-wrap items-center gap-2">
       {approved && usable && <>
         <Button size="sm" variant={callback.keyId ? 'outline' : 'primary'} isLoading={busy === 'secret'} disabled={!!busy}
-          onClick={() => run('secret', async () => created(await callbackApi.createSecret(merchantId)),
-            'KaiPay could not confirm whether the signing secret was made. Create it again: it was not shown.')}>
+          onClick={() => {
+            // Even if the answer is lost, the secret on screen may have stopped working.
+            created(null);
+            run('secret', async () => created(await callbackApi.createSecret(merchantId)),
+              'KaiPay could not confirm whether the signing secret was made. Create it again: it was not shown.');
+          }}>
           {callback.keyId ? 'Create the secret again' : 'Create signing secret'}</Button>
         <Button size="sm" variant={callback.keyId ? 'primary' : 'outline'} isLoading={busy === 'activate'} disabled={!!busy || !callback.keyId}
           onClick={activate}>Test and activate</Button></>}
       <Button size="sm" variant="outline" isLoading={busy === 'withdraw'} disabled={!!busy}
-        onClick={() => run('withdraw', async () => { await callbackApi.withdraw(merchantId); withdrawn(); },
+        onClick={() => run('withdraw', async () => { await callbackApi.withdraw(merchantId); created(null); },
           `KaiPay could not confirm whether the request was withdrawn. ${checkStatus}`)}>Withdraw</Button>
     </div>
   </section>;
 }
 
-function Ended({ callback, merchantId, busy, run, rotatable }: Act & { callback: Callback; rotatable: boolean }) {
-  return <section aria-label="Last callback" className="space-y-3"><Address callback={callback}>
-    {callback.reasonCode && <p>{callbackReasons[callback.reasonCode] ?? callback.reasonCode}. You can ask again below.</p>}</Address>
-    {rotatable && <Button size="sm" variant="outline" isLoading={busy === 'rotate'} disabled={!!busy}
+function Ended({ callback }: { callback: Callback }) {
+  return <section aria-label="Last request" className="border-t border-slate-700 pt-4"><Address callback={callback}>
+    {callback.reasonCode && <p>{callbackReasons[callback.reasonCode] ?? callback.reasonCode}. You can ask again below.</p>}</Address></section>;
+}
+
+function SetUpAgain({ url, merchantId, busy, run }: Act & { url: string }) {
+  return <div className="space-y-2"><p>The last active address, <code className="font-mono break-all">{url}</code>, needs no new approval.</p>
+    <Button size="sm" variant="outline" isLoading={busy === 'rotate'} disabled={!!busy}
       onClick={() => run('rotate', () => callbackApi.rotate(merchantId), `KaiPay could not confirm whether this was started. ${checkStatus}`)}>
-      Set up the approved address again</Button>}</section>;
+      Set it up again</Button></div>;
 }
 
 function RequestForm({ settings, merchantId, busy, run }: Act & { settings: CallbackSettings }) {

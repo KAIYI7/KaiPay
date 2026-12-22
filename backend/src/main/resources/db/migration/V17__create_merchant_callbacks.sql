@@ -63,7 +63,9 @@ BEGIN
     IF NOT (OLD.state = 'APPROVED' AND NEW.state = 'APPROVED'
         OR OLD.state = 'REQUESTED' AND NEW.state IN ('APPROVED', 'REJECTED', 'WITHDRAWN')
         OR OLD.state = 'APPROVED' AND NEW.state IN ('ACTIVATED', 'WITHDRAWN', 'REVOKED')
-        OR OLD.state = 'ACTIVATED' AND NEW.state IN ('DISABLED', 'REVOKED', 'REPLACED')) THEN
+        OR OLD.state = 'ACTIVATED' AND NEW.state IN ('DISABLED', 'REVOKED', 'REPLACED')
+        -- Otherwise the merchant could set up a disabled address again without a review.
+        OR OLD.state = 'DISABLED' AND NEW.state = 'REVOKED') THEN
         RAISE EXCEPTION 'A callback request cannot move from % to %', OLD.state, NEW.state USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
