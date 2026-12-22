@@ -7,7 +7,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService.Attribution;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService.MerchantRef;
+import com.lky.kaipay.security.DemoIdentityStore;
 import com.lky.kaipay.security.SecurityHttpFixtures;
+import com.lky.kaipay.webhook.callback.CallbackReason;
+import com.lky.kaipay.webhook.callback.CallbackReviewService;
 import com.lky.kaipay.webhook.delivery.LocalWebhookReceiver;
 import com.lky.kaipay.webhook.delivery.LocalWebhookReceiver.Received;
 import com.lky.kaipay.webhook.delivery.LocalWebhookReceiver.Reply;
@@ -21,6 +24,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -42,6 +48,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /** Callbacks from the request to the delivered event, against a real server on this computer. */
@@ -52,6 +59,8 @@ class MerchantCallbackIntegrationTest extends AbstractMerchantIntegrationTest {
     private static final Map<String, String> REASON = Map.of("reasonCode", "SECURITY_CONCERN");
     private final String url = RECEIVER.origin() + "/hook";
     @Autowired private HikariDataSource pool;
+    @Autowired private CallbackReviewService reviews;
+    @Autowired private DemoIdentityStore identities;
     private HttpHeaders admin;
 
     @DynamicPropertySource static void localDemo(DynamicPropertyRegistry registry) { RECEIVER.configure(registry); }
@@ -138,6 +147,23 @@ class MerchantCallbackIntegrationTest extends AbstractMerchantIntegrationTest {
         assertThat(browser(HttpMethod.GET, ADMIN, null, shopUser).getStatusCode().value()).isEqualTo(403);
         for (String action : List.of("reject", "revoke")) {
             assertThat(browser(HttpMethod.POST, ADMIN + "/" + id + "/" + action, Map.of(), admin).getStatusCode().value()).isEqualTo(400);
+        }
+        assertThat(callback(shopUser).path("latest").path("state").asText()).isEqualTo("REQUESTED");
+    }
+
+    /** The route rules already refuse a merchant, so only a direct call shows that the service does too. */
+    @Test void theReviewItselfAlsoRefusesAMerchant() {
+        JsonNode requested = data(post("", Map.of("url", url)));
+        UUID id = UUID.fromString(requested.path("id").asText());
+        var merchant = identities.findById(UUID.fromString(requested.path("requestedBy").path("userId").asText())).orElseThrow();
+        SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(merchant, null, merchant.getAuthorities()));
+        try {
+            assertThatThrownBy(() -> reviews.callbacks(null, 0, 20)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> reviews.approve(id)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> reviews.reject(id, CallbackReason.WRONG_ADDRESS)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> reviews.revoke(id, CallbackReason.WRONG_ADDRESS)).isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
         }
         assertThat(callback(shopUser).path("latest").path("state").asText()).isEqualTo("REQUESTED");
     }

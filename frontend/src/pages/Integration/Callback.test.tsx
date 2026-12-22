@@ -184,6 +184,13 @@ describe('the callback of a merchant', () => {
     await waitFor(() => expect(posts().map((request) => request.path)).toEqual([`${path}/rotate`]));
   });
 
+  it.each([[url, 'Another address'], [null, 'Address of your server']])('names the form after what can be asked for (%s)', async (rotatableUrl, label) => {
+    const active = callback('ACTIVATED', { keyId: 'key-1' });
+    serve(() => ({ data: settings({ active, latest: active, rotatableUrl }) }));
+    open();
+    expect(await screen.findByLabelText(label)).toBeTruthy();
+  });
+
   it('takes the old secret away when the answer with the new one is lost', async () => {
     let answer: Answer = { status: 201, data: { keyId: 'key-1', secret } };
     serve((request) => request.method === 'POST' ? answer : { data: settings({ latest: callback('APPROVED', { keyId: posts().length ? 'key-1' : null }) }) });
