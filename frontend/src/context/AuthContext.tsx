@@ -8,6 +8,8 @@ interface AuthState {
   user: SessionUser | null;
   initializing: boolean;
   revision: number;
+  /** Grows when the window regains focus and nothing about the signed-in user has changed. Pages stay, and read fresh data. */
+  checks: number;
   notice: string;
   transitioning: boolean;
   login: (username: string, password: string) => Promise<void>;
@@ -20,15 +22,17 @@ interface AuthState {
 const AuthContext = createContext<AuthState | undefined>(undefined);
 /** Accepting stopped before the form was sent, so nothing can have been created. */
 export class InvitationNotSentError extends Error {}
-async function refreshCsrf() {
-  setCsrfToken(await apiRequest<{ token: string; headerName: string }>('/v1/auth/csrf', { authRequest: true }));
+async function readCsrf(signal?: AbortSignal) {
+  return apiRequest<{ token: string; headerName: string }>('/v1/auth/csrf', { authRequest: true, signal });
 }
-async function readUser() { return apiRequest<SessionUser>('/v1/auth/me', { authRequest: true }); }
+async function refreshCsrf() { setCsrfToken(await readCsrf()); }
+async function readUser(signal?: AbortSignal) { return apiRequest<SessionUser>('/v1/auth/me', { authRequest: true, signal }); }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [revision, setRevision] = useState(0);
+  const [checks, setChecks] = useState(0);
   const [notice, setNotice] = useState('');
   const [transitioning, setTransitioning] = useState(false);
   const currentUser = useRef<SessionUser | null>(null);
@@ -74,6 +78,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (requestLifetime === lifetime.current && mounted.current) setInitializing(false);
     }
   };
+  // The window regained focus, but the page was on screen all along. Hiding it first would protect little, and would
+  // swallow the click that brought the focus back. So check first, for at most 5 seconds, and leave the page alone if
+  // nothing about the user has changed. Until then it keeps its old token, which the server refuses in any other session.
+  const recheck = async () => {
+    if (transition.current || remoteTransition.current) return;
+    const requestLifetime = lifetime.current;
+    const obsolete = () => !mounted.current || requestLifetime !== lifetime.current;
+    try {
+      const limit = AbortSignal.timeout(5000);
+      // The token before the user: one read afterwards could already belong to the next user.
+      const token = await readCsrf(limit);
+      const identity = await readUser(limit);
+      if (obsolete()) return;
+      if (JSON.stringify(identity) === JSON.stringify(currentUser.current)) {
+        setCsrfToken(token);
+        setChecks((value) => value + 1);
+        return;
+      }
+    } catch { if (obsolete()) return; }
+    // Someone else, another role or merchant, nobody, or no answer: hide everything and find out, as for a hidden tab.
+    void revalidate();
+  };
 
   useEffect(() => {
     mounted.current = true;
@@ -95,16 +121,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     void revalidate(true);
     const unsubscribe = onUnauthorized(() => clearIdentity('Your session expired. Please sign in again.'));
-    const check = () => { if (currentUser.current) void revalidate(); };
-    const visible = () => { if (document.visibilityState === 'visible') check(); };
-    window.addEventListener('focus', check);
+    const focused = () => { if (currentUser.current) void recheck(); };
+    const visible = () => { if (document.visibilityState === 'visible' && currentUser.current) void revalidate(); };
+    window.addEventListener('focus', focused);
     document.addEventListener('visibilitychange', visible);
     return () => {
       mounted.current = false;
       lifetime.current++;
       resetSessionTransport();
       unsubscribe();
-      window.removeEventListener('focus', check);
+      window.removeEventListener('focus', focused);
       document.removeEventListener('visibilitychange', visible);
       channel.current?.close();
       channel.current = null;
@@ -171,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, notice, transitioning, login, logout, refresh: () => revalidate(), acceptInvitation }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, refresh: () => revalidate(), acceptInvitation }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -35,6 +35,14 @@ export function PrincipalQueries({ children }: { children: React.ReactNode }) {
     mutations: { retry: false },
   } }));
   useEffect(() => () => { void client.cancelQueries(); client.clear(); }, [client]);
+  // Coming back to the window reads fresh data without rebuilding the page.
+  const { checks } = useAuth();
+  const seen = useRef(checks);
+  useEffect(() => {
+    if (seen.current === checks) return;
+    seen.current = checks;
+    void client.invalidateQueries();
+  }, [checks, client]);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 function RoleRoutes({ role }: { role: string }) {

@@ -200,12 +200,12 @@ describe('applying for a merchant', () => {
     const server = new Server(applicant, () => page([])); open('/applications');
     const name = async () => (await screen.findByLabelText('Legal name') as HTMLInputElement).value;
     await name(); type('Legal name', 'Half typed');
-    const focus = async () => { fireEvent(window, new Event('focus')); expect(screen.queryByLabelText('Legal name')).toBeNull(); };
-    await focus(); expect(await name()).toBe('Half typed');
+    const comeBack = async () => { fireEvent(document, new Event('visibilitychange')); expect(screen.queryByLabelText('Legal name')).toBeNull(); };
+    await comeBack(); expect(await name()).toBe('Half typed');
     server.user = { ...applicant, id: 'user-second' };
-    await focus(); expect(await name()).toBe('');
+    await comeBack(); expect(await name()).toBe('');
     server.user = applicant;
-    await focus(); expect(await name()).toBe('Half typed');
+    await comeBack(); expect(await name()).toBe('Half typed');
     fireEvent.click(button('Sign out')); await screen.findByText('Sign in to KaiPay');
     cleanup(); server.user = applicant; render(<App />); expect(await name()).toBe('');
   });
@@ -275,7 +275,7 @@ describe('applying for a merchant', () => {
     const current = application('CHANGES_REQUESTED', { reasonCode: 'LEGAL_NAME_UNCLEAR' });
     new Server(applicant, ({ path }) => path.includes(id) ? current : page([current])); open('/applications');
     await screen.findByLabelText('Legal name'); type('Legal name', 'Corrected');
-    fireEvent(window, new Event('focus')); expect(screen.queryByLabelText('Legal name')).toBeNull();
+    fireEvent(document, new Event('visibilitychange')); expect(screen.queryByLabelText('Legal name')).toBeNull();
     expect((await screen.findByLabelText('Legal name') as HTMLInputElement).value).toBe('Corrected');
     await waitFor(() => expect(button('Refresh').disabled).toBe(false)); fireEvent.click(button('Refresh'));
     await waitFor(() => expect(button('Refresh').disabled).toBe(false));
