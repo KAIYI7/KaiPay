@@ -115,7 +115,8 @@ public class MerchantCallbackService {
                         + " followed by a path of letters, digits, '_', '-' and '/'");
             }
             requireNoneOpen(merchantId);
-            if (store.active(merchantId).filter(active -> active.url().equals(url)).isPresent()) {
+            // After an administrator revoked its new secret, the address in use needs a new review, so it can be asked for.
+            if (store.active(merchantId).filter(active -> active.url().equals(url)).isPresent() && store.rotatable(merchantId).isPresent()) {
                 throw new ConflictException("This address is already active. Create a new secret for it instead");
             }
             return store.insert(merchantId, url, null, user());
@@ -234,7 +235,7 @@ public class MerchantCallbackService {
                 && target.keyId().equals(now.keyId())
                 && Objects.equals(test.activeId(), activeId(target.merchantId())) && !store.operatorManaged(target.merchantId());
         if (activated) {
-            store.active(target.merchantId()).ifPresent(previous -> store.end(previous, CallbackState.REPLACED, test.user(), null));
+            store.current(target.merchantId()).ifPresent(previous -> store.end(previous, CallbackState.REPLACED, test.user(), null));
             store.activate(now, origins.endpoint(now.url()).getRawPath(), test.user());
         }
         LOG.info("Callback test finished callbackId={} merchantId={} actorId={} result={} proven={} activated={}",

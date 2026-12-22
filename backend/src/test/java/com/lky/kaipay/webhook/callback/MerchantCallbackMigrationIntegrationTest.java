@@ -118,7 +118,7 @@ class MerchantCallbackMigrationIntegrationTest extends AbstractPostgresIntegrati
     @Test void onlyTheDocumentedStepsArePossible() {
         Map<String, Set<String>> steps = Map.of("REQUESTED", Set.of("APPROVED", "REJECTED", "WITHDRAWN"),
                 "APPROVED", Set.of("APPROVED", "ACTIVATED", "WITHDRAWN", "REVOKED"), "ACTIVATED", Set.of("DISABLED", "REVOKED", "REPLACED"),
-                "DISABLED", Set.of("REVOKED"));
+                "DISABLED", Set.of("REVOKED", "REPLACED"));
         for (CallbackState from : CallbackState.values()) for (CallbackState to : CallbackState.values()) {
             sql.update("DELETE FROM merchant_webhook_requests");
             boolean activated = Set.of("ACTIVATED", "DISABLED", "REPLACED").contains(from.name());

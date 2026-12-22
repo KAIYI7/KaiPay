@@ -59,14 +59,18 @@ class CallbackStore {
 
     Optional<Callback> latest(UUID merchantId) { return find("r.merchant_id = ? ORDER BY r.number DESC LIMIT 1", merchantId); }
 
+    /** The last callback that was ever active, if it is in use or the merchant disabled it. Older ones are always REPLACED or REVOKED. */
+    Optional<Callback> current(UUID merchantId) {
+        return find("r.merchant_id = ? AND r.endpoint_id IS NOT NULL ORDER BY r.number DESC LIMIT 1", merchantId)
+                .filter(last -> last.state() == CallbackState.ACTIVATED || last.state() == CallbackState.DISABLED);
+    }
+
     /**
-     * The callback whose address may get a new secret without another review: the last one that was active, unless an
-     * administrator revoked it or a new secret for it.
+     * The callback whose address may get a new secret without another review: the current one, unless an administrator
+     * revoked a new secret for it.
      */
     Optional<Callback> rotatable(UUID merchantId) {
-        return find("r.merchant_id = ? AND r.endpoint_id IS NOT NULL ORDER BY r.number DESC LIMIT 1", merchantId)
-                .filter(last -> last.state() == CallbackState.ACTIVATED || last.state() == CallbackState.DISABLED)
-                .filter(last -> find("r.rotates = ? AND r.state = 'REVOKED' LIMIT 1", last.id()).isEmpty());
+        return current(merchantId).filter(last -> find("r.rotates = ? AND r.state = 'REVOKED' LIMIT 1", last.id()).isEmpty());
     }
 
     /** An operator enrolled this merchant's endpoint with the command. The portal never replaces it. */

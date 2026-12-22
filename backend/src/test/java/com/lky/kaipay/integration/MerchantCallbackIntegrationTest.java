@@ -303,12 +303,33 @@ class MerchantCallbackIntegrationTest extends AbstractMerchantIntegrationTest {
                 .as("who disabled it stays on record").isEqualTo("PORTAL_DISABLED");
     }
 
+    @Test void onlyTheLastCallbackStaysDisabledSoRevokingItLeavesNothingBehind() {
+        active();
+        JsonNode first = data(post("/disable"));
+        data(post("/rotate"));
+        secret();
+        forgetTests();
+        assertThat(data(post("/activate")).path("activated").asBoolean()).isTrue();
+        assertThat(admin(first, "revoke", REASON).getBody()).contains("already REPLACED");
+        data(admin(callback(shopUser).path("active"), "revoke", REASON));
+        assertThat(callback(shopUser).path("rotatableUrl").isNull()).isTrue();
+        assertThat(count("merchant_webhook_endpoints WHERE state = 'ACTIVE' AND merchant_id = '" + shop.merchantId() + "'")).isZero();
+    }
+
     @Test void revokingOnlyTheNewSecretAlsoAsksForAReview() {
         active();
         JsonNode rotation = data(post("/rotate"));
         data(admin(rotation, "revoke", REASON));
         assertThat(callback(shopUser).path("active").path("state").asText()).isEqualTo("ACTIVATED");
         assertThat(post("/rotate").getStatusCode().value()).isEqualTo(409);
+        approved(url);
+        secret();
+        forgetTests();
+        assertThat(data(post("/activate")).path("activated").asBoolean()).as("the same address after a review").isTrue();
+        assertThat(callback(shopUser).path("rotatableUrl").asText()).isEqualTo(url);
+
+        JsonNode second = data(post("/rotate"));
+        data(admin(second, "revoke", REASON));
         data(post("/disable"));
         assertThat(post("/rotate").getStatusCode().value()).isEqualTo(409);
     }
