@@ -241,10 +241,88 @@ describe('session integration and principal cache lifetime', () => {
     fireEvent.click(screen.getByText('Mutate')); await screen.findByText('mutation-bob');
     expect(server.requests.find((request) => request.path === '/v1/mutate')!.headers.get('X-CSRF-TOKEN')).toBe('masked-bob');
   });
-  it('hides A immediately while focus revalidation awaits a delayed B response', async () => {
+  const meRequests = (server: Server) => server.requests.filter((request) => request.path === '/v1/auth/me');
+  it('sends the click that brings the focus back, once, and keeps the page', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    const button = screen.getByText('Mutate');
+    fireEvent(window, new Event('focus')); fireEvent.click(button);
+    await screen.findByText('mutation-alice');
+    await waitFor(() => expect(server.requests.filter((request) => request.path === '/v1/private')).toHaveLength(2));
+    expect(screen.getByText('Mutate')).toBe(button); expect(screen.getByText('mutation-alice')).toBeTruthy();
+    expect(server.requests.filter((request) => request.path === '/v1/mutate')).toHaveLength(1);
+  });
+  it('clears A once a focus check finds B, and never gives the page of A the token of B', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.current = user('bob'); server.csrf = 'masked-bob';
+    server.hold = (request) => ['/v1/auth/me', '/v1/mutate'].includes(request.path);
+    fireEvent(window, new Event('focus')); await waitFor(() => expect(meRequests(server)).toHaveLength(2));
+    expect(screen.getByText('private-alice')).toBeTruthy();
+    fireEvent.click(screen.getByText('Mutate'));
+    await waitFor(() => expect(server.requests.some((request) => request.path === '/v1/mutate')).toBe(true));
+    expect(server.requests.find((request) => request.path === '/v1/mutate')!.headers.get('X-CSRF-TOKEN')).toBe('masked-anonymous');
+    await act(async () => meRequests(server)[1].resolve(response(user('bob'))));
+    expect(screen.queryByText('Identity alice')).toBeNull(); expect(screen.queryByText('private-alice')).toBeNull();
+    expect(seenClients[0].getQueryCache().getAll()).toHaveLength(0);
+    server.hold = () => false; await waitFor(() => expect(meRequests(server)).toHaveLength(3));
+    await act(async () => meRequests(server)[2].resolve(response(user('bob')))); await screen.findByText('private-bob');
+    expect(seenClients).toHaveLength(2);
+  });
+  it.each<[string, Partial<SessionUser>]>([['merchants', { merchants: [] }], ['role', { roles: ['ADMIN'] }]])('rebuilds the page when the same user has other %s', async (_what, change) => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.current = { ...user('alice'), ...change }; fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(seenClients).toHaveLength(2)); await screen.findByText('private-alice');
+  });
+  it.each(['/v1/auth/csrf', '/v1/auth/me'])('hides A when a focus check takes too long at %s', async (slow) => {
+    const limit = new AbortController(); const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    try {
+      const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+      server.hold = (request) => { request.init.signal!.addEventListener('abort', () => request.reject(new DOMException('Aborted', 'AbortError'))); return request.path === slow; };
+      fireEvent(window, new Event('focus')); await waitFor(() => expect(server.requests.filter((request) => request.path === slow)).toHaveLength(2));
+      expect(timeout).toHaveBeenCalledWith(5000); expect(screen.getByText('private-alice')).toBeTruthy();
+      await act(async () => limit.abort());
+      expect(screen.queryByText('private-alice')).toBeNull(); expect(screen.queryByText('Identity alice')).toBeNull();
+    } finally { timeout.mockRestore(); }
+  });
+  it('reads the token before the user, so that it cannot belong to the next user', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    const tokens = () => server.requests.filter((request) => request.path === '/v1/auth/csrf');
+    server.hold = (request) => request.path === '/v1/auth/csrf';
+    fireEvent(window, new Event('focus')); await waitFor(() => expect(tokens()).toHaveLength(2));
+    expect(meRequests(server)).toHaveLength(1);
+    await act(async () => tokens()[1].resolve(response({ token: 'masked-anonymous', headerName: 'X-CSRF-TOKEN' })));
+    expect(meRequests(server)).toHaveLength(2);
+  });
+  it('stays signed out when the click that brings the focus back is on Sign out', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.hold = (request) => request.path === '/v1/auth/me';
+    fireEvent(window, new Event('focus')); await waitFor(() => expect(meRequests(server)).toHaveLength(2));
+    fireEvent.click(screen.getByText('Sign out')); await screen.findByText('Sign in to KaiPay');
+    await act(async () => meRequests(server)[1].resolve(response(user('alice'))));
+    expect(screen.queryByText('Identity alice')).toBeNull(); expect(screen.getByText('Sign in to KaiPay')).toBeTruthy();
+  });
+  it.each([['focus first', true], ['focus last', false]])('rebuilds once when a tab becomes visible and focused, %s', async (_order, focusFirst) => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    if (focusFirst) fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    if (!focusFirst) fireEvent(window, new Event('focus'));
+    expect(screen.queryByText('private-alice')).toBeNull(); await screen.findByText('private-alice');
+    expect(seenClients).toHaveLength(2);
+    fireEvent.click(screen.getByText('Mutate')); await screen.findByText('mutation-alice');
+  });
+  it('ignores an older focus check after a newer one found B', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.hold = (request) => request.path === '/v1/auth/me';
+    fireEvent(window, new Event('focus')); await waitFor(() => expect(meRequests(server)).toHaveLength(2));
+    fireEvent(window, new Event('focus')); await waitFor(() => expect(meRequests(server)).toHaveLength(3));
+    server.current = user('bob'); server.hold = () => false;
+    await act(async () => meRequests(server)[2].resolve(response(user('bob')))); await screen.findByText('private-bob');
+    await act(async () => meRequests(server)[1].resolve(response(user('alice'))));
+    expect(screen.queryByText('Identity alice')).toBeNull(); expect(screen.getByText('private-bob')).toBeTruthy();
+  });
+  it('hides A immediately while the check of a tab that was hidden awaits a delayed B response', async () => {
     const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
     server.current = user('bob'); server.csrf = 'masked-bob'; server.hold = (request) => request.path === '/v1/auth/me';
-    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
     expect(screen.queryByText('private-alice')).toBeNull(); expect(screen.queryByText('Identity alice')).toBeNull();
     expect(seenClients[0].getQueryCache().getAll()).toHaveLength(0);
     await waitFor(() => expect(server.requests.filter((request) => request.path === '/v1/auth/me')).toHaveLength(2));
@@ -252,17 +330,25 @@ describe('session integration and principal cache lifetime', () => {
     await act(async () => check.resolve(response(user('bob')))); await screen.findByText('private-bob');
     expect(seenClients[1]).not.toBe(seenClients[0]);
   });
-  it('leaves private data cleared if focused session revalidation fails over the network', async () => {
+  it.each([['focus', window], ['visibilitychange', document]] as const)('leaves private data cleared if the check on %s fails over the network', async (event, target) => {
     const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
-    server.hold = (request) => request.path === '/v1/auth/me'; fireEvent(window, new Event('focus'));
-    await waitFor(() => expect(server.requests.filter((request) => request.path === '/v1/auth/me')).toHaveLength(2));
-    await act(async () => server.requests.filter((request) => request.path === '/v1/auth/me')[1].reject(new TypeError('connection failed')));
+    server.hold = (request) => { if (request.path !== '/v1/auth/me') return false; request.reject(new TypeError('connection failed')); return true; };
+    fireEvent(target, new Event(event));
     await screen.findByText(/Unable to verify session/); expect(screen.queryByText('private-alice')).toBeNull();
     expect(seenClients[0].getQueryCache().getAll()).toHaveLength(0);
   });
-  it('restores the same user with fresh CSRF and a fresh query client on ordinary focus', async () => {
+  it('keeps the same user, page and query client on ordinary focus, with fresh CSRF and data', async () => {
     const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
     server.csrf = 'new-mask-same-session'; fireEvent(window, new Event('focus'));
+    expect(screen.getByText('private-alice')).toBeTruthy();
+    await waitFor(() => expect(server.requests.filter((request) => request.path === '/v1/private')).toHaveLength(2));
+    expect(seenClients).toHaveLength(1);
+    fireEvent.click(screen.getByText('Mutate')); await screen.findByText('mutation-alice');
+    expect(server.requests.find((request) => request.path === '/v1/mutate')!.headers.get('X-CSRF-TOKEN')).toBe('new-mask-same-session');
+  });
+  it('restores the same user with fresh CSRF and a fresh query client in a tab that was hidden', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.csrf = 'new-mask-same-session'; fireEvent(document, new Event('visibilitychange'));
     expect(screen.queryByText('private-alice')).toBeNull(); await screen.findByText('private-alice');
     expect(seenClients).toHaveLength(2); expect(server.requests.some((request) => request.path === '/v1/auth/login')).toBe(false);
     fireEvent.click(screen.getByText('Mutate')); await screen.findByText('mutation-alice');

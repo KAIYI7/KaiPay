@@ -136,7 +136,7 @@ describe('inviting a merchant user', () => {
     expect(stored.replace(/-/g, '')).not.toContain(code.replace(/-/g, ''));
   });
 
-  it('loses the code when the page is left and when the window regains focus', async () => {
+  it('keeps the code when a visible window regains focus, and loses it when the page is left or the tab was hidden', async () => {
     let server: Server | undefined;
     server = new Server(admin, invitations(() => server!));
     open('/admin/invitations');
@@ -151,7 +151,11 @@ describe('inviting a merchant user', () => {
 
     await invite('new.user');
     await screen.findByText(code);
+    const reads = server.lists.length;
     act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(server!.lists.length).toBeGreaterThan(reads));
+    expect(screen.getByText(code)).toBeTruthy();
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     expect(await screen.findByRole('button', { name: 'Create invitation' })).toBeTruthy();
     expect(screen.queryByText(code)).toBeNull();
   });
@@ -353,5 +357,10 @@ describe('the review page shows who invited the applicant', () => {
     expect(term.nextElementSibling?.textContent).toBe(shown);
     expect(screen.queryByRole('note')?.textContent ?? '').toContain(warned ? 'reviewer invited the applicant and also recommended this application' : '');
     expect(!!screen.queryByRole('note')).toBe(warned);
+  });
+  it.each([['PENDING_APPROVAL', true], ['APPROVED', false]] as const)('and asks to check before approving only while that is possible: %s', async (status, asked) => {
+    new Server(admin, () => review({ status, applicantInvitedBy: { userId: 'user-reviewer', username: 'reviewer' } }));
+    open(`/admin/applications/${applicationId}`);
+    expect((await screen.findByRole('note')).textContent?.includes('before you approve')).toBe(asked);
   });
 });

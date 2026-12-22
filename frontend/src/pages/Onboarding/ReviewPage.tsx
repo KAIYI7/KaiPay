@@ -13,7 +13,7 @@ import { formatDate } from '../../utils/formatters';
 const scope = ['admin-applications'];
 const statusCodes = Object.keys(statuses) as ApplicationStatus[];
 
-/** The filter and page number are in the address, so they survive the session check on window focus and the Back button. */
+/** The filter and page number are in the address, so they survive the session check of a tab that was hidden and the Back button. */
 export function ReviewQueuePage() {
   const [search, setSearch] = useSearchParams();
   const status = statusCodes.find((code) => code === search.get('status')) ?? null;
@@ -76,7 +76,7 @@ function Review({ id }: { id: string }) {
     {detail.isError && <Outdated retry="Reload the page" />}
     {sameAdministrator && <div role="note" className="rounded-lg border border-amber-500/30 bg-amber-950/30 p-4 text-sm text-slate-200">
       {inviter.username} invited the applicant and also recommended this application. They knew the setup code, so they could control
-      the applicant&apos;s account. Check the details yourself before you approve.</div>}
+      the applicant&apos;s account.{application.status === 'PENDING_APPROVAL' && ' Check the details yourself before you approve.'}</div>}
     <Decide key={application.version} application={application} pending={review.isPending}
       decide={(decision) => review.mutate({ ...decision, version: application.version })} />
     <Card title="Details"><dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
