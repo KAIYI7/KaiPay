@@ -22,7 +22,8 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
     { label: 'DLT Explorer', path: '/events/dlt', icon: AlertOctagon },
   ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant && !onlyApplications);
   paymentCoreItems.push({ label: 'Merchant applications', path: isAdmin ? '/admin/applications' : '/applications', icon: ClipboardList });
-  if (isAdmin) paymentCoreItems.push({ label: 'Merchant users', path: '/admin/invitations', icon: UserPlus });
+  if (isAdmin) paymentCoreItems.push({ label: 'Merchant users', path: '/admin/invitations', icon: UserPlus },
+    { label: 'Merchant callbacks', path: '/admin/callbacks', icon: Webhook });
 
   const financialCoreItems = [
     { label: 'Ledger & Accounts', path: '/ledger', icon: BookOpen },

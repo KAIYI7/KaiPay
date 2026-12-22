@@ -47,7 +47,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Capture, refunds and MYR ledger | Implemented synchronous local accounting; no bank settlement | [Accounting model](docs/double-entry-ledger.md) |
 | Merchant onboarding | Simulated application with admin review; a second administrator approves, which creates the merchant. Administrators can invite the applicant. No KYC or public signup | [Onboarding guide](docs/merchant-onboarding.md) |
 | Merchant payouts | Simulated, itemized payouts run by an operator command; merchant/admin read-only views, no bank transfer | [Payout contract](docs/payouts.md) |
-| Signed webhooks | Durable signed notifications and read-only merchant history; external dispatch disabled, local test evidence only | [Webhook contract](docs/webhooks.md) |
+| Signed webhooks | Durable signed notifications, callbacks that merchants set up and administrators approve, and merchant history; delivery is off by default and possible only to servers on the same computer | [Webhook contract](docs/webhooks.md) |
 | Authorization reconciliation | Manual operator-created, stored reports; merchant/admin read-only views | [Reconciliation contract](docs/reconciliation.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
@@ -61,7 +61,7 @@ KaiPay demonstrates production-style solutions to these engineering challenges:
 - **Double-Entry Financial Ledger**: Capture/refund workflows append journals and validate balanced entries ($\sum \text{Debits} = \sum \text{Credits}$) using integer minor units (MYR sen; `BIGINT amount_cents`). Privileged database writes remain outside that application invariant.
 - **Pessimistic Locking on Financial Aggregates**: Guards against concurrent partial and full refund race conditions (`SELECT ... FOR UPDATE`) to prevent over-refunding.
 - **Two-Person Merchant Approval**: One administrator recommends an application and another must approve it. The merchant, its access and the decision commit together, so a failed or repeated approval leaves no extra merchant.
-- **Role-Scoped Visibility**: Merchants see their payments, ledger, simulated payouts, webhook history and stored authorization reports. Administrators read outbox/DLT diagnostics, global journals and explicitly scoped payouts and authorization reports. Browser diagnostics omit raw payloads and exception details.
+- **Role-Scoped Visibility**: Merchants see their payments, ledger, simulated payouts, webhook history and stored authorization reports, and set up API keys and a callback for their own server. Administrators approve callback addresses and read outbox/DLT diagnostics, global journals and explicitly scoped payouts and authorization reports. Browser diagnostics omit raw payloads and exception details.
 
 ---
 
@@ -155,7 +155,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | **Framework** | Spring Boot | 4.1.1 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
 | **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
-| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V16) |
+| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V17) |
 | **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.1.2 |
 | **Frontend Framework**| React | 18.3.1 | Declarative component UI for operational payments, double-entry ledger, outbox & DLT views |
 | **Build Tool** | Vite | 6.4.3 (lockfile) | Development server and production bundling |
@@ -163,7 +163,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | **Styling** | Tailwind CSS | 3.4.19 (lockfile) | Utility-first CSS design system |
 | **Icons** | Lucide React | 0.475.0 | Clean financial and operational telemetry icon set |
 
-Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.1 manages Spring Framework 7.0.9, Security 7.1.1, Spring Kafka 4.1.1 and Hibernate 7.4.5.Final; Kafka clients are 4.2.1. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V16**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations and V16 merchant integration keys. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
+Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.1 manages Spring Framework 7.0.9, Security 7.1.1, Spring Kafka 4.1.1 and Hibernate 7.4.5.Final; Kafka clients are 4.2.1. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V17**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys and V17 merchant callbacks. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
 
 ---
 
@@ -410,7 +410,7 @@ java -jar target/KaiPay-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 
 This compiles and packages source while skipping test execution; run the separate [verification commands](#9-automated-testing-strategy) for regression coverage. A system Maven installation is optional: the committed wrapper selects Maven 3.9.16. `spring-boot:run` alone does not create the packaged JAR.
 
-Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V16 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
+Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V17 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
 
 ---
 
@@ -499,7 +499,7 @@ KaiPay/
 │   │   └── reconciliation/              # Manual authorization reports and read-only APIs
 │   ├── src/main/resources/
 │   │   ├── application.yaml             # Dedicated ports & Kafka/Postgres config
-│   │   └── db/migration/                # Flyway migrations V1 through V16
+│   │   └── db/migration/                # Flyway migrations V1 through V17
 │   └── src/test/java/                   # Unit and real PostgreSQL/Kafka integration tests
 ├── frontend/                            # React 18 / TypeScript Operational Dashboard
 │   ├── src/
@@ -530,7 +530,7 @@ KaiPay/
 
 ## 11. Public Documentation Catalog
 
-The [merchant webhook contract](docs/webhooks.md) covers signed lifecycle notifications, receiver deduplication, delivery visibility and retry limits. Delivery is currently exercised only through isolated local tests; the application runtime keeps nonlocal dispatch disabled pending separate operational verification.
+The [merchant webhook contract](docs/webhooks.md) covers signed lifecycle notifications, receiver deduplication, delivery visibility and retry limits. Delivery is off by default. A local mode sends to approved addresses on the same computer; the application cannot send to any other address.
 
 The [simulated authorization reconciliation contract](docs/reconciliation.md) describes bounded manual comparison of durable simulator outcomes with payment evidence, immutable reports and read-only merchant/admin visibility. Reconciliation never changes financial records; capture/refund accounting and real bank clearing are outside its assessed scope.
 

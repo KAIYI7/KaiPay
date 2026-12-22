@@ -20,14 +20,16 @@ const settings = (keys: IntegrationKey[], overrides: Partial<Integration> = {}):
 interface Request { method: string; path: string; headers: Headers }
 type Answer = { status?: number; message?: string; data?: unknown };
 let requests: Request[];
-/** Session routes are answered here, the integration routes by answer. Status 0 breaks the connection. */
-function serve(answer: (request: Request) => Answer, user = merchantUser) {
+const noCallback = { enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatable: false, tests: [] };
+/** Session routes and the callback settings are answered here, the key routes by answer. Status 0 breaks the connection. */
+function serve(answer: (request: Request) => Answer | Promise<Answer>, user = merchantUser) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const request = { method: init.method || 'GET', path: String(input), headers: new Headers(init.headers) };
     if (request.path === '/v1/auth/csrf') return new Response(JSON.stringify({ data: { token: 'csrf', headerName: 'X-CSRF-TOKEN' } }));
     if (request.path === '/v1/auth/me') return new Response(JSON.stringify({ data: user }));
+    if (request.path === '/v1/merchant-integration/callback') return new Response(JSON.stringify({ data: noCallback }));
     requests.push(request);
-    const { status = 200, message, data } = answer(request);
+    const { status = 200, message, data } = await answer(request);
     if (!status) throw new TypeError('Failed to fetch');
     return new Response(JSON.stringify(status < 400 ? { data } : { message }), { status });
   }));
@@ -94,6 +96,24 @@ describe('the integration page', () => {
     fireEvent.change(screen.getByLabelText(/merchant/i, { selector: 'select' }), { target: { value: second.id } });
     await waitFor(() => expect(requests[requests.length - 1].headers.get('X-Merchant-Id')).toBe(second.id));
     expect(screen.queryByText(credential)).toBeNull();
+  });
+
+  it('shows the credential when the focus came back while the key was being made', async () => {
+    let finish!: (answer: Answer) => void;
+    const made = key('m_00000000000000aa');
+    serve((request) => request.method === 'POST' ? new Promise((resolve) => { finish = resolve; }) : { data: settings(posts().length ? [made] : []) });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create API key' }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const before = requests.length;
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(requests.length).toBeGreaterThan(before));
+    finish({ status: 201, data: { integrationId, key: made, credential } });
+    expect(await screen.findByText(credential)).toBeTruthy();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(requests.length).toBeGreaterThan(before + 2));
+    expect(screen.getByText(credential)).toBeTruthy();
+    expect(posts()).toHaveLength(1);
   });
 
   it('asks before revoking and says who revoked a key', async () => {

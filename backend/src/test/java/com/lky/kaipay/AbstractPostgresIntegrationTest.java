@@ -27,7 +27,9 @@ public abstract class AbstractPostgresIntegrationTest {
 
     @org.junit.jupiter.api.BeforeEach
     void clearIdentityFixtures() {
-        // Keys, applications and invitations restrict the deletion of their users and merchant.
+        // Callbacks, keys, applications and invitations restrict the deletion of their users and merchant.
+        securityJdbc.update("DELETE FROM merchant_webhook_tests");
+        securityJdbc.update("DELETE FROM merchant_webhook_requests");
         securityJdbc.update("DELETE FROM merchant_integration_keys");
         securityJdbc.update("DELETE FROM merchant_integrations");
         securityJdbc.update("DELETE FROM merchant_user_invitations");

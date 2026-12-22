@@ -55,6 +55,13 @@ abstract class AbstractMerchantIntegrationTest extends AbstractPostgresIntegrati
 
     @AfterEach void deleteMerchants() {
         String mine = "(SELECT id FROM merchants WHERE name LIKE '" + PREFIX + "%')";
+        jdbc.update("DELETE FROM merchant_webhook_tests");
+        jdbc.update("DELETE FROM merchant_webhook_requests");
+        jdbc.update("UPDATE merchant_webhook_deliveries SET state = 'CANCELLED', current_attempt_id = NULL, claim_deadline = NULL, "
+                + "next_attempt_at = NULL, delivered_at = NULL WHERE merchant_id IN " + mine);
+        jdbc.update("DELETE FROM merchant_webhook_attempts WHERE delivery_id IN (SELECT id FROM merchant_webhook_deliveries WHERE merchant_id IN " + mine + ")");
+        jdbc.update("DELETE FROM merchant_webhook_deliveries WHERE merchant_id IN " + mine);
+        jdbc.update("DELETE FROM merchant_webhook_endpoints WHERE merchant_id IN " + mine);
         jdbc.update("DELETE FROM merchant_integration_keys");
         jdbc.update("DELETE FROM merchant_integrations");
         jdbc.update("DELETE FROM payment_events_outbox WHERE aggregate_id IN (SELECT id::text FROM payments WHERE merchant_id IN " + mine + ")");

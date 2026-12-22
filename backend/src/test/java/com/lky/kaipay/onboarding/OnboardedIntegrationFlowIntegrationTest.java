@@ -3,6 +3,7 @@ package com.lky.kaipay.onboarding;
 import com.lky.kaipay.outbox.service.OutboxEventPublisher;
 import com.lky.kaipay.security.SecurityHttpFixtures;
 import com.lky.kaipay.security.SecurityHttpFixtures.Account;
+import com.lky.kaipay.webhook.delivery.LocalWebhookReceiver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,14 +29,22 @@ import static org.awaitility.Awaitility.await;
 
 /** The whole way an outside system takes, with nothing set up by an operator except the two administrators. */
 class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrationTest {
+    private static final LocalWebhookReceiver RECEIVER = LocalWebhookReceiver.SHARED;
     @Autowired private OutboxEventPublisher publisher;
     @LocalServerPort private int port;
 
     @DynamicPropertySource static void switches(DynamicPropertyRegistry registry) {
         registry.add("kaipay.integrations.merchant-managed", () -> true);
+        RECEIVER.configure(registry);
     }
 
     @AfterEach void deleteIntegration() {
+        jdbc.update("DELETE FROM merchant_webhook_tests");
+        jdbc.update("DELETE FROM merchant_webhook_requests");
+        String endpoints = "(SELECT id FROM merchant_webhook_endpoints WHERE merchant_id IN (SELECT merchant_id FROM merchant_integrations))";
+        jdbc.update("DELETE FROM merchant_webhook_attempts WHERE delivery_id IN (SELECT id FROM merchant_webhook_deliveries WHERE endpoint_id IN " + endpoints + ")");
+        jdbc.update("DELETE FROM merchant_webhook_deliveries WHERE endpoint_id IN " + endpoints);
+        jdbc.update("DELETE FROM merchant_webhook_endpoints WHERE id IN " + endpoints);
         String payments = "(SELECT id FROM payments WHERE merchant_id IN (SELECT merchant_id FROM merchant_integrations))";
         jdbc.update("DELETE FROM consumed_events WHERE payment_id IN " + payments);
         jdbc.update("DELETE FROM simulated_authorization_operations WHERE payment_id IN " + payments);
@@ -43,7 +52,7 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
         jdbc.update("DELETE FROM merchant_integrations");
     }
 
-    @Test void inviteApplyApproveCreateAKeyAndAuthorizeAPayment() throws Exception {
+    @Test void fromTheInvitationToASignedResult() throws Exception {
         String code = data(post("/v1/admin/invitations", Map.of("username", "outside.shop"), firstAdmin)).path("setupCode").asText();
         String password = "chosen-by-the-person-1";
         assertThat(accept("outside.shop", code, password).getStatusCode().value()).isEqualTo(204);
@@ -57,7 +66,16 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
         HttpHeaders headers = new HttpHeaders();
         headers.putAll(shop.headers());
         headers.set("X-Merchant-Id", merchant);
-        String credential = data(post("/v1/merchant-integration/keys", null, new User(account, headers))).path("credential").asText();
+        User owner = new User(account, headers);
+        String credential = data(post("/v1/merchant-integration/keys", null, owner)).path("credential").asText();
+
+        RECEIVER.reset();
+        String callback = "/v1/merchant-integration/callback";
+        String request = data(post(callback, Map.of("url", RECEIVER.origin() + "/events"), owner)).path("id").asText();
+        data(post("/v1/admin/callbacks/" + request + "/approve", null, firstAdmin));
+        var secret = data(post(callback + "/secret", null, owner));
+        RECEIVER.trust(secret.path("keyId").asText(), secret.path("secret").asText());
+        assertThat(data(post(callback + "/activate", null, owner)).path("activated").asBoolean()).isTrue();
 
         String path = "/v1/integrations/payments/" + UUID.randomUUID();
         var created = machine("PUT", path, credential, "{\"amountCents\":863,\"currency\":\"MYR\"}");
@@ -67,6 +85,15 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
             assertThat(mapper.readTree(machine("GET", path, credential, null).body()).path("data").path("status").asText())
                     .isEqualTo("AUTHORIZED");
         });
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(RECEIVER.events()).hasSize(1));
+        var event = RECEIVER.events().getFirst();
+        assertThat(event.genuine()).isTrue();
+        assertThat(event.path()).isEqualTo("/events");
+        assertThat(event.json().path("type").asText()).isEqualTo("payment.authorized");
+        assertThat(event.json().path("merchant_id").asText()).isEqualTo(merchant);
+        String payment = mapper.readTree(created.body()).path("data").path("paymentId").asText();
+        assertThat(event.json().path("data")).isEqualTo(mapper.readTree("{\"payment_id\":\"" + payment
+                + "\",\"amount_cents\":863,\"currency\":\"MYR\",\"status\":\"AUTHORIZED\"}"));
     }
 
     private ResponseEntity<String> accept(String username, String code, String password) {

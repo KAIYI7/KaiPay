@@ -36,6 +36,8 @@ People and the integration share the merchant, so three rules keep their payment
 
 Rule 1 does not remove payments made before it existed. They can't affect portal keys, whose integration ID is new and random. If an operator binding answers 403 although its merchant is active and has no users, look for payments with its prefix `int1:<integrationId>:` under another merchant.
 
+To be told about results instead of asking, set up a [signed callback](webhooks.md#callbacks-to-your-own-computer). Keep asking as a fallback: a callback can be late, repeated or lost.
+
 ## Operator bindings
 
 An operator can supply `kaipay.integrations.enabled=true` and a `kaipay.integrations.bindings` list in private server configuration. Each entry contains:

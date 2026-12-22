@@ -92,7 +92,11 @@ kaipay:
     merchant-managed: false
   webhooks:
     # Nonlocal activation is unavailable until separately verified ownership and network egress controls.
+    # local-demo sends to approved callbacks on this computer only; it needs the local profile and the origins below.
     mode: disabled
+    local-demo:
+      # Up to four, comma-separated, each exactly http://127.0.0.1:<port>
+      origins: ""
     poll-interval-ms: 1000
     secret-directory: ${WEBHOOK_SECRET_DIRECTORY:}
   security:
