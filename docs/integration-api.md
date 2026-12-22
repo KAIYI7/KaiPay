@@ -2,9 +2,43 @@
 
 This optional server-to-server API creates and observes **simulated authorizations only**. It does not capture, refund, reimburse or settle money. It reuses the ordinary payment transaction, outbox, Kafka consumer and simulator. Browser payment APIs keep their existing session and CSRF contracts.
 
-## Configuration and credentials
+## Two ways to get a key
 
-The feature defaults disabled. An operator can supply `kaipay.integrations.enabled=true` and a `kaipay.integrations.bindings` list in private server configuration. Each entry contains:
+| | Portal key | Operator binding |
+| --- | --- | --- |
+| Who makes it | A user of the merchant, on the **Integration** page | An operator, in private server configuration |
+| Switch | `kaipay.integrations.merchant-managed=true` | `kaipay.integrations.enabled=true` |
+| Merchant | An active merchant created by [onboarding](merchant-onboarding.md) or the operator command. People can sign in to it. | A dedicated merchant that nobody can sign in to |
+| Changes apply | At once | After a restart |
+
+Both switches are off by default and don't depend on each other. Requests, responses and limits are the same for both.
+
+## Portal keys
+
+- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
+- The first key also creates the merchant's integration: an integration ID, bound for good to the merchant and its default customer. The seeded sample merchants have no default customer, so they can't have keys.
+- The credential is shown once. KaiPay stores only the SHA-256 of its 32 random bytes. If it is lost, revoke the key and create another.
+- At most two keys are active, so a new one can be tried before the old one is revoked. Revoking is final and takes effect with the next request. A request that is already being processed finishes.
+- **A key outlives its creator.** Disabling an account or changing its password does not stop a key that person made. Any user of the merchant can revoke it, and the page shows who created it. An operator can revoke all keys of a merchant, also a suspended one, with [`revoke-keys`](../backend/README.md#merchant-lifecycle). Disable the account first, or its user can create another key.
+- A merchant with an operator binding can't have portal keys. Key IDs from the portal start with `m_`; configuration that uses this prefix is refused at startup.
+
+| Route (merchant session, `X-Merchant-Id`, CSRF for POST) | Answer |
+| --- | --- |
+| `GET /v1/merchant-integration` | Both states of the switch and binding, the IDs, all active keys and the latest revoked ones, 20 in total |
+| `POST /v1/merchant-integration/keys` | 201 with the key, the integration ID and the `credential`, shown only here. 409 when two keys are active, the switch is off, an operator manages the integration, or the merchant has no default customer |
+| `POST /v1/merchant-integration/keys/{keyId}/revoke` | The revoked key. 409 if it already was, 404 for another merchant's or an unknown key |
+
+People and the integration share the merchant, so three rules keep their payments apart, for every merchant:
+
+1. A browser request can't create a payment whose `Idempotency-Key` starts with `int1:` (400). Otherwise one such payment, made under another merchant's integration ID, would block that integration: its ID would seem to belong to two merchants.
+2. A browser request can't capture or refund a payment that an integration created (409). It stays `AUTHORIZED` and never reaches the ledger or a payout.
+3. A key creates and reads only payments under its own integration ID.
+
+Rule 1 does not remove payments made before it existed. They can't affect portal keys, whose integration ID is new and random. If an operator binding answers 403 although its merchant is active and has no users, look for payments with its prefix `int1:<integrationId>:` under another merchant.
+
+## Operator bindings
+
+An operator can supply `kaipay.integrations.enabled=true` and a `kaipay.integrations.bindings` list in private server configuration. Each entry contains:
 
 | Property | Meaning |
 | --- | --- |
@@ -14,9 +48,9 @@ The feature defaults disabled. An operator can supply `kaipay.integrations.enabl
 | `customer-id` | Existing synthetic customer owned by that merchant |
 | `keys` | One or two entries containing `key-id` and `sha256` |
 
-Configuration supports up to 16 bindings; integration IDs, merchant IDs and key IDs must be unique. Missing enabled configuration or malformed binding data fails closed. No API provisions integration credentials, and integrations cannot create accounts. Never rebind an integration to another merchant/customer. Retained namespace records with another binding are rejected.
+Configuration supports up to 16 bindings; integration IDs, merchant IDs and key IDs must be unique. Missing enabled configuration or malformed binding data fails closed. No API adds or changes these bindings, and integrations cannot create accounts. Never rebind an integration to another merchant/customer. Retained namespace records with another binding are rejected.
 
-Send `Authorization: Bearer kp_int_<keyId>.<secret>`. `keyId` is 1–32 ASCII letters, digits, `_` or `-`. Generate 32 cryptographically random secret bytes and encode them as canonical base64url without padding (43 characters). `sha256` is the lowercase hexadecimal SHA-256 digest of the **decoded 32 bytes**, not the encoded text. Only the verifier belongs in KaiPay's private configuration; the client holds the raw credential. Secret comparison is constant time. Two verifier slots allow bounded overlap during rotation; apply configuration with a controlled restart, preserving the integration ID and binding. Disable/remove a verifier to revoke it.
+Send `Authorization: Bearer kp_int_<keyId>.<secret>`; portal keys use the same form. A configured `keyId` is 1–32 ASCII letters, digits, `_` or `-`, not starting with `m_`. Generate 32 cryptographically random secret bytes and encode them as canonical base64url without padding (43 characters). `sha256` is the lowercase hexadecimal SHA-256 digest of the **decoded 32 bytes**, not the encoded text. For a configured key, only the verifier belongs in KaiPay's private configuration; the client holds the raw credential. Secret comparison is constant time. Two verifier slots allow bounded overlap during rotation; apply configuration with a controlled restart, preserving the integration ID and binding. Disable/remove a verifier to revoke it.
 
 Keep configuration and credentials out of source, browser bundles, URLs and logs. Provision dedicated synthetic fixtures separately. Configure a fixed trusted destination, no redirects or ambient proxy forwarding; use HTTPS with normal certificate and hostname checks off-host. Plain HTTP is suitable only for a supervised loopback demonstration. This feature does not configure ingress or authorize public exposure.
 
@@ -56,7 +90,7 @@ The retained key is `int1:<integrationId>:<clientReference>`. Equivalent request
 | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | Malformed or unsupported request |
 | 401 | `UNAUTHORIZED` | Missing/invalid/disabled credential (includes `WWW-Authenticate: Bearer`) |
-| 403 | `FORBIDDEN` | Inactive binding or disallowed route/method |
+| 403 | `FORBIDDEN` | Inactive binding, a merchant that is not active, or disallowed route/method |
 | 404 | `NOT_FOUND` | No own-reference payment on GET |
 | 409 | `IDEMPOTENCY_CONFLICT` | Immutable request differs |
 | 409 | `RECOVERY_REQUIRED` | Retained identity/cache requires operator recovery |

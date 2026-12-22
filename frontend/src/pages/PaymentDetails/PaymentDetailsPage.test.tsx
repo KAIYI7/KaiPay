@@ -478,7 +478,7 @@ describe('simulated gateway query and integration payments', () => {
     http.status = status;
     http.idempotencyKey = 'int1:binding-A:table-7';
     mount();
-    await screen.findByText(/Created by an integration \(SettleTable\) — read only\./);
+    await screen.findByText(/Created by an API integration — read only\./);
     expect(screen.queryByRole('button', { name: 'Capture Funds' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Issue Refund' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Query (simulated gateway)' })).toBeTruthy();

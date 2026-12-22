@@ -36,6 +36,8 @@ class MerchantCliIntegrationTest extends AbstractPostgresIntegrationTest {
     @AfterEach
     void cleanup() {
         String mine = "(SELECT id FROM merchants WHERE name LIKE '" + PREFIX + "%')";
+        jdbc.update("DELETE FROM merchant_integration_keys");
+        jdbc.update("DELETE FROM merchant_integrations");
         jdbc.update("DELETE FROM merchant_status_events WHERE merchant_id IN " + mine);
         jdbc.update("DELETE FROM customers WHERE merchant_id IN " + mine);
         jdbc.update("DELETE FROM merchants WHERE name LIKE '" + PREFIX + "%'");
@@ -116,6 +118,43 @@ class MerchantCliIntegrationTest extends AbstractPostgresIntegrationTest {
 
         assertThat(cli("create", "--allow-duplicate-name", "--name", name, "--operator", "op", "--reason", "TEST").status()).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM merchants WHERE name = ?", Long.class, name)).isEqualTo(2);
+    }
+
+    @Test
+    void anOperatorRevokesAllKeysOfOneMerchantWhateverItsStatus() throws Exception {
+        UUID user = security().provision("MERCHANT", true).id();
+        var keys = new HashMap<String, String>();
+        for (String name : List.of("Keys", "Untouched")) {
+            JsonNode created = cli("create", "--name", PREFIX + name, "--operator", "op", "--reason", "TEST").json();
+            String merchant = created.path("merchantId").asText();
+            keys.put(name, merchant);
+            UUID integration = UUID.randomUUID();
+            jdbc.update("INSERT INTO merchant_integrations VALUES (?, ?::uuid, ?::uuid, ?, now())", integration, merchant,
+                    created.path("customerId").asText(), user);
+            for (int i = 0; i < 2; i++) {
+                jdbc.update("INSERT INTO merchant_integration_keys (key_id, integration_id, secret_sha256, created_by, created_at) VALUES "
+                        + "('m_' || substr(md5(random()::text), 1, 16), ?, sha256(random()::text::bytea), ?, now())", integration, user);
+            }
+        }
+        String merchant = keys.get("Keys");
+        cli("suspend", "--merchant", merchant, "--operator", "op", "--reason", "TEST");
+
+        Run revoked = cli("revoke-keys", "--merchant", merchant, "--operator", "first-op", "--reason", "USER_LEFT");
+        assertThat(revoked.status()).as(revoked.err()).isZero();
+        assertThat(revoked.json().path("result").asText()).isEqualTo("REVOKED");
+        assertThat(revoked.json().path("keyIds")).hasSize(2);
+        assertThat(jdbc.queryForList("SELECT DISTINCT revoked_operator || ' ' || revoke_reason FROM merchant_integration_keys k "
+                + "JOIN merchant_integrations i ON i.id = k.integration_id WHERE i.merchant_id = ?::uuid", String.class, merchant))
+                .containsExactly("first-op USER_LEFT");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM merchant_integration_keys WHERE revoked_at IS NULL", Long.class))
+                .as("the other merchant's keys").isEqualTo(2);
+
+        Run repeated = cli("revoke-keys", "--merchant", merchant, "--operator", "first-op", "--reason", "USER_LEFT");
+        assertThat(repeated.status()).isEqualTo(2);
+        assertThat(repeated.json().path("result").asText()).isEqualTo("NO_ACTIVE_KEYS");
+        Run unknown = cli("revoke-keys", "--merchant", UUID.randomUUID().toString(), "--operator", "op", "--reason", "TEST");
+        assertThat(unknown.status()).isEqualTo(2);
+        assertThat(unknown.json().path("result").asText()).isEqualTo("NOT_FOUND");
     }
 
     @Test

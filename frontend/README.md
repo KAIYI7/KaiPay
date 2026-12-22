@@ -65,6 +65,10 @@ The page keeps a half-filled application form in memory while the session of a h
 rechecked, gives it back only to the same user and form, and drops it on submission and at sign-out.
 See the [onboarding guide](../docs/merchant-onboarding.md).
 
+**Integration** lets a merchant user create and revoke API keys. The credential is shown once and,
+like the setup code, stays in page state only: it is gone when the page is left, the merchant is
+changed or the tab was hidden. See [the API guide](../docs/integration-api.md#portal-keys).
+
 The sandbox's known seed customers are synthetic input hints for assigned merchants.
 Other provisioned merchants can enter their synthetic customer UUID. The backend
 validates ownership. Payments remain simulated.

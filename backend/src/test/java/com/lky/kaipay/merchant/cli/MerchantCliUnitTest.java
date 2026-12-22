@@ -40,7 +40,8 @@ class MerchantCliUnitTest {
             "suspend" + BY, "suspend --merchant 1-1-1-1-1" + BY, "suspend --merchant not-a-uuid" + BY,
             "suspend" + ID + BY + " --from ACTIVE", "suspend" + ID + BY + " --allow-duplicate-name",
             "reactivate" + ID + BY, "reactivate" + ID + " --from ACTIVE" + BY, "reactivate" + ID + " --from suspended" + BY,
-            "deactivate" + ID + BY, "deactivate" + ID + " --from INACTIVE" + BY, "deactivate" + ID + " --from CLOSED" + BY})
+            "deactivate" + ID + BY, "deactivate" + ID + " --from INACTIVE" + BY, "deactivate" + ID + " --from CLOSED" + BY,
+            "revoke-keys" + BY, "revoke-keys" + ID, "revoke-keys" + ID + BY + " --from ACTIVE", "revoke-keys --merchant 1-1-1-1-1" + BY})
     void refusesInvalidArgumentsWithUsageBeforeConnecting(String line) {
         Run run = run(Map.of(), line.isEmpty() ? new String[0] : line.split(" "));
         assertThat(run.status()).isEqualTo(2);

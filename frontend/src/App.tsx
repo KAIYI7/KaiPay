@@ -15,6 +15,7 @@ import { OutboxStreamPage } from './pages/OutboxStream/OutboxStreamPage';
 import { DltExplorerPage } from './pages/DltExplorer/DltExplorerPage';
 import { LedgerPage } from './pages/Ledger/LedgerPage';
 import { LoginPage } from './pages/Login/LoginPage';
+import { IntegrationPage } from './pages/Integration/IntegrationPage';
 import { WebhooksPage } from './pages/Webhooks/WebhooksPage';
 import { ReconciliationPage } from './pages/Reconciliation/ReconciliationPage';
 import { PayoutsPage } from './pages/Payouts/PayoutsPage';
@@ -77,6 +78,7 @@ function SessionApp() {
             <Route path="/payments/:id" element={<MerchantView><PaymentDetailsPage /></MerchantView>} />
             <Route path="/checkout-simulator" element={<MerchantView><CheckoutSimulatorPage /></MerchantView>} />
             <Route path="/sandbox" element={<MerchantView><PaymentSandboxPage /></MerchantView>} />
+            <Route path="/integration" element={<MerchantView><IntegrationPage /></MerchantView>} />
             <Route path="/webhooks" element={<MerchantView><WebhooksPage /></MerchantView>} />
             <Route path="/payouts" element={<MerchantView><PayoutsPage /></MerchantView>} />
             <Route path="/reconciliation" element={<MerchantView><ReconciliationPage /></MerchantView>} />

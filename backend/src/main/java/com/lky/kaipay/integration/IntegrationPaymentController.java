@@ -44,7 +44,7 @@ public class IntegrationPaymentController {
                 amount = node.get("amountCents").longValue();
                 if (amount < 1 || amount > 1_000_000_000L) throw new IntegrationFailure(400, "INVALID_REQUEST");
             } catch (IOException failure) { throw new IntegrationFailure(400, "INVALID_REQUEST"); }
-            return service.put((IntegrationProperties.Binding) authentication.getPrincipal(), id, amount);
+            return service.put((IntegrationBinding) authentication.getPrincipal(), id, amount);
         });
     }
     @GetMapping("/{reference}")
@@ -52,7 +52,7 @@ public class IntegrationPaymentController {
         return safely(() -> {
             if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null)
                 throw new IntegrationFailure(400, "INVALID_REQUEST");
-            return service.get((IntegrationProperties.Binding) authentication.getPrincipal(), reference(reference));
+            return service.get((IntegrationBinding) authentication.getPrincipal(), reference(reference));
         });
     }
     private static UUID reference(String value) {

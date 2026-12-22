@@ -155,7 +155,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | **Framework** | Spring Boot | 4.1.1 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
 | **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
-| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V15) |
+| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V16) |
 | **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.1.2 |
 | **Frontend Framework**| React | 18.3.1 | Declarative component UI for operational payments, double-entry ledger, outbox & DLT views |
 | **Build Tool** | Vite | 6.4.3 (lockfile) | Development server and production bundling |
@@ -163,7 +163,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | **Styling** | Tailwind CSS | 3.4.19 (lockfile) | Utility-first CSS design system |
 | **Icons** | Lucide React | 0.475.0 | Clean financial and operational telemetry icon set |
 
-Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.1 manages Spring Framework 7.0.9, Security 7.1.1, Spring Kafka 4.1.1 and Hibernate 7.4.5.Final; Kafka clients are 4.2.1. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V15**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications and V15 merchant user invitations. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
+Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.1 manages Spring Framework 7.0.9, Security 7.1.1, Spring Kafka 4.1.1 and Hibernate 7.4.5.Final; Kafka clients are 4.2.1. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V16**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations and V16 merchant integration keys. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
 
 ---
 
@@ -410,7 +410,7 @@ java -jar target/KaiPay-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 
 This compiles and packages source while skipping test execution; run the separate [verification commands](#9-automated-testing-strategy) for regression coverage. A system Maven installation is optional: the committed wrapper selects Maven 3.9.16. `spring-boot:run` alone does not create the packaged JAR.
 
-Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V15 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
+Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V16 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
 
 ---
 
@@ -499,7 +499,7 @@ KaiPay/
 │   │   └── reconciliation/              # Manual authorization reports and read-only APIs
 │   ├── src/main/resources/
 │   │   ├── application.yaml             # Dedicated ports & Kafka/Postgres config
-│   │   └── db/migration/                # Flyway migrations V1 through V15
+│   │   └── db/migration/                # Flyway migrations V1 through V16
 │   └── src/test/java/                   # Unit and real PostgreSQL/Kafka integration tests
 ├── frontend/                            # React 18 / TypeScript Operational Dashboard
 │   ├── src/

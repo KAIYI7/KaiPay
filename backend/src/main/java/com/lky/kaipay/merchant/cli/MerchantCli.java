@@ -1,6 +1,7 @@
 package com.lky.kaipay.merchant.cli;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.integration.IntegrationKeyStore;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService.Attribution;
@@ -11,6 +12,7 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.PrintStream;
 import java.time.Duration;
@@ -18,13 +20,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.logging.LogManager;
 
 /**
- * Explicit operator command for simulated merchants; not an endpoint or startup task. It starts no Spring context,
- * server or worker.
+ * Explicit operator command for simulated merchants and their API keys; not an endpoint or startup task. It starts no
+ * Spring context, server or worker.
  *
  * <p>The database connection comes from DB_URL, DB_USERNAME and DB_PASSWORD. Output is one JSON line of identifiers
  * and statuses. The operator name is recorded as given, not authenticated. Exit status: 0 done; 1 the command failed
@@ -38,7 +41,9 @@ public final class MerchantCli {
               suspend --merchant <uuid> --operator <name> --reason <CODE>
               reactivate --merchant <uuid> --from <SUSPENDED|INACTIVE> --operator <name> --reason <CODE>
               deactivate --merchant <uuid> --from <ACTIVE|SUSPENDED> --operator <name> --reason <CODE>
+              revoke-keys --merchant <uuid> --operator <name> --reason <CODE>
             Operator: 1 to 100 letters, digits, '_' or '-'. Reason: 1 to 40 of A-Z and '_'.""";
+    private static final String REVOKE_KEYS = "revoke-keys";
     private static final String DUPLICATE_FLAG = "--allow-duplicate-name";
     private static final Duration LOCK_TIMEOUT = Duration.ofSeconds(10);
 
@@ -56,7 +61,7 @@ public final class MerchantCli {
         }
     }
 
-    /** name is set for create only; merchantId, from and to for a status change only. */
+    /** name is set for create only, merchantId for all others, from and to for a status change only. */
     private record Command(String verb, String name, boolean allowDuplicateName, UUID merchantId, MerchantStatus from,
                            MerchantStatus to, Attribution by) {
     }
@@ -77,11 +82,15 @@ public final class MerchantCli {
             // Never wait indefinitely behind another transaction.
             jdbc.execute("SET lock_timeout = " + lockTimeout.toMillis());
             jdbc.execute("SET statement_timeout = 30000");
-            var merchants = new MerchantLifecycleService(jdbc, new DataSourceTransactionManager(database));
+            var transactions = new DataSourceTransactionManager(database);
+            var merchants = new MerchantLifecycleService(jdbc, transactions);
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("command", command.verb());
-            boolean done = command.name() != null
-                    ? create(merchants, command, summary) : changeStatus(merchants, command, summary);
+            boolean done = switch (command.verb()) {
+                case "create" -> create(merchants, command, summary);
+                case REVOKE_KEYS -> revokeKeys(new IntegrationKeyStore(jdbc), new TransactionTemplate(transactions), command, summary);
+                default -> changeStatus(merchants, command, summary);
+            };
             out.println(new ObjectMapper().writeValueAsString(summary));
             if (!done) {
                 err.println("Refused: nothing was changed. See the result.");
@@ -122,6 +131,18 @@ public final class MerchantCli {
         return change.result() == ChangeResult.CHANGED;
     }
 
+    /** Works for a suspended merchant too, whose users can't sign in to it and revoke their own keys. */
+    private static boolean revokeKeys(IntegrationKeyStore keys, TransactionTemplate transactions, Command command,
+                                      Map<String, Object> summary) {
+        Optional<List<String>> revoked = transactions.execute(status ->
+                keys.revokeAll(command.merchantId(), command.by().actor(), command.by().reasonCode()));
+        List<String> keyIds = revoked.orElse(List.of());
+        summary.put("result", revoked.isEmpty() ? "NOT_FOUND" : keyIds.isEmpty() ? "NO_ACTIVE_KEYS" : "REVOKED");
+        summary.put("merchantId", command.merchantId().toString());
+        summary.put("keyIds", keyIds);
+        return !keyIds.isEmpty();
+    }
+
     private static Map<String, Object> view(MerchantRef merchant) {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("merchantId", merchant.merchantId().toString());
@@ -136,7 +157,7 @@ public final class MerchantCli {
         String verb = args.length == 0 ? "" : args[0];
         Set<String> expected = switch (verb) {
             case "create" -> Set.of("--name", "--operator", "--reason");
-            case "suspend" -> Set.of("--merchant", "--operator", "--reason");
+            case "suspend", REVOKE_KEYS -> Set.of("--merchant", "--operator", "--reason");
             case "reactivate", "deactivate" -> Set.of("--merchant", "--from", "--operator", "--reason");
             default -> throw new IllegalArgumentException("Unknown command");
         };
@@ -161,6 +182,9 @@ public final class MerchantCli {
         UUID merchantId = UUID.fromString(options.get("--merchant"));
         if (!merchantId.toString().equalsIgnoreCase(options.get("--merchant"))) {
             throw new IllegalArgumentException("Merchant ID must be a full UUID");
+        }
+        if (verb.equals(REVOKE_KEYS)) {
+            return new Command(verb, null, false, merchantId, null, null, by);
         }
         // Suspending always starts from ACTIVE. The others have two possible starts, so the operator names one.
         MerchantStatus from = verb.equals("suspend") ? MerchantStatus.ACTIVE : MerchantStatus.valueOf(options.get("--from"));

@@ -23,7 +23,8 @@ class IntegrationAuthenticationFilterTest {
         token = "Bearer kp_int_fixture." + Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
     }
     IntegrationAuthenticationFilter filter(boolean enabled) {
-        return new IntegrationAuthenticationFilter(new IntegrationProperties(enabled, List.of(binding)), new ObjectMapper());
+        return new IntegrationAuthenticationFilter(new IntegrationProperties(enabled, false, List.of(binding)),
+                (keyId, digest) -> fail("portal keys are switched off"), new ObjectMapper());
     }
     MockHttpServletRequest request(String method) {
         var request = new MockHttpServletRequest(method, "/v1/integrations/payments/" + UUID.randomUUID());
@@ -41,6 +42,24 @@ class IntegrationAuthenticationFilterTest {
             assertThat(response.getStatus()).isEqualTo(401);
         }
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+    @Test void theTwoSwitchesWorkIndependently() throws Exception {
+        var portal = new IntegrationKeyStore.MerchantBinding(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        for (boolean operator : List.of(false, true)) for (boolean merchants : List.of(false, true)) {
+            var filter = new IntegrationAuthenticationFilter(new IntegrationProperties(operator, merchants, List.of(binding)),
+                    (keyId, digest) -> keyId.equals("m_portal") ? Optional.of(portal) : Optional.empty(), new ObjectMapper());
+            for (boolean portalKey : List.of(false, true)) {
+                var request = request("GET"); var response = new MockHttpServletResponse(); var seen = new ArrayList<>();
+                if (portalKey) {
+                    request.removeHeader("Authorization"); request.addHeader("Authorization", token.replace("fixture", "m_portal"));
+                }
+                filter.doFilter(request, response, (req, res) ->
+                        seen.add(SecurityContextHolder.getContext().getAuthentication().getPrincipal()));
+                boolean allowed = portalKey ? merchants : operator;
+                assertThat(response.getStatus()).as(operator + " " + merchants + " " + portalKey).isEqualTo(allowed ? 200 : 401);
+                assertThat(seen).isEqualTo(allowed ? List.of(portalKey ? portal : binding) : List.of());
+            }
+        }
     }
     @Test void cookieAloneCannotAuthorizeMachineRequests() throws Exception {
         var enabled = filter(true);

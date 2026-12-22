@@ -302,7 +302,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     );
   }
 
-  // A payment created through the integration API (SettleTable) stays read only here: a capture or refund would
+  // A payment created through the integration API stays read only here: a capture or refund would
   // move it to a status the integration does not map.
   const integrationOwned = isIntegrationPayment(payment.idempotencyKey);
   const canCapture = !integrationOwned && payment.currency === 'MYR' && payment.status === 'AUTHORIZED';
@@ -381,7 +381,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       </div>
 
       <p role="status" className="text-xs text-slate-400 empty:hidden">{queryResult}</p>
-      {integrationOwned && <p className="text-xs text-amber-300">Created by an integration (SettleTable) — read only. Capture and refund are not offered here, so the integration's record stays consistent.</p>}
+      {integrationOwned && <p className="text-xs text-amber-300">Created by an API integration — read only. Capture and refund are not offered here, so the integration's record stays consistent.</p>}
       {payment.currency !== 'MYR' && <p className="text-xs text-amber-300">Historical {payment.currency} record. New captures and refunds support MYR only.</p>}
       {hasMismatchedRefundCurrency && <p role="alert" className="text-xs text-rose-300">Refund currency mismatch. Financial totals and new refunds are unavailable.</p>}
 

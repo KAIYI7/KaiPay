@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,16 +21,22 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Optional;
 import java.util.UUID;
 
 final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
+    /** Looks up a key made in the merchant portal by its ID and the SHA-256 of its secret. */
+    interface MerchantKeys { Optional<IntegrationBinding> find(String keyId, byte[] digest); }
+
     private final IntegrationProperties properties;
+    private final MerchantKeys merchantKeys;
     private final ObjectMapper mapper;
     private final LoginAdmission admission = new LoginAdmission(240, 2000, 4, 4096, Duration.ofMinutes(1));
     private final Map<UUID, Budget> budgets = new HashMap<>();
 
-    IntegrationAuthenticationFilter(IntegrationProperties properties, ObjectMapper mapper) {
+    IntegrationAuthenticationFilter(IntegrationProperties properties, MerchantKeys merchantKeys, ObjectMapper mapper) {
         this.properties = properties;
+        this.merchantKeys = merchantKeys;
         this.mapper = mapper;
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -68,9 +75,9 @@ final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
         }
     }
-    private IntegrationProperties.Binding authenticate(HttpServletRequest request) {
+    private IntegrationBinding authenticate(HttpServletRequest request) {
         var headers = Collections.list(request.getHeaders("Authorization"));
-        if (!properties.enabled() || headers.size() != 1) throw new IntegrationFailure(401, "UNAUTHORIZED");
+        if (headers.size() != 1) throw new IntegrationFailure(401, "UNAUTHORIZED");
         String header = headers.getFirst();
         if (header.length() > 128 || !header.matches("Bearer kp_int_[A-Za-z0-9_-]{1,32}\\.[A-Za-z0-9_-]{43}"))
             throw new IntegrationFailure(401, "UNAUTHORIZED");
@@ -88,9 +95,17 @@ final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
         } catch (java.security.NoSuchAlgorithmException | IllegalArgumentException exception) {
             throw new IntegrationFailure(401, "UNAUTHORIZED");
         }
-        for (var binding : properties.bindings()) for (var key : binding.keys()) {
+        if (properties.enabled()) for (var binding : properties.bindings()) for (var key : binding.keys()) {
             if (key.keyId().equals(keyId) && MessageDigest.isEqual(HexFormat.of().parseHex(key.sha256()), digest)
                     && binding.enabled()) return binding;
+        }
+        if (properties.merchantManaged() && keyId.startsWith(IntegrationKeyStore.KEY_ID_PREFIX)) {
+            try {
+                return merchantKeys.find(keyId, digest).orElseThrow(() -> new IntegrationFailure(401, "UNAUTHORIZED"));
+            } catch (DataAccessException unavailable) {
+                // Not a verdict on the key: a client that saw 401 here would give up on a valid one.
+                throw new IntegrationFailure(503, "TEMPORARILY_UNAVAILABLE");
+            }
         }
         throw new IntegrationFailure(401, "UNAUTHORIZED");
     }
