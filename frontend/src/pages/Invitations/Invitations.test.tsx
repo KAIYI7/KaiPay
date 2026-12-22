@@ -358,4 +358,9 @@ describe('the review page shows who invited the applicant', () => {
     expect(screen.queryByRole('note')?.textContent ?? '').toContain(warned ? 'reviewer invited the applicant and also recommended this application' : '');
     expect(!!screen.queryByRole('note')).toBe(warned);
   });
+  it.each([['PENDING_APPROVAL', true], ['APPROVED', false]] as const)('and asks to check before approving only while that is possible: %s', async (status, asked) => {
+    new Server(admin, () => review({ status, applicantInvitedBy: { userId: 'user-reviewer', username: 'reviewer' } }));
+    open(`/admin/applications/${applicationId}`);
+    expect((await screen.findByRole('note')).textContent?.includes('before you approve')).toBe(asked);
+  });
 });
