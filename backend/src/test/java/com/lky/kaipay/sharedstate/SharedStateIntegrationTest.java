@@ -205,7 +205,37 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
         var response = browser.get(firstPort, "/v1/auth/csrf");
         assertThat(response.headers().firstValue("Set-Cookie").orElseThrow())
                 .startsWith("JSESSIONID=").contains("Path=/", "HttpOnly", "SameSite=Strict").doesNotContain("Domain=", "Max-Age", "Expires");
-        assertThat(Long.parseLong(admin("TTL", "kaipay:sessions:" + browser.id()).strip())).isBetween(1190L, 1200L);
+        assertThat(secondsLeft(browser)).isBetween(1190L, 1210L);
+    }
+
+    @Test void aSessionInUseStaysAndAnExpiredOneIsRefusedOnBothInstances() throws Exception {
+        UUID merchant = UUID.randomUUID(), customer = UUID.randomUUID();
+        seed(merchant, customer);
+        var browser = signedIn(firstPort, security().provision("MERCHANT", true, merchant));
+        browser.merchant = merchant;
+        String key = "kaipay:sessions:" + browser.id();
+        String payments = "SELECT count(*) FROM payments WHERE merchant_id = ?";
+
+        for (int port : List.of(firstPort, secondPort)) {
+            assertThat(admin("EXPIRE", key, "60").strip()).isEqualTo("1");
+            assertThat(browser.get(port, "/v1/auth/me").statusCode()).isEqualTo(200);
+            assertThat(secondsLeft(browser)).as("each use starts the 20 minutes again").isBetween(1190L, 1210L);
+        }
+        assertThat(browser.pay(firstPort, customer, "active-" + merchant).statusCode()).as("this session can pay").isIn(200, 201, 202);
+        assertThat(jdbc.queryForObject(payments, Integer.class, merchant)).isEqualTo(1);
+
+        assertThat(admin("PEXPIRE", key, "1").strip()).isEqualTo("1");
+        assertThat(admin("EXISTS", key).strip()).as("the session has expired").isEqualTo("0");
+        String cookie = browser.cookie, token = browser.token;
+        for (int port : List.of(firstPort, secondPort)) {
+            assertThat(browser.get(port, "/v1/auth/me").statusCode()).isEqualTo(401);
+            browser.cookie = cookie;
+            assertThat(browser.token).isEqualTo(token);
+            assertThat(browser.pay(port, customer, "expired-" + merchant).statusCode()).isEqualTo(401);
+            browser.cookie = cookie;
+        }
+        assertThat(jdbc.queryForObject(payments, Integer.class, merchant)).as("no payment was created").isEqualTo(1);
+        assertThat(admin("EXISTS", key).strip()).as("nothing brought the session back").isEqualTo("0");
     }
 
     @Test void aDisabledAccountLosesItsSessionOnBothInstances() throws Exception {
@@ -534,6 +564,8 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
         await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(200)).until(() -> CLIENT.send(HttpRequest.newBuilder(
                 URI.create("http://127.0.0.1:" + port + "/v1/auth/csrf")).build(), HttpResponse.BodyHandlers.ofString()).statusCode() == 200);
     }
+    /** KaiPay sets the expiry as a time of day, so the clock of a container that lags behind shows a little more. */
+    private static long secondsLeft(Browser browser) { return Long.parseLong(admin("TTL", "kaipay:sessions:" + browser.id()).strip()); }
     private static String admin(String... command) { return redis("admin", ADMIN, command); }
     private static String redis(String user, String password, String... command) {
         var line = new ArrayList<>(List.of("redis-cli", "--no-auth-warning"));
