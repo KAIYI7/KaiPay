@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.exception.GatewayTimeoutException;
 import com.lky.kaipay.common.exception.GatewayUnavailableException;
 import com.lky.kaipay.common.exception.NonRetryableGatewayException;
+import com.lky.kaipay.common.observability.AuthorizationMetrics;
 import com.lky.kaipay.common.observability.CorrelationContext;
 import com.lky.kaipay.dlt.domain.DeadLetterEvent;
 import com.lky.kaipay.dlt.repository.DeadLetterEventRepository;
@@ -14,6 +15,7 @@ import com.lky.kaipay.payment.service.AuthorizationRecoveryService;
 import com.lky.kaipay.payment.service.acquirer.AuthorizationRequest;
 import com.lky.kaipay.payment.service.acquirer.AcquirerAuthorizationResult;
 import com.lky.kaipay.payment.service.acquirer.MockBankAcquirerClient;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +61,7 @@ class PaymentConsumerCorrelationUnitTest {
     @BeforeEach
     void setUp() {
         consumer = new PaymentProcessingConsumer(recovery, acquirer, dltRepository,
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), new AuthorizationMetrics(new SimpleMeterRegistry()));
         MDC.put("traceId", "previous-worker");
         MDC.put("user", "retained");
         appender = new AppenderBase<>() {
@@ -93,7 +95,7 @@ class PaymentConsumerCorrelationUnitTest {
         });
         doAnswer(invocation -> {
             assertContext("request-123");
-            return null;
+            return Optional.empty();
         }).when(recovery).completeAuthorization(any(), anyString(), any());
         assertAcknowledgmentContext("request-123");
 

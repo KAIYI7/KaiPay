@@ -32,6 +32,29 @@ This profile binds to loopback, permits an HTTP session cookie, and supplies dev
 
 Prefer frontend and API on one HTTPS origin. `CORS_ALLOWED_ORIGINS`, when needed, is a comma-separated list of exact HTTPS origins without paths, wildcard hosts, credentials, or query strings. Its default is empty. The local profile allows the Vite origins `http://localhost:28081` and `http://127.0.0.1:28081`. A trusted reverse proxy, HTTPS forwarding configuration, infrastructure access controls and other hosting prerequisites require a separate deployment review; see [security guidance](../docs/security.md).
 
+## Metrics
+
+Metrics are off by default: no management port is open, the database is not sampled and nothing is exported. To read them on your own computer, add the `metrics` profile:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'local,metrics'
+java -jar target/KaiPay-0.0.1-SNAPSHOT.jar
+```
+
+A second port, `127.0.0.1:28090` (`MANAGEMENT_PORT` changes it), then answers `GET /actuator/prometheus` in the Prometheus text format, without a password. It answers nothing else, and the application port never serves metrics. Startup fails if the management port is opened without this profile, is not on a loopback address, is the application port, or exposes any other endpoint.
+
+| Metric | Meaning |
+| --- | --- |
+| `http_server_requests_seconds` | Request time by route template, method and status. Requests that end before routing, such as a sign-in or a 401, are `UNKNOWN`. |
+| `kaipay_authorization_duration_seconds` | Time from creating a payment to authorized, declined or failed |
+| `kaipay_outbox_pending`, `kaipay_outbox_oldest_age_seconds` | Events that wait to be published, and the age of the oldest |
+| `kaipay_outbox_quarantined`, `kaipay_dead_letters` | Events that were given up before and after Kafka |
+| `kafka_consumer_fetch_manager_records_lag` | Events that wait to be consumed, by partition. Appears up to a minute after startup or after a partition moves. |
+| `hikaricp_connections…` | Database connection pool use |
+| `process_cpu_usage`, `jvm_memory_used_bytes`, `jvm_gc_pause_seconds` | Process load |
+
+[MetricsConfiguration](src/main/java/com/lky/kaipay/common/observability/MetricsConfiguration.java) lists the exported names; everything else is dropped. No label holds a merchant, user, payment, key or address. The outbox and dead-letter values are read from the database every five seconds and describe the whole database, so with several instances take their maximum and never their sum. They become `NaN` within 20 seconds if the database can't answer.
+
 ## Operator provisioning
 
 Run the packaged account CLI from a trusted interactive terminal with `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` already supplied in the environment. The CLI starts no application server or workers. The operator needs database permission to manage identities and memberships. Password entry and confirmation are hidden; passwords are never accepted in command arguments. Choose an individual password of at least 12 characters and at most 72 UTF-8 bytes, without NUL characters. Only BCrypt hashes with cost 12 are stored. Login enforces the same byte and NUL restrictions; unsupported inputs cannot authenticate by matching a truncated or terminated password prefix.

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -56,8 +57,12 @@ public class AuthorizationRecoveryService {
         return Optional.empty();
     }
 
+    /** The final state that a delivery gave its payment, and when that payment was created. */
+    public record CompletedAuthorization(PaymentStatus outcome, Instant paymentCreatedAt) {}
+
+    /** Empty when another delivery had already completed this payment. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void completeAuthorization(AuthorizationDelivery delivery, String group, AcquirerAuthorizationResult returned) {
+    public Optional<CompletedAuthorization> completeAuthorization(AuthorizationDelivery delivery, String group, AcquirerAuthorizationResult returned) {
         Payment payment = loadAndValidate(delivery, group);
         SimulatedAuthorizationOperation operation = operations.findById(payment.getId())
                 .orElseThrow(() -> new IllegalStateException("Missing authorization intent"));
@@ -88,6 +93,7 @@ public class AuthorizationRecoveryService {
         recordMarker(delivery, group, payment, outcome);
         if (transitioned) webhookIntents.authorization(payment, delivery.eventId());
         log.info("Completed authorization with deduplication for payment {}", payment.getId());
+        return transitioned ? Optional.of(new CompletedAuthorization(payment.getStatus(), payment.getCreatedAt())) : Optional.empty();
     }
 
     private Payment loadAndValidate(AuthorizationDelivery d, String group) {

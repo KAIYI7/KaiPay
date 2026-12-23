@@ -1,5 +1,6 @@
 package com.lky.kaipay.payment.consumer;
 
+import com.lky.kaipay.common.observability.AuthorizationMetrics;
 import com.lky.kaipay.common.observability.FailureDiagnostics;
 
 import com.lky.kaipay.common.observability.CorrelationContext;
@@ -47,6 +48,7 @@ public class PaymentProcessingConsumer {
     private final MockBankAcquirerClient mockBankAcquirerClient;
     private final DeadLetterEventRepository deadLetterEventRepository;
     private final ObjectMapper objectMapper;
+    private final AuthorizationMetrics authorizationMetrics;
 
     @Value("${spring.kafka.consumer.group-id:kaipay-payment-processor-group}")
     private String consumerGroup = "kaipay-payment-processor-group";
@@ -98,7 +100,9 @@ public class PaymentProcessingConsumer {
                 }
                 // Tx1 is committed before the independently durable simulator operation.
                 AcquirerAuthorizationResult authResult = mockBankAcquirerClient.authorize(prepared.get());
-                authorizationRecoveryService.completeAuthorization(delivery, consumerGroup, authResult);
+                // Recorded after the commit, and only by the delivery that changed the payment.
+                authorizationRecoveryService.completeAuthorization(delivery, consumerGroup, authResult)
+                        .ifPresent(done -> authorizationMetrics.completed(done.outcome(), done.paymentCreatedAt()));
                 // Definitive rejection is durable together with FAILED+marker before diagnostic routing.
                 if (authResult.isRejectedNoAcceptance()) {
                     throw new NonRetryableGatewayException("Simulated authorization rejected without acceptance");

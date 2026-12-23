@@ -1,0 +1,28 @@
+# Opt-in metrics for one local reader such as Prometheus: add "metrics" to the active profiles.
+# They are served without a password, so SecurityConfigurationGuard accepts only a loopback address and only this endpoint.
+kaipay:
+  metrics:
+    enabled: true
+management:
+  server:
+    address: 127.0.0.1
+    port: ${MANAGEMENT_PORT:28090}
+  endpoint:
+    prometheus:
+      access: read-only
+  endpoints:
+    web:
+      exposure:
+        include: prometheus
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  observations:
+    enable:
+      http.server.requests: true
+  metrics:
+    distribution:
+      slo:
+        http.server.requests: 5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,2500ms
+        kaipay.authorization.duration: 100ms,250ms,500ms,1s,2s,5s,10s,30s
