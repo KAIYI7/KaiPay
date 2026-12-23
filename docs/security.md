@@ -89,7 +89,7 @@ Use `maxmemory` with `noeviction`: a full Redis then refuses new sessions, while
 | Redis restarts | Everyone signs in again |
 | Redis is full | Signed-in users continue until their session expires. New sessions get the 503 |
 
-Sign-in is refused because its limit slows down password guessing. An API key has 256 random bits, so its limit protects capacity and not the key, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
+Sign-in is refused because its limit slows down password guessing. An API key and a payer link have 256 random bits, so their limits protect capacity and not the secret, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
 
 ### The address of a client
 

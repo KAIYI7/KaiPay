@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.security.ClientAddress;
 import com.lky.kaipay.sharedstate.SharedLimits;
 import com.lky.kaipay.sharedstate.SharedStateFixtures;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -20,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
 class PayerFilterUnitTest {
@@ -47,6 +49,23 @@ class PayerFilterUnitTest {
                 assertThat(((CheckoutToken) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).digest()).isEqualTo(token.digest()));
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test void theSessionOfACookieBesideTheTokenIsOutOfReach() throws Exception {
+        var request = request("127.0.0.1");
+        var session = request.getSession();
+        request.setRequestedSessionId(session.getId());
+        var reached = new AtomicInteger();
+        filter(true).doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+            var seen = (HttpServletRequest) req;
+            assertThat(seen.getSession(false)).isNull();
+            assertThatThrownBy(seen::getSession).isInstanceOf(IllegalStateException.class);
+            assertThat(seen.getRequestedSessionId()).isNull();
+            assertThat(seen.isRequestedSessionIdValid()).isFalse();
+            reached.incrementAndGet();
+        });
+        assertThat(reached).hasValue(1);
+        assertThat(request.getSession(false)).isSameAs(session);
     }
 
     @Test void switchedOffAnswersLikeALinkThatDoesNotExist() throws Exception {

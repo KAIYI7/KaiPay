@@ -7,7 +7,9 @@ import com.lky.kaipay.sharedstate.SharedLimits;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -61,7 +63,7 @@ final class PayerFilter extends OncePerRequestFilter {
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(token.get(), null,
                     List.of(new SimpleGrantedAuthority(AUTHORITY))));
             SecurityContextHolder.setContext(context);
-            chain.doFilter(request, response);
+            chain.doFilter(new WithoutSession(request), response);
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -71,5 +73,20 @@ final class PayerFilter extends OncePerRequestFilter {
         var headers = Collections.list(request.getHeaders("Authorization"));
         if (headers.size() != 1 || !headers.getFirst().startsWith("Bearer ")) return Optional.empty();
         return CheckoutToken.read(headers.getFirst().substring("Bearer ".length()));
+    }
+
+    /**
+     * Spring MVC looks for a session on every request. The one of a cookie beside the token would be kept alive by the
+     * payer, and the payer would get an error whenever that session can't be read.
+     */
+    private static final class WithoutSession extends HttpServletRequestWrapper {
+        private WithoutSession(HttpServletRequest request) { super(request); }
+        @Override public HttpSession getSession() { return getSession(true); }
+        @Override public HttpSession getSession(boolean create) {
+            if (create) throw new IllegalStateException("A payer has no session");
+            return null;
+        }
+        @Override public String getRequestedSessionId() { return null; }
+        @Override public boolean isRequestedSessionIdValid() { return false; }
     }
 }

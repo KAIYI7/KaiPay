@@ -107,6 +107,8 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
         settings.put("kaipay.security.trusted-proxy", "127.0.0.1");
         settings.put("kaipay.security.login.peer-attempts", 10);
         settings.put("kaipay.integrations.enabled", true);
+        settings.put("kaipay.integrations.merchant-managed", true);
+        settings.put("kaipay.checkout.page-origin", "http://localhost:28081");
         settings.put("kaipay.integrations.bindings[0].integration-id", INTEGRATION);
         settings.put("kaipay.integrations.bindings[0].merchant-id", MACHINE_MERCHANT);
         settings.put("kaipay.integrations.bindings[0].customer-id", MACHINE_CUSTOMER);
@@ -157,6 +159,7 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
         if (!Boolean.TRUE.equals(state.getRunning())) start();
         admin("CONFIG", "SET", "maxmemory", "32mb");
         String mine = "(SELECT id FROM merchants WHERE name = 'Shared state test')";
+        for (String table : List.of("integration_checkouts", "merchant_integration_keys", "merchant_integrations")) jdbc.update("DELETE FROM " + table);
         jdbc.update("DELETE FROM payment_events_outbox WHERE aggregate_id IN (SELECT id::text FROM payments WHERE merchant_id IN " + mine + ")");
         for (String table : List.of("idempotency_records", "payments", "customers", "demo_merchant_memberships")) {
             jdbc.update("DELETE FROM " + table + " WHERE merchant_id IN " + mine);
@@ -407,6 +410,42 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(browser.get(firstPort, "/v1/auth/me").statusCode()).as("the session survived").isEqualTo(200);
     }
 
+    @Test void aPayerNeedsNoRedisAndLeavesTheSessionOfACookieAlone() throws Exception {
+        UUID merchant = UUID.randomUUID(), customer = UUID.randomUUID();
+        seed(merchant, customer);
+        var account = security().provision("MERCHANT", true, merchant);
+        var browser = signedIn(firstPort, account);
+        String link = checkout(merchant, customer, account);
+        assertThat(admin("EXPIRE", "kaipay:sessions:" + browser.id(), "60").strip()).isEqualTo("1");
+        for (int port : List.of(firstPort, secondPort)) payer(browser, port, "GET", "", link, "READY");
+        assertThat(secondsLeft(browser)).as("a payer does not keep a merchant signed in").isBetween(1L, 60L);
+
+        stop();
+        for (int port : List.of(firstPort, secondPort)) payer(browser, port, "GET", "", link, "READY");
+        payer(browser, firstPort, "POST", "/pay", link, "PROCESSING");
+        payer(browser, secondPort, "POST", "/pay", link, "PROCESSING");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE merchant_id = ?", Integer.class, merchant)).isEqualTo(1);
+    }
+
+    /** The link of a checkout, as the merchant's server gets it. */
+    private String checkout(UUID merchant, UUID customer, Account account) {
+        UUID integration = UUID.randomUUID();
+        byte[] secret = sha256Bytes(UUID.randomUUID().toString().getBytes(StandardCharsets.US_ASCII));
+        jdbc.update("INSERT INTO merchant_integrations(id,merchant_id,customer_id,created_by,created_at) VALUES (?,?,?,?,now())", integration, merchant, customer, account.id());
+        jdbc.update("INSERT INTO merchant_integration_keys(key_id,integration_id,secret_sha256,created_by,created_at) VALUES (?,?,?,?,now())",
+                "m_" + integration.toString().replace("-", "").substring(0, 16), integration, sha256Bytes(new byte[32]), account.id());
+        jdbc.update("INSERT INTO integration_checkouts(integration_id,client_reference,amount_cents,token_sha256,created_at,expires_at) VALUES (?,?,1500,?,now(),now() + interval '30 minutes')",
+                integration, UUID.randomUUID(), sha256Bytes(secret));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
+    }
+    private void payer(Browser beside, int port, String method, String path, String link, String state) throws Exception {
+        var response = CLIENT.send(beside.request(port, "/v1/checkout" + path).header("Authorization", "Bearer " + link)
+                .method(method, BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(data(response).path("state").asText()).isEqualTo(state);
+        assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
+    }
+
     private void outage(Browser browser) throws Exception {
         for (int port : List.of(firstPort, secondPort)) {
             for (var response : List.of(browser.get(port, "/v1/auth/me"), browser.post(port, "/v1/auth/logout", ""), new Browser().get(port, "/v1/auth/csrf"))) {
@@ -594,8 +633,9 @@ class SharedStateIntegrationTest extends AbstractPostgresIntegrationTest {
             catch (java.io.IOException inUse) { if (attempt == 50) throw new AssertionError(inUse); }
         }
     }
-    private static String sha256(byte[] value) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value)); }
+    private static String sha256(byte[] value) { return HexFormat.of().formatHex(sha256Bytes(value)); }
+    private static byte[] sha256Bytes(byte[] value) {
+        try { return MessageDigest.getInstance("SHA-256").digest(value); }
         catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
     }
 }
