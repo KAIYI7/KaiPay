@@ -7,3 +7,6 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:28090"]
         labels: {instance: a}
+      # Exists only in a run with two instances.
+      - targets: ["127.0.0.1:28092"]
+        labels: {instance: b}

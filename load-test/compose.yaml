@@ -23,12 +23,19 @@ x-backend-environment: &backend-environment
   DB_USERNAME: kaipay
   DB_PASSWORD: ${LOAD_DB_PASSWORD:?run load-test/run.ps1}
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  KAIPAY_OUTBOX_BATCH_SIZE: ${LOAD_BATCH_SIZE:-20}
+  TRUSTED_PROXY: 127.0.0.1
+  SHARED_STATE: ${LOAD_SHARED_STATE:-none}
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: ${LOAD_REDIS_PASSWORD:?run load-test/run.ps1}
 
 services:
   edge:
     image: nginx:1.30.9-alpine
     ports: ["127.0.0.1:28180:8080"]
-    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./instances-${LOAD_INSTANCES:-1}.conf:/etc/nginx/instances.conf:ro
     cpus: 0.25
     mem_limit: 32m
     memswap_limit: 32m
@@ -89,6 +96,49 @@ services:
       interval: 2s
       timeout: 2s
       retries: 90
+
+  # Starts after A, so that only one instance runs the migrations.
+  backend-b:
+    <<: *backend
+    profiles: [two]
+    environment:
+      <<: *backend-environment
+      PORT: 28082
+      MANAGEMENT_PORT: 28092
+    depends_on:
+      backend-a: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/28082"]
+      interval: 2s
+      timeout: 2s
+      retries: 90
+
+  # Sessions and limits of both instances, as docs/security.md describes: one restricted user, nothing on disk.
+  redis:
+    image: redis:8.12.2-alpine
+    profiles: [two]
+    network_mode: service:edge
+    environment:
+      REDIS_PASSWORD: ${LOAD_REDIS_PASSWORD:?run load-test/run.ps1}
+    command:
+      - sh
+      - -c
+      - |
+        printf 'user default off\nuser kaipay on >%s ~kaipay:* -@all +client|setinfo +hgetall +hmset +exists +del +rename +pexpireat +eval +evalsha +get +incr +pexpire +pttl\n' "$$REDIS_PASSWORD" > /tmp/users.acl
+        exec redis-server --bind 127.0.0.1 --save "" --appendonly no --maxmemory 32mb --maxmemory-policy noeviction --aclfile /tmp/users.acl
+    tmpfs: [/data, /tmp]
+    # The default user is off, so the refusal shows that Redis answers.
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping 2>&1 | grep -q NOAUTH"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    depends_on:
+      edge: {condition: service_started}
+    cpus: 0.25
+    mem_limit: 64m
+    memswap_limit: 64m
 
   prometheus:
     image: prom/prometheus:v3.13.7

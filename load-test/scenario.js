@@ -16,7 +16,7 @@ export const options = {
       rate: Number(__ENV.RATE),
       timeUnit: '1s',
       duration: `${__ENV.SECONDS}s`,
-      preAllocatedVUs: 80, // also the maximum: an arrival that finds none free is dropped and counted
+      preAllocatedVUs: Number(__ENV.LIMIT), // also the maximum: an arrival that finds none free is dropped and counted
       gracefulStop: '90s',
     },
   },
@@ -91,7 +91,7 @@ function competingRefunds(merchant, key) {
 
 // Asks after 0.25 s, 0.5 s and then every second: a slow server must not get many more questions than a fast one.
 function finalState(merchant, id) {
-  const deadline = Date.now() + 80000;
+  const deadline = Date.now() + 90000;
   for (let wait = 0.25; Date.now() < deadline; wait = Math.min(1, wait * 2)) {
     sleep(wait);
     const reply = http.get(`${base}/v1/payments/${id}`, { headers: headers(merchant), tags: { name: 'status' } });
@@ -112,9 +112,9 @@ function send(merchant, path, key, payload, time) {
 }
 
 // A lost connection or a missing backend says nothing about the payment. The same key makes the retry safe.
-// Such a request has no response time, so the runner fails a run in which any request had to be repeated.
+// Such a request has no response time, so a measured run fails if any request had to be repeated.
 function settle(reply, call) {
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + 90000;
   while (gone(reply) && Date.now() < deadline) {
     retries.add(1);
     sleep(0.5);

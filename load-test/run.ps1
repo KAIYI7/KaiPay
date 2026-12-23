@@ -17,6 +17,12 @@ A short trial at the lowest rate.
 
 .EXAMPLE
 ./load-test/run.ps1 -Jar backend/target/KaiPay-0.0.1-SNAPSHOT.jar -Runs 5
+
+.EXAMPLE
+./load-test/run.ps1 -Jar backend/target/KaiPay-0.0.1-SNAPSHOT.jar -Label killed -Instances 2 -Rates 4 -StepSeconds 180 -Fail kill
+Two instances share sessions and limits through Redis. The one with two of the three Kafka partitions is killed after a
+third of the last step and starts again after two thirds. With "-Fail stop" it is asked to stop, as for a planned restart, and with "-Fail redis", Redis does not
+answer during that time.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Run')]
 param(
@@ -29,8 +35,12 @@ param(
     [ValidateRange(5, 600)] [int] $StepSeconds = 45,
     [ValidateRange(5, 600)] [int] $WarmupSeconds = 60,
     [ValidateRange(1, 20)] [int] $Runs = 1,
+    [ValidateSet(1, 2)] [int] $Instances = 1,
+    # Events that one instance sends before each pause of half a second. 20 is KaiPay's default.
+    [ValidateRange(1, 500)] [int] $BatchSize = 20,
+    [ValidateSet('none', 'kill', 'stop', 'redis')] [string] $Fail = 'none',
     [int] $MinimumFreeMB = 250,
-    [int] $MinimumFreeMBToStart = 1700,
+    [int] $MinimumFreeMBToStart = 0,
     [int] $MaximumBusyPercent = 35
 )
 
@@ -44,9 +54,17 @@ $site = 'http://127.0.0.1:28180'
 $composeFile = Join-Path $PSScriptRoot 'compose.yaml'
 $resultsRoot = Join-Path $PSScriptRoot 'results'
 $merchants = 1..8
+$backends = @('backend-a', 'backend-b')[0..($Instances - 1)]
+$profiles = @(if ($Instances -eq 2) { '--profile', 'two' })
+if ($Fail -ne 'none' -and $Instances -ne 2) { throw 'A failure is tried only with two instances' }
+# The most payments under way at once. The payments that wait for a failed instance would fill 80 places, and then no new
+# ones would be sent, as if everything had stopped.
+$limit = ($Fail -eq 'none') ? 80 : 160
+# What the stack may use beyond this is watched during the run.
+if (-not $MinimumFreeMBToStart) { $MinimumFreeMBToStart = if ($Instances -eq 2) { 2000 } else { 1700 } }
 class Aborted : Exception { Aborted([string] $reason) : base($reason) {} }
 
-function Invoke-Compose { docker compose -p $project -f $composeFile @args }
+function Invoke-Compose { docker compose -p $project -f $composeFile @profiles @args }
 
 function Invoke-Sql([string] $Sql, [string[]] $Variables = @()) {
     $options = $Variables | ForEach-Object { '-v'; $_ }
@@ -125,19 +143,77 @@ function Get-OwnUse([hashtable] $Peaks) {
     $total / [Environment]::ProcessorCount
 }
 
-function Invoke-Step([string] $Step, [int] $Rate, [int] $Seconds, [string] $Output, [string[]] $Others, [hashtable] $Peaks) {
-    Write-Host "  $Step"
-    $container = Invoke-Compose run -d --no-deps -e "STEP=$Step" -e "RATE=$Rate" -e "SECONDS=$Seconds" k6 `
+# Which instance consumes which partitions of the payment topic, as Kafka sees it. Both instances have the same address and
+# client name there, so the ID of a member is looked up in their logs. The instance that leads the group also logs the other's ID,
+# but only its own as "memberId".
+function Get-Assignment {
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while ($true) {
+        $members = Invoke-Compose run --rm --no-deps -e KAFKA_HEAP_OPTS=-Xmx64m --entrypoint /opt/kafka/bin/kafka-consumer-groups.sh kafka `
+            --bootstrap-server kafka:9092 --describe --group kaipay-payment-processor-group --members --verbose 2>$null
+        $assignment = [ordered]@{}
+        foreach ($backend in $backends) {
+            $log = (docker logs "$project-$backend-1" 2>&1) -join "`n"
+            $assignment[$backend] = @(foreach ($member in $members) {
+                if ($member -match '^kaipay-payment-processor-group\s+(\S+).*\(([\d,]+)\)\s*$' -and $log.Contains("memberId='$($Matches[1])'")) {
+                    $Matches[2].Split(',') | ForEach-Object { [int] $_ }
+                }
+            })
+        }
+        $all = @($assignment.Values | ForEach-Object { $_ } | Sort-Object) -join ','
+        if ($all -eq '0,1,2' -and -not ($backends | Where-Object { -not $assignment[$_].Count })) { return $assignment }
+        # A second instance that has just started may still be joining.
+        if ([DateTime]::UtcNow -gt $deadline) { throw "The partitions are not shared by all instances: $($members -join '; ')" }
+        Start-Sleep -Seconds 2
+    }
+}
+
+# Breaks one part of the stack after a third of a step and repairs it after two thirds. Runs beside the checks of the step,
+# because these take several seconds each and would delay it.
+function Start-Failure([int] $Seconds, [Collections.IDictionary] $Assignment) {
+    # Three partitions for two instances: the one with two of them is the worse loss, so it is the one that fails.
+    $busier = $backends | Sort-Object { $Assignment[$_].Count } -Descending | Select-Object -First 1
+    $service, $break, $repair = switch ($Fail) {
+        'kill' { $busier, @('kill'), 'start' }
+        'stop' { $busier, @('stop', '--timeout', '60'), 'start' } # KaiPay may take 30 seconds to finish its requests.
+        'redis' { 'redis', @('pause'), 'unpause' }
+    }
+    Start-ThreadJob -ArgumentList $project, $service, $break, $repair, ($Seconds / 3) {
+        param($project, $service, $break, $repair, $wait)
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        $container = "$project-$service-1"
+        Start-Sleep -Seconds $wait
+        $failed = [DateTimeOffset]::UtcNow
+        docker @break $container | Out-Null
+        $took = [DateTimeOffset]::UtcNow - $failed
+        $exitCode = docker inspect --format '{{.State.ExitCode}}' $container # 137: killed, 143: it ended when it was asked to
+        Start-Sleep -Seconds ([Math]::Max(0, $wait - $took.TotalSeconds))
+        $repaired = [DateTimeOffset]::UtcNow
+        docker $repair $container | Out-Null
+        @{ service = $service; failedMs = $failed.ToUnixTimeMilliseconds(); tookMs = [int] $took.TotalMilliseconds
+            exitCode = [int] $exitCode; repairedMs = $repaired.ToUnixTimeMilliseconds() }
+    }
+}
+
+function Invoke-Step([string] $Step, [int] $Rate, [int] $Seconds, [string] $Output, [string[]] $Others, [hashtable] $Peaks, [bool] $Break = $false) {
+    $assignment = Get-Assignment
+    Write-Host "  $Step$(if ($Break) { " with -Fail $Fail" })"
+    $container = Invoke-Compose run -d --no-deps -e "STEP=$Step" -e "RATE=$Rate" -e "SECONDS=$Seconds" -e "LIMIT=$limit" k6 `
         run --quiet --no-color --log-format raw --console-output "/out/$Step.log" /load/scenario.js | Select-Object -Last 1
-    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds + 240)
-    $otherWork = @(while ((docker inspect --format '{{.State.Running}}' $container) -eq 'true') {
-        Assert-Unharmed $Others
-        if ([DateTime]::UtcNow -gt $deadline) { throw "Step $Step did not end" }
-        [Math]::Max(0, (Get-BusyPercent) - (Get-OwnUse $Peaks))
-    })
-    $code = docker inspect --format '{{.State.ExitCode}}' $container
-    if ($code -ne '0') { throw "The load generator failed in step ${Step}: $((docker logs --tail 5 $container 2>&1) -join ' ')" }
-    docker rm $container | Out-Null
+    $failure = if ($Break) { Start-Failure $Seconds $assignment }
+    try {
+        $deadline = [DateTime]::UtcNow.AddSeconds($Seconds + 240)
+        $otherWork = @(while ((docker inspect --format '{{.State.Running}}' $container) -eq 'true') {
+            Assert-Unharmed $Others
+            if ([DateTime]::UtcNow -gt $deadline) { throw "Step $Step did not end" }
+            [Math]::Max(0, (Get-BusyPercent) - (Get-OwnUse $Peaks))
+        })
+        $code = docker inspect --format '{{.State.ExitCode}}' $container
+        if ($code -ne '0') { throw "The load generator failed in step ${Step}: $((docker logs --tail 5 $container 2>&1) -join ' ')" }
+        docker rm $container | Out-Null
+        $broken = if ($failure) { Receive-Job $failure -Wait }
+    } finally { if ($failure) { Remove-Job $failure -Force } }
 
     $deadline = [DateTime]::UtcNow.AddSeconds(180)
     while ((Get-Unfinished) -gt 0) {
@@ -151,7 +227,13 @@ function Invoke-Step([string] $Step, [int] $Rate, [int] $Seconds, [string] $Outp
     $summary.otherWorkPercent = [int] ($otherWork | Measure-Object -Average).Average
     $summary.problems = @($lines | Where-Object { $_ -match '^problem,' })
     if ($summary.unexpected -and -not $summary.problems) { $summary.problems = @("$Step counted a problem that is not in its log") }
-    if ($summary.retries) { $summary.problems += "$Step had $($summary.retries.count) requests without an answer" }
+    $summary.assignment = $assignment
+    if ($Break) {
+        $summary.failure = $broken + @{ kind = $Fail }
+        $wanted = @{ kill = 137; stop = 143; redis = 0 }[$Fail]
+        if ($broken.exitCode -ne $wanted) { $summary.problems += "$Step ended $($broken.service) with $($broken.exitCode) instead of $wanted" }
+        if ($Fail -eq 'redis' -and -not $summary.retries) { $summary.problems += "$Step lost no request, so the failure was not felt" }
+    } elseif ($summary.retries) { $summary.problems += "$Step had $($summary.retries.count) requests without an answer" }
     $summary.startedMs = [long] ($lines | Where-Object { $_ -match '^started,(\d+)' } | Select-Object -First 1).Split(',')[1]
     $summary.database = Invoke-Sql (Get-Content (Join-Path $PSScriptRoot 'measure.sql') -Raw) `
         @("step=$Step", "started_ms=$($summary.startedMs)", "seconds=$Seconds") | ConvertFrom-Json -AsHashtable
@@ -198,12 +280,13 @@ function Export-Timeline([string] $Output, [long] $From, [long] $Until) {
         finished_per_second = 'sum(rate(kaipay_authorization_duration_seconds_count[10s]))'
         outbox_pending      = 'max(kaipay_outbox_pending)'
         outbox_oldest_age   = 'max(kaipay_outbox_oldest_age_seconds)'
-        consumer_lag        = 'sum(kafka_consumer_fetch_manager_records_lag)'
+        consumer_lag        = 'sum(kafka_consumer_fetch_manager_records_lag{topic=~"kaipay[.].+"})' # Kafka also reports each under kaipay_...
         dead_letters        = 'max(kaipay_dead_letters)'
         db_connections      = 'max(hikaricp_connections_active)'
         db_waiting          = 'max(hikaricp_connections_pending)'
         process_cpu         = 'max(process_cpu_usage)'
         instances_up        = 'sum(up)'
+        redis_failures      = ($Instances -eq 2) ? 'sum(kaipay_shared_state_failures_total)' : 'vector(0)'
     }
     $table = [Collections.Generic.SortedDictionary[long, hashtable]]::new()
     foreach ($name in $series.Keys) {
@@ -217,11 +300,17 @@ function Export-Timeline([string] $Output, [long] $From, [long] $Until) {
             $table[$time][$name] = $point[1]
         }
     }
-    $rows = foreach ($time in $table.Keys) { (@($time) + @($series.Keys | ForEach-Object { $table[$time][$_] })) -join ',' }
-    [IO.File]::WriteAllLines((Join-Path $Output 'timeline.csv'), [string[]] (@("time,$($series.Keys -join ',')") + @($rows)))
+    $payments = @{}
+    foreach ($row in Invoke-Sql (Get-Content (Join-Path $PSScriptRoot 'timeline.sql') -Raw) @("from_s=$From", "until_s=$Until")) {
+        $time, $values = $row.Split(',', 2)
+        $payments[[long] $time] = $values
+    }
+    $rows = foreach ($time in $table.Keys) { (@($time) + @($series.Keys | ForEach-Object { $table[$time][$_] }) + $payments[$time]) -join ',' }
+    $names = @('time') + @($series.Keys) + @('payments_created_per_second', 'payments_finished_per_second', 'payments_waiting')
+    [IO.File]::WriteAllLines((Join-Path $Output 'timeline.csv'), [string[]] (@($names -join ',') + @($rows)))
 }
 
-function Remove-Stack { Invoke-Compose --profile load --profile audit down --volumes --remove-orphans --timeout 5 2>&1 | Out-Null }
+function Remove-Stack { Invoke-Compose --profile two --profile load --profile audit down --volumes --remove-orphans --timeout 5 2>&1 | Out-Null }
 
 function Save-Result([Collections.IDictionary] $Result, [string] $Output) { ConvertTo-Json $Result -Depth 8 | Set-Content (Join-Path $Output 'result.json') }
 
@@ -247,6 +336,10 @@ function Start-Run([int] $Number) {
     $env:KAIPAY_JAR = $jarFile.FullName
     $env:LOAD_OUTPUT = $output
     $env:LOAD_DB_PASSWORD = New-Secret
+    $env:LOAD_REDIS_PASSWORD = New-Secret
+    $env:LOAD_INSTANCES = $Instances
+    $env:LOAD_BATCH_SIZE = $BatchSize
+    $env:LOAD_SHARED_STATE = ($Instances -eq 2) ? 'redis' : 'none'
     $password = New-Secret
     $commit = git -C $PSScriptRoot rev-parse --short HEAD
     $changed = [bool] (git -C $PSScriptRoot status --porcelain -- . ../backend)
@@ -257,6 +350,7 @@ function Start-Run([int] $Number) {
         setup = [ordered]@{
             jarSha256 = (Get-FileHash $jarFile -Algorithm SHA256).Hash.ToLowerInvariant()
             checkout = "$commit$(if ($changed) { ' with uncommitted changes' })"
+            instances = $Instances; batchSize = $BatchSize; sharedState = ($Instances -eq 2) ? 'redis' : 'none'; failure = $Fail; paymentsUnderWayAtMost = $limit
             rates = $Rates -join ', '; stepSeconds = $StepSeconds; warmupSeconds = $WarmupSeconds
             processor = "$((Get-CimInstance Win32_Processor).Name.Trim()), $($system.NumberOfLogicalProcessors) logical processors"
             memoryGB = [Math]::Round($system.TotalPhysicalMemory / 1GB, 1); dockerMemoryMB = [int] ((docker info --format '{{.MemTotal}}') / 1MB)
@@ -276,7 +370,7 @@ function Start-Run([int] $Number) {
         $begin = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $result.steps = @(
             Invoke-Step 'warmup' $Rates[0] $WarmupSeconds $output $others @{} # A starting backend uses all it may have.
-            foreach ($rate in $Rates) { Invoke-Step "rate$rate" $rate $StepSeconds $output $others $peaks }
+            foreach ($rate in $Rates) { Invoke-Step "rate$rate" $rate $StepSeconds $output $others $peaks ($Fail -ne 'none' -and $rate -eq $Rates[-1]) }
         )
         $missing = @(Export-Timeline $output $begin ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()))
 
@@ -292,12 +386,14 @@ function Start-Run([int] $Number) {
     } catch [Aborted] {
         $result.status = 'aborted'; $result.reason = $_.Exception.Message
     } catch {
-        $result.status = 'failed'; $result.reason = "$($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))"
+        $result.status = 'failed'; $result.reason = "$($_.Exception.Message) ($(($_.ScriptStackTrace -split '\r?\n')[0]))"
     } finally {
         Remove-Item (Join-Path $output 'sessions.json') -ErrorAction SilentlyContinue
-        try { Invoke-Compose logs --no-color backend-a *> (Join-Path $output 'backend-a.txt') } catch { Write-Warning 'The backend log could not be saved' }
+        foreach ($backend in $backends) {
+            try { Invoke-Compose logs --no-color $backend *> (Join-Path $output "$backend.txt") } catch { Write-Warning "The log of $backend could not be saved" }
+        }
         try { Remove-Stack } catch { Write-Warning "The stack could not be removed. Remove it with -Clean." }
-        $env:LOAD_DB_PASSWORD = $null
+        $env:LOAD_DB_PASSWORD = $env:LOAD_REDIS_PASSWORD = $null
     }
     $result.lowestFreeDockerMemoryMB = $script:lowestFreeMB
     $result.peaks = $peaks
@@ -310,7 +406,7 @@ function Start-Run([int] $Number) {
 if ($Clean) {
     # Compose wants every variable of the file, even to remove the stack.
     $env:KAIPAY_JAR = $env:LOAD_OUTPUT = $PSScriptRoot
-    $env:LOAD_DB_PASSWORD = 'unused'
+    $env:LOAD_DB_PASSWORD = $env:LOAD_REDIS_PASSWORD = 'unused'
     Remove-Item (Join-Path $resultsRoot '*/sessions.json')
     Remove-Stack
     return

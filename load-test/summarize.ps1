@@ -50,6 +50,7 @@ $measures = [ordered]@{
     'RM8,888 final p50 ms'     = { param($s) $s.database.slowP50 }, 'N0'
     'Waiting at the end'       = { param($s) $s.database.waitingAtEnd }, 'N0'
     'Dropped arrivals'         = { param($s) if ($s.dropped) { $s.dropped.count } else { 0 } }, 'N0'
+    'Repeated requests (in no response time above)' = { param($s) if ($s.retries) { $s.retries.count } else { 0 } }, 'N0'
     'Drain seconds'            = { param($s) $s.database.drainSeconds }, 'N1'
     'Processor use outside the test containers, with Docker itself and the runner, %' = { param($s) $s.otherWorkPercent }, 'N0'
 }
