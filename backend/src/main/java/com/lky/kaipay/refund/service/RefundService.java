@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.event.EventEnvelope;
 import com.lky.kaipay.common.observability.CorrelationContext;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.IdempotencyConflictException;
 import com.lky.kaipay.common.exception.InvalidRefundException;
 import com.lky.kaipay.ledger.service.LedgerService;
@@ -56,7 +57,7 @@ public class RefundService {
         // 2. Find payment by id and merchantId with pessimistic lock
         Payment payment = paymentRepository.findByIdAndMerchantIdForUpdate(paymentId, merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Payment %s not found for merchant %s", paymentId, merchantId)
+                        ErrorCode.PAYMENT_NOT_FOUND, String.format("Payment %s not found for merchant %s", paymentId, merchantId)
                 ));
 
         // A concurrent request for this payment may have committed while we waited for its lock.
@@ -70,10 +71,10 @@ public class RefundService {
         com.lky.kaipay.common.MoneyCurrency.requireMyr(payment.getCurrency());
         if (refundRepository.findByPaymentId(paymentId).stream()
                 .anyMatch(refund -> !payment.getCurrency().equals(refund.getCurrency()))) {
-            throw new InvalidRefundException("Stored refund currency conflicts with payment currency");
+            throw new InvalidRefundException(ErrorCode.REFUND_CURRENCY_CONFLICT, "Stored refund currency conflicts with payment currency");
         }
         if (payment.getStatus() != PaymentStatus.CAPTURED && payment.getStatus() != PaymentStatus.PARTIALLY_REFUNDED) {
-            throw new InvalidRefundException("Cannot refund payment in status " + payment.getStatus());
+            throw new InvalidRefundException(ErrorCode.PAYMENT_NOT_REFUNDABLE, "Cannot refund payment in status " + payment.getStatus());
         }
 
         // 4. Validate amount
@@ -82,7 +83,7 @@ public class RefundService {
         long maxRefundable = payment.getAmountCents() - totalRefunded;
 
         if (request.getAmountCents() > maxRefundable) {
-            throw new InvalidRefundException("Refund amount exceeds refundable balance of " + maxRefundable + " sen");
+            throw new InvalidRefundException(ErrorCode.REFUND_EXCEEDS_BALANCE, "Refund amount exceeds refundable balance of " + maxRefundable + " sen");
         }
 
         // 5. Create and save Refund entity
@@ -158,7 +159,7 @@ public class RefundService {
         if (!refund.getPayment().getId().equals(paymentId)
                 || refund.getAmountCents() != request.getAmountCents()
                 || !Objects.equals(refund.getReason(), request.getReason())) {
-            throw new IdempotencyConflictException("Refund idempotency key has already been used for a different request");
+            throw new IdempotencyConflictException(ErrorCode.IDEMPOTENCY_CONFLICT, "Refund idempotency key has already been used for a different request");
         }
         log.info("Idempotent refund request returning existing refund {}", refund.getId());
         return RefundResponse.fromEntity(refund);
@@ -168,7 +169,7 @@ public class RefundService {
     public List<RefundResponse> getPaymentRefunds(UUID merchantId, UUID paymentId) {
         paymentRepository.findByIdAndMerchantId(paymentId, merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Payment %s not found for merchant %s", paymentId, merchantId)
+                        ErrorCode.PAYMENT_NOT_FOUND, String.format("Payment %s not found for merchant %s", paymentId, merchantId)
                 ));
 
         List<Refund> refunds = refundRepository.findByPaymentId(paymentId);

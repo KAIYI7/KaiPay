@@ -4,6 +4,7 @@ import com.lky.kaipay.common.observability.FailureDiagnostics;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.IdempotencyConflictException;
 import com.lky.kaipay.payment.api.dto.CreatePaymentRequest;
 import com.lky.kaipay.payment.api.dto.PaymentResponse;
@@ -70,7 +71,7 @@ public class IdempotencyService {
         if (!record.getRequestHash().equals(requestHash)) {
             log.warn("Idempotency conflict for merchant {}", merchantId);
             throw new IdempotencyConflictException(
-                    "Idempotency key was already used with a different request payload"
+                    ErrorCode.IDEMPOTENCY_CONFLICT, "Idempotency key was already used with a different request payload"
             );
         }
 

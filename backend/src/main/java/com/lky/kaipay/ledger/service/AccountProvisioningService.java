@@ -1,5 +1,7 @@
 package com.lky.kaipay.ledger.service;
 
+import com.lky.kaipay.common.exception.ErrorCode;
+import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.ledger.domain.Account;
 import com.lky.kaipay.ledger.domain.AccountType;
 import com.lky.kaipay.ledger.repository.AccountRepository;
@@ -79,7 +81,7 @@ public class AccountProvisioningService {
 
     private void validateCurrency(Account account, String currency) {
         if (!currency.equals(account.getCurrency())) {
-            throw new com.lky.kaipay.common.exception.InvalidRequestException(
+            throw new InvalidRequestException(ErrorCode.ACCOUNT_CURRENCY_CONFLICT,
                     "Existing account currency is incompatible with MYR activity");
         }
     }

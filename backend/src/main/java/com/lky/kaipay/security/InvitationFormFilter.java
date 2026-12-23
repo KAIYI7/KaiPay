@@ -2,6 +2,7 @@ package com.lky.kaipay.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.api.ErrorResponse;
+import com.lky.kaipay.common.exception.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,11 +42,11 @@ final class InvitationFormFilter extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                               FilterChain chain) throws ServletException, IOException {
         if (request.getQueryString() != null) {
-            refuse(request, response, 400, "Send the fields in the request body, not in the address");
+            refuse(request, response, ErrorCode.INVALID_FORM, "Send the fields in the request body, not in the address");
             return;
         }
         if (!form(request.getContentType())) {
-            refuse(request, response, 415, "Send the fields as a URL-encoded form");
+            refuse(request, response, ErrorCode.UNSUPPORTED_FORM_TYPE, "Send the fields as a URL-encoded form");
             return;
         }
         Map<String, String[]> fields;
@@ -53,17 +54,17 @@ final class InvitationFormFilter extends OncePerRequestFilter {
             fields = request.getParameterMap();
         } catch (IllegalStateException unreadable) {
             // Tomcat refuses a form that is too large or badly encoded this way. Its text is not passed on.
-            refuse(request, response, 400, "The form could not be read");
+            refuse(request, response, ErrorCode.INVALID_FORM, "The form could not be read");
             return;
         }
         for (var field : fields.entrySet()) {
             if (!FIELDS.contains(field.getKey()) && !CSRF_FIELD.equals(field.getKey()) || field.getValue().length != 1) {
-                refuse(request, response, 400, "Send username, code and password once each, and nothing else");
+                refuse(request, response, ErrorCode.INVALID_FORM, "Send username, code and password once each, and nothing else");
                 return;
             }
         }
         if (!fields.keySet().containsAll(FIELDS)) {
-            refuse(request, response, 400, "username, code and password are required");
+            refuse(request, response, ErrorCode.INVALID_FORM, "username, code and password are required");
             return;
         }
         chain.doFilter(request, response);
@@ -77,13 +78,11 @@ final class InvitationFormFilter extends OncePerRequestFilter {
         }
     }
 
-    private void refuse(HttpServletRequest request, HttpServletResponse response, int status, String message) throws IOException {
+    private void refuse(HttpServletRequest request, HttpServletResponse response, ErrorCode code, String message) throws IOException {
         SecurityDiagnostics.record(SecurityDiagnostics.Event.INVITATION_REFUSED, null, null);
-        response.setStatus(status);
+        response.setStatus(code.status().value());
         response.setHeader("Cache-Control", "no-store");
         response.setContentType("application/json");
-        mapper.writeValue(response.getOutputStream(), ErrorResponse.builder().status(status)
-                .error(status == 415 ? "Unsupported Media Type" : "Bad Request").message(message)
-                .path(request.getRequestURI()).build());
+        mapper.writeValue(response.getOutputStream(), ErrorResponse.of(code, message, request.getRequestURI()));
     }
 }

@@ -99,7 +99,7 @@ The retained key is `int1:<integrationId>:<clientReference>`. Equivalent request
 | 429 | `RATE_LIMITED` | Honor `Retry-After` |
 | 503 | `TEMPORARILY_UNAVAILABLE` | Dependency or transaction uncertainty; preserve reference/body |
 
-Errors contain `success:false`, numeric `status`, stable `code` and a sanitized `message`. Network uncertainty must be recovered with GET or an explicit identical PUT; never generate a fresh reference to bypass it. After a database restore, disable writes until both sides' retained identities and namespace have been reconciled. A 404 cannot establish that a payment never existed after history loss.
+Errors contain `success:false`, numeric `status`, stable `code` and a sanitized `message`. The browser API has [its own codes](error-codes.md). Network uncertainty must be recovered with GET or an explicit identical PUT; never generate a fresh reference to bypass it. After a database restore, disable writes until both sides' retained identities and namespace have been reconciled. A 404 cannot establish that a payment never existed after history loss.
 
 ## Security and operational bounds
 

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.event.EventEnvelope;
 import com.lky.kaipay.common.observability.CorrelationContext;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.customer.domain.Customer;
 import com.lky.kaipay.customer.repository.CustomerRepository;
@@ -65,16 +66,16 @@ public class PaymentService {
 
         // 2. Validate Merchant
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> new EntityNotFoundException("Merchant not found with ID: " + merchantId));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found with ID: " + merchantId));
 
         if (!merchant.isActive()) {
-            throw new InvalidRequestException("Merchant account is not active");
+            throw new InvalidRequestException(ErrorCode.PAYMENT_MERCHANT_NOT_ACTIVE, "Merchant account is not active");
         }
 
         // 3. Validate Customer (Scoped to this Merchant)
         Customer customer = customerRepository.findByIdAndMerchantId(request.getCustomerId(), merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Customer %s not found for merchant %s", request.getCustomerId(), merchantId)
+                        ErrorCode.CUSTOMER_NOT_FOUND, String.format("Customer %s not found for merchant %s", request.getCustomerId(), merchantId)
                 ));
 
         // 4. Validate PaymentMethod if provided
@@ -82,11 +83,11 @@ public class PaymentService {
         if (request.getPaymentMethodId() != null) {
             paymentMethod = paymentMethodRepository.findByIdAndCustomerId(request.getPaymentMethodId(), customer.getId())
                     .orElseThrow(() -> new EntityNotFoundException(
-                            String.format("Payment method %s not found for customer %s", request.getPaymentMethodId(), customer.getId())
+                            ErrorCode.PAYMENT_METHOD_NOT_FOUND, String.format("Payment method %s not found for customer %s", request.getPaymentMethodId(), customer.getId())
                     ));
 
             if (!paymentMethod.isActive()) {
-                throw new InvalidRequestException("Payment method is not active");
+                throw new InvalidRequestException(ErrorCode.PAYMENT_METHOD_NOT_ACTIVE, "Payment method is not active");
             }
         }
 
@@ -146,7 +147,7 @@ public class PaymentService {
     public PaymentResponse getPayment(UUID merchantId, UUID paymentId) {
         Payment payment = paymentRepository.findByIdAndMerchantId(paymentId, merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Payment %s not found for merchant %s", paymentId, merchantId)
+                        ErrorCode.PAYMENT_NOT_FOUND, String.format("Payment %s not found for merchant %s", paymentId, merchantId)
                 ));
         return PaymentResponse.fromDomain(payment);
     }
@@ -158,7 +159,7 @@ public class PaymentService {
             org.springframework.data.domain.Pageable pageable
     ) {
         if (!merchantRepository.existsById(merchantId)) {
-            throw new EntityNotFoundException("Merchant not found with ID: " + merchantId);
+            throw new EntityNotFoundException(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found with ID: " + merchantId);
         }
 
         org.springframework.data.domain.Page<Payment> page = (status != null)
@@ -172,7 +173,7 @@ public class PaymentService {
     public PaymentResponse updateStatus(UUID merchantId, UUID paymentId, PaymentStatus targetStatus) {
         Payment payment = paymentRepository.findByIdAndMerchantId(paymentId, merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Payment %s not found for merchant %s", paymentId, merchantId)
+                        ErrorCode.PAYMENT_NOT_FOUND, String.format("Payment %s not found for merchant %s", paymentId, merchantId)
                 ));
 
         payment.transitionTo(targetStatus);
@@ -185,7 +186,7 @@ public class PaymentService {
     public PaymentResponse capturePayment(UUID merchantId, UUID paymentId, String idempotencyKey) {
         Payment payment = paymentRepository.findByIdAndMerchantId(paymentId, merchantId)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        String.format("Payment %s not found for merchant %s", paymentId, merchantId)
+                        ErrorCode.PAYMENT_NOT_FOUND, String.format("Payment %s not found for merchant %s", paymentId, merchantId)
                 ));
 
         if (payment.getStatus() == PaymentStatus.CAPTURED) {
@@ -194,7 +195,7 @@ public class PaymentService {
         }
 
         if (payment.getStatus() != PaymentStatus.AUTHORIZED) {
-            throw new InvalidRequestException("Cannot capture payment in status " + payment.getStatus());
+            throw new InvalidRequestException(ErrorCode.PAYMENT_NOT_CAPTURABLE, "Cannot capture payment in status " + payment.getStatus());
         }
 
         com.lky.kaipay.common.MoneyCurrency.requireMyr(payment.getCurrency());

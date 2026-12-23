@@ -2,6 +2,7 @@ package com.lky.kaipay.webhook.service;
 
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.security.ResourceAccess;
 import com.lky.kaipay.webhook.api.WebhookViews.*;
@@ -43,7 +44,7 @@ public class WebhookQueryService {
     public Page<DeliveryView> deliveries(UUID merchant, int page, int size, UUID paymentId, String state) {
         access.merchant(merchant);
         var pageable = BoundedPageRequest.of(page, size);
-        if (state != null && !STATES.contains(state)) throw new InvalidRequestException("Unsupported webhook delivery state");
+        if (state != null && !STATES.contains(state)) throw new InvalidRequestException(ErrorCode.UNSUPPORTED_DELIVERY_STATE, "Unsupported webhook delivery state");
         String filter = " WHERE d.merchant_id=?";
         var args = new ArrayList<Object>(); args.add(merchant);
         if (paymentId != null) { filter += " AND d.payment_id=?"; args.add(paymentId); }
@@ -61,7 +62,7 @@ public class WebhookQueryService {
         var result = jdbc.query("SELECT " + COLUMNS + " FROM merchant_webhook_deliveries d JOIN merchant_webhook_endpoints e "
                         + "ON e.id=d.endpoint_id AND e.merchant_id=d.merchant_id WHERE d.id=? AND d.merchant_id=?",
                 this::delivery, id, merchant).stream().findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Webhook delivery not found"));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.WEBHOOK_DELIVERY_NOT_FOUND, "Webhook delivery not found"));
         var attempts = jdbc.query("""
                 SELECT a.ordinal,a.started_at,a.completed_at,a.deadline,a.result,a.http_status,a.duration_ms,a.key_id
                 FROM merchant_webhook_attempts a JOIN merchant_webhook_deliveries d ON d.id=a.delivery_id

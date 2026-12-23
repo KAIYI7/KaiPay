@@ -2,6 +2,7 @@ package com.lky.kaipay.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.api.ErrorResponse;
+import com.lky.kaipay.common.exception.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -109,7 +110,7 @@ public class SecurityConfiguration {
                         org.springframework.security.core.context.SecurityContextHolder.clearContext();
                         var session = request.getSession(false);
                         if (session != null) session.invalidate();
-                        error(mapper, request, response, 401);
+                        error(mapper, request, response, ErrorCode.UNAUTHORIZED);
                     }))
             .logout(logout -> logout.logoutUrl("/v1/auth/logout").invalidateHttpSession(true)
                     .deleteCookies("JSESSIONID").logoutSuccessHandler((request, response, authentication) -> {
@@ -119,14 +120,14 @@ public class SecurityConfiguration {
             .exceptionHandling(exceptions -> exceptions
                     .authenticationEntryPoint((request, response, exception) -> {
                         SecurityDiagnostics.record(SecurityDiagnostics.Event.REQUEST_UNAUTHORIZED, null, null);
-                        error(mapper, request, response, 401);
+                        error(mapper, request, response, ErrorCode.UNAUTHORIZED);
                     })
                     .accessDeniedHandler((request, response, exception) -> {
                         boolean authenticated = authenticated();
                         SecurityDiagnostics.record(authenticated ? SecurityDiagnostics.Event.REQUEST_DENIED
                                         : SecurityDiagnostics.Event.REQUEST_UNAUTHORIZED,
                                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication(), null);
-                        error(mapper, request, response, authenticated ? 403 : 401);
+                        error(mapper, request, response, authenticated ? ErrorCode.FORBIDDEN : ErrorCode.UNAUTHORIZED);
                     }))
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
             .requestCache(cache -> cache.disable())
@@ -142,12 +143,11 @@ public class SecurityConfiguration {
         return auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof DemoPrincipal;
     }
     private static void error(ObjectMapper mapper, HttpServletRequest request, HttpServletResponse response,
-                              int status) throws IOException {
-        response.setStatus(status);
+                              ErrorCode code) throws IOException {
+        response.setStatus(code.status().value());
         response.setContentType("application/json");
-        mapper.writeValue(response.getOutputStream(), ErrorResponse.builder().status(status)
-                .error(status == 401 ? "Unauthorized" : "Forbidden")
-                .message(status == 401 ? "Authentication required or invalid credentials" : "Access denied")
-                .path(request.getRequestURI()).build());
+        mapper.writeValue(response.getOutputStream(), ErrorResponse.of(code,
+                code == ErrorCode.UNAUTHORIZED ? "Authentication required or invalid credentials" : "Access denied",
+                request.getRequestURI()));
     }
 }

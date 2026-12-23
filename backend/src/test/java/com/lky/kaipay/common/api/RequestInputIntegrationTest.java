@@ -77,7 +77,7 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
         ResponseEntity<String> response = restTemplate.exchange("/v1/payments", HttpMethod.POST,
                 new HttpEntity<>(body, headers()), String.class);
 
-        assertBadRequest(response, "Request body is missing or malformed", "/v1/payments");
+        assertBadRequest(response, "MALFORMED_REQUEST_BODY", "Request body is missing or malformed", "/v1/payments");
     }
 
     @ParameterizedTest
@@ -93,7 +93,7 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
         ResponseEntity<String> response = restTemplate.exchange(route, HttpMethod.GET,
                 new HttpEntity<Void>(route.startsWith("/v1/events/") ? security().adminHeaders() : headers()), String.class);
 
-        assertBadRequest(response, "Request parameter has an invalid value", route.split("\\?")[0]);
+        assertBadRequest(response, "INVALID_PARAMETER", "Request parameter has an invalid value", route.split("\\?")[0]);
     }
 
     @Test
@@ -103,7 +103,7 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
         ResponseEntity<String> response = restTemplate.exchange("/v1/payments", HttpMethod.GET,
                 new HttpEntity<Void>(headers), String.class);
 
-        assertBadRequest(response, "Request parameter has an invalid value", "/v1/payments");
+        assertBadRequest(response, "INVALID_PARAMETER", "Request parameter has an invalid value", "/v1/payments");
     }
 
     @Test
@@ -125,7 +125,7 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
         for (String query : new String[] {"?size=0", "?size=101", "?size=2147483647", "?page=-1"}) {
             ResponseEntity<String> response = restTemplate.exchange(route + query, HttpMethod.GET,
                     new HttpEntity<Void>(identity), String.class);
-            assertBadRequest(response, "Page must be non-negative and size must be between 1 and 100", route);
+            assertBadRequest(response, "PAGE_OUT_OF_RANGE", "Page must be non-negative and size must be between 1 and 100", route);
         }
         ResponseEntity<String> accepted = restTemplate.exchange(route + "?size=100", HttpMethod.GET,
                 new HttpEntity<Void>(identity), String.class);
@@ -141,11 +141,12 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
         return headers;
     }
 
-    private void assertBadRequest(ResponseEntity<String> response, String message, String path) throws Exception {
+    private void assertBadRequest(ResponseEntity<String> response, String code, String message, String path) throws Exception {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         JsonNode error = objectMapper.readTree(response.getBody());
         assertThat(error.get("status").asInt()).isEqualTo(400);
         assertThat(error.get("error").asText()).isEqualTo("Bad Request");
+        assertThat(error.get("code").asText()).isEqualTo(code);
         assertThat(error.get("message").asText()).isEqualTo(message);
         assertThat(error.get("path").asText()).isEqualTo(path);
         assertThat(response.getBody()).doesNotContain(SECRET, "java.lang", "com.lky", "Jackson", "Exception");

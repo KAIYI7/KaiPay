@@ -2,6 +2,7 @@ package com.lky.kaipay.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.api.ErrorResponse;
+import com.lky.kaipay.common.exception.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,13 +41,12 @@ final class LoginAdmissionFilter extends OncePerRequestFilter {
             SecurityContextHolder.clearContext();
             var session = request.getSession(false);
             if (session != null) session.invalidate();
-            response.setStatus(429);
+            response.setStatus(ErrorCode.RATE_LIMITED.status().value());
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
             response.setHeader("Cache-Control", "no-store");
             response.setContentType("application/json");
-            mapper.writeValue(response.getOutputStream(), ErrorResponse.builder().status(429)
-                    .error("Too Many Requests").message("Temporarily unavailable; try again later")
-                    .path(request.getRequestURI()).build());
+            mapper.writeValue(response.getOutputStream(), ErrorResponse.of(ErrorCode.RATE_LIMITED,
+                    "Temporarily unavailable; try again later", request.getRequestURI()));
             return;
         }
         try (var permit = decision.permit()) { chain.doFilter(request, response); }

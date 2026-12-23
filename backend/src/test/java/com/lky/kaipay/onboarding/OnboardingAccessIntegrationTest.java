@@ -179,8 +179,15 @@ class OnboardingAccessIntegrationTest extends AbstractOnboardingIntegrationTest 
         invalid.forEach((field, body) -> {
             var response = post(OWN, body, applicant);
             assertThat(response.getStatusCode().value()).as(field).isEqualTo(400);
-            assertThat(json(response).path("validationErrors")).as(field).singleElement()
-                    .satisfies(error -> assertThat(error.path("field").asText()).isEqualTo(field));
+            assertThat(json(response).path("code").asText()).as(field).isEqualTo("VALIDATION_FAILED");
+            assertThat(json(response).path("validationErrors")).as(field).singleElement().satisfies(error -> {
+                assertThat(error.path("field").asText()).isEqualTo(field);
+                assertThat(error.path("code").asText()).isEqualTo(switch (field) {
+                    case "details" -> "REQUIRED";
+                    case "detailsSynthetic", "detailsComplete" -> "NOT_CONFIRMED";
+                    default -> "INVALID_FORMAT";
+                });
+            });
         });
         for (Object type : List.of("SOMETHING_ELSE", 0, "0")) {
             var unknownType = details(MATCHING);

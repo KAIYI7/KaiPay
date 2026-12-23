@@ -2,6 +2,7 @@ package com.lky.kaipay.integration;
 
 import com.lky.kaipay.common.exception.ConflictException;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService;
 import com.lky.kaipay.security.ResourceAccess;
 import org.slf4j.Logger;
@@ -83,17 +84,17 @@ public class MerchantIntegrationService {
         access.merchant(merchantId);
         UUID user = access.principal().id();
         if (!properties.merchantManaged()) {
-            throw new ConflictException("API keys are switched off in this KaiPay installation");
+            throw new ConflictException(ErrorCode.API_KEYS_SWITCHED_OFF, "API keys are switched off in this KaiPay installation");
         }
         if (operatorManaged(merchantId)) {
-            throw new ConflictException("An operator manages this merchant's integration");
+            throw new ConflictException(ErrorCode.INTEGRATION_OPERATOR_MANAGED, "An operator manages this merchant's integration");
         }
         // Waits for a suspension or an operator's revocation in progress, and makes those wait for this key.
         if (!"ACTIVE".equals(jdbc.queryForObject("SELECT status FROM merchants WHERE id = ? FOR SHARE", String.class, merchantId))) {
-            throw new ConflictException("The merchant is not active");
+            throw new ConflictException(ErrorCode.MERCHANT_NOT_ACTIVE, "The merchant is not active");
         }
         UUID customer = merchants.find(merchantId).map(MerchantLifecycleService.MerchantRef::customerId)
-                .orElseThrow(() -> new ConflictException("This merchant was not made by onboarding or the operator command and has no default customer, so it can't have API keys"));
+                .orElseThrow(() -> new ConflictException(ErrorCode.MERCHANT_HAS_NO_DEFAULT_CUSTOMER, "This merchant was not made by onboarding or the operator command and has no default customer, so it can't have API keys"));
         jdbc.update("""
                 INSERT INTO merchant_integrations (id, merchant_id, customer_id, created_by, created_at)
                 VALUES (?, ?, ?, ?, statement_timestamp()) ON CONFLICT (merchant_id) DO NOTHING
@@ -104,7 +105,7 @@ public class MerchantIntegrationService {
         Integer active = jdbc.queryForObject("SELECT count(*) FROM merchant_integration_keys WHERE integration_id = ? "
                 + "AND revoked_at IS NULL", Integer.class, integration);
         if (active == null || active >= MAX_ACTIVE_KEYS) {
-            throw new ConflictException("There are already " + MAX_ACTIVE_KEYS + " active keys. Revoke one first");
+            throw new ConflictException(ErrorCode.TOO_MANY_API_KEYS, "There are already " + MAX_ACTIVE_KEYS + " active keys. Revoke one first");
         }
         byte[] id = new byte[8];
         byte[] secret = new byte[32];
@@ -135,8 +136,8 @@ public class MerchantIntegrationService {
                     SELECT EXISTS (SELECT 1 FROM merchant_integration_keys k JOIN merchant_integrations i ON i.id = k.integration_id
                                     WHERE i.merchant_id = ? AND k.key_id = ?)
                     """, Boolean.class, merchantId, keyId));
-            if (own) throw new ConflictException("The key is already revoked");
-            throw new EntityNotFoundException("Key not found");
+            if (own) throw new ConflictException(ErrorCode.API_KEY_ALREADY_REVOKED, "The key is already revoked");
+            throw new EntityNotFoundException(ErrorCode.API_KEY_NOT_FOUND, "Key not found");
         }
         LOG.info("Integration key revoked keyId={} merchantId={} actorId={}", keyId, merchantId, user);
         return key(keyId);

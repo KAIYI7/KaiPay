@@ -1,6 +1,7 @@
 package com.lky.kaipay.onboarding.service;
 
 import com.lky.kaipay.common.exception.ConflictException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.common.exception.InvalidStateTransitionException;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService;
@@ -105,11 +106,11 @@ public class OnboardingReviewService {
         }
         Application current = store.lock(id, null, version, ApplicationStatus.APPROVED);
         if (current.recommendedBy().userId().equals(admin)) {
-            throw new InvalidStateTransitionException("You recommended this application, so another administrator must approve it");
+            throw new InvalidStateTransitionException(ErrorCode.SECOND_ADMINISTRATOR_REQUIRED, "You recommended this application, so another administrator must approve it");
         }
         boolean matched = current.registryCheck() == RegistryCheck.MATCH;
         if (matched == (overrideReason != null)) {
-            throw new InvalidStateTransitionException(matched ? "The registry check matched, so this approval takes no reasonCode"
+            throw new InvalidStateTransitionException(ErrorCode.REVIEW_REASON_MISMATCH, matched ? "The registry check matched, so this approval takes no reasonCode"
                     : "The registry check is " + current.registryCheck() + ", so this approval needs a reasonCode: "
                             + reasonsFor(ApplicationStatus.APPROVED));
         }
@@ -117,7 +118,7 @@ public class OnboardingReviewService {
         // Only now: the wait for the lock can take seconds.
         UUID applicant = current.applicant().userId();
         if (identities.findById(applicant).filter(user -> user.enabled() && "MERCHANT".equals(user.role())).isEmpty()) {
-            throw new ConflictException("The applicant's account is disabled or is not a merchant user, so nobody could use the merchant");
+            throw new ConflictException(ErrorCode.APPLICANT_NOT_ELIGIBLE, "The applicant's account is disabled or is not a merchant user, so nobody could use the merchant");
         }
         MerchantRef merchant = merchants.create(current.details().legalName(), new Attribution(admin.toString(), APPROVAL_REASON));
         identities.addMembership(applicant, merchant.merchantId());
@@ -136,11 +137,11 @@ public class OnboardingReviewService {
             if (!"55P03".equals(failure.getSQLException().getSQLState())) {
                 throw failure;
             }
-            throw new ConflictException("Another change to merchants is still running. Nothing was approved; try again");
+            throw new ConflictException(ErrorCode.MERCHANT_CHANGE_IN_PROGRESS, "Another change to merchants is still running. Nothing was approved; try again");
         }
         Long active = jdbc.queryForObject("SELECT count(*) FROM merchants WHERE status = 'ACTIVE'", Long.class);
         if (active == null || active >= maxActiveMerchants) {
-            throw new ConflictException("The limit of " + maxActiveMerchants + " active merchants is reached. The application stays "
+            throw new ConflictException(ErrorCode.ACTIVE_MERCHANT_LIMIT_REACHED, "The limit of " + maxActiveMerchants + " active merchants is reached. The application stays "
                     + ApplicationStatus.PENDING_APPROVAL);
         }
     }
@@ -164,7 +165,7 @@ public class OnboardingReviewService {
 
     private static void requireReasonFor(ApplicationStatus decision, ReviewReason reasonCode) {
         if (reasonCode == null || reasonCode.decision() != decision) {
-            throw new InvalidRequestException("reasonCode must be one of " + reasonsFor(decision));
+            throw new InvalidRequestException(ErrorCode.INVALID_REVIEW_REASON, "reasonCode must be one of " + reasonsFor(decision));
         }
     }
 

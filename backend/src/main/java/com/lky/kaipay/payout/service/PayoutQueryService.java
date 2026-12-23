@@ -2,6 +2,7 @@ package com.lky.kaipay.payout.service;
 
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.ledger.domain.JournalSourceType;
 import com.lky.kaipay.payout.api.PayoutViews.PayoutItemView;
@@ -42,7 +43,7 @@ public class PayoutQueryService {
     /** Rejects any query parameter the route does not define, instead of ignoring it. */
     public static void parameters(Map<String, String> parameters, Set<String> allowed) {
         if (!allowed.containsAll(parameters.keySet())) {
-            throw new InvalidRequestException("Unsupported payout query parameter");
+            throw new InvalidRequestException(ErrorCode.UNSUPPORTED_QUERY_PARAMETER, "Unsupported payout query parameter");
         }
     }
 
@@ -86,13 +87,13 @@ public class PayoutQueryService {
         }
         access.admin();
         if (merchantId == null) {
-            throw new InvalidRequestException("An explicit merchant is required");
+            throw new InvalidRequestException(ErrorCode.MERCHANT_REQUIRED, "An explicit merchant is required");
         }
     }
 
     private static Pageable page(int page, int size) {
         if (page > 100) {
-            throw new InvalidRequestException("Page must not exceed 100");
+            throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must not exceed 100");
         }
         return BoundedPageRequest.of(page, size);
     }
@@ -101,7 +102,7 @@ public class PayoutQueryService {
     private PayoutView find(UUID merchantId, UUID payoutId) {
         return jdbc.query("SELECT " + PAYOUT_COLUMNS + " FROM payouts WHERE id = ? AND merchant_id = ?", this::payout,
                 payoutId, merchantId).stream().findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Payout not found"));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.PAYOUT_NOT_FOUND, "Payout not found"));
     }
 
     private PayoutView payout(ResultSet rs, int row) throws SQLException {

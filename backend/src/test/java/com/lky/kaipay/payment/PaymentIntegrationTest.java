@@ -255,6 +255,7 @@ class PaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(response2.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         JsonNode errorNode = objectMapper.readTree(response2.getBody());
         assertThat(errorNode.get("error").asText()).isEqualTo("Conflict");
+        assertThat(errorNode.get("code").asText()).isEqualTo("IDEMPOTENCY_CONFLICT");
         assertThat(errorNode.get("message").asText()).contains("already used with a different request payload");
     }
 

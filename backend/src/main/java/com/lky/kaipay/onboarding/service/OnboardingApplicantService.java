@@ -1,6 +1,7 @@
 package com.lky.kaipay.onboarding.service;
 
 import com.lky.kaipay.common.exception.ConflictException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService;
 import com.lky.kaipay.merchant.service.MerchantLifecycleService.MerchantRef;
 import com.lky.kaipay.onboarding.api.OnboardingViews.ApplicantApplication;
@@ -37,7 +38,7 @@ public class OnboardingApplicantService {
 
     public ApplicantApplication submit(ApplicationDetails details) {
         UUID user = access.merchantUser().id();
-        UUID id = store.insert(user, details).orElseThrow(() -> new ConflictException("You already have an open application"
+        UUID id = store.insert(user, details).orElseThrow(() -> new ConflictException(ErrorCode.APPLICATION_ALREADY_OPEN, "You already have an open application"
                 + store.findOpen(user).map(open -> ": " + open).orElse("")));
         return view(store.get(id, user));
     }

@@ -3,6 +3,7 @@ package com.lky.kaipay.webhook.callback;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.exception.ConflictException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.security.ResourceAccess;
@@ -111,13 +112,13 @@ public class MerchantCallbackService {
             requireUsable(merchantId);
             try { origins.endpoint(url); }
             catch (IllegalArgumentException refused) {
-                throw new InvalidRequestException("url must be one of " + String.join(", ", origins.list())
+                throw new InvalidRequestException(ErrorCode.CALLBACK_ADDRESS_NOT_ALLOWED, "url must be one of " + String.join(", ", origins.list())
                         + " followed by a path of letters, digits, '_', '-' and '/'");
             }
             requireNoneOpen(merchantId);
             // After an administrator revoked its new secret, the address in use needs a new review, so it can be asked for.
             if (store.active(merchantId).filter(active -> active.url().equals(url)).isPresent() && store.rotatable(merchantId).isPresent()) {
-                throw new ConflictException("This address is already active. Create a new secret for it instead");
+                throw new ConflictException(ErrorCode.CALLBACK_ALREADY_ACTIVE, "This address is already active. Create a new secret for it instead");
             }
             return store.insert(merchantId, url, null, user());
         });
@@ -129,7 +130,7 @@ public class MerchantCallbackService {
             requireUsable(merchantId);
             requireNoneOpen(merchantId);
             Callback current = store.rotatable(merchantId).orElseThrow(() ->
-                    new ConflictException("There is no approved address to continue with. Request one"));
+                    new ConflictException(ErrorCode.CALLBACK_NOTHING_TO_ROTATE, "There is no approved address to continue with. Request one"));
             requireAllowed(current);
             return store.insert(merchantId, current.url(), current.id(), user());
         });
@@ -152,7 +153,7 @@ public class MerchantCallbackService {
 
     public CallbackView withdraw(UUID merchantId) {
         return change(merchantId, "withdrawn", () -> {
-            Callback open = store.open(merchantId).orElseThrow(() -> new ConflictException("There is no open callback request"));
+            Callback open = store.open(merchantId).orElseThrow(() -> new ConflictException(ErrorCode.CALLBACK_NONE_OPEN, "There is no open callback request"));
             store.end(open, CallbackState.WITHDRAWN, user(), null);
             return store.get(open.id());
         });
@@ -161,7 +162,7 @@ public class MerchantCallbackService {
     /** Works while callbacks are switched off, so an address can't come back when they are turned on again. */
     public CallbackView disable(UUID merchantId) {
         return change(merchantId, "disabled", () -> {
-            Callback active = store.active(merchantId).orElseThrow(() -> new ConflictException("There is no active callback"));
+            Callback active = store.active(merchantId).orElseThrow(() -> new ConflictException(ErrorCode.CALLBACK_NONE_ACTIVE, "There is no active callback"));
             store.end(active, CallbackState.DISABLED, user(), null);
             return store.get(active.id());
         });
@@ -200,18 +201,18 @@ public class MerchantCallbackService {
         requireActive(store.lockMerchant(merchantId));
         requireUsable(merchantId);
         Callback target = activation ? approved(merchantId)
-                : store.active(merchantId).orElseThrow(() -> new ConflictException("There is no active callback"));
+                : store.active(merchantId).orElseThrow(() -> new ConflictException(ErrorCode.CALLBACK_NONE_ACTIVE, "There is no active callback"));
         requireAllowed(target);
-        if (target.keyId() == null) throw new ConflictException("Create the signing secret first");
+        if (target.keyId() == null) throw new ConflictException(ErrorCode.CALLBACK_SECRET_MISSING, "Create the signing secret first");
         if (!secrets.reference(target.keyId()).equals(target.secretRef())) {
-            throw new ConflictException("The signing secret no longer works, because the operator changed the master key. Create a new secret");
+            throw new ConflictException(ErrorCode.CALLBACK_SECRET_UNUSABLE, "The signing secret no longer works, because the operator changed the master key. Create a new secret");
         }
         if (Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM merchant_webhook_tests t JOIN merchant_webhook_requests r ON r.id = t.request_id
                                 WHERE r.merchant_id = ? AND (t.started_at > statement_timestamp() - interval '10 seconds'
                                    OR t.result = 'STARTED' AND t.started_at > statement_timestamp() - interval '30 seconds'))
                 """, Boolean.class, merchantId))) {
-            throw new ConflictException("Wait ten seconds between two tests");
+            throw new ConflictException(ErrorCode.CALLBACK_TEST_TOO_SOON, "Wait ten seconds between two tests");
         }
         UUID event = UUID.randomUUID();
         jdbc.update("INSERT INTO merchant_webhook_tests (id, request_id, key_id, started_by, started_at, result) "
@@ -268,22 +269,22 @@ public class MerchantCallbackService {
 
     private Callback approved(UUID merchantId) {
         return store.open(merchantId).filter(open -> open.state() == CallbackState.APPROVED)
-                .orElseThrow(() -> new ConflictException("There is no approved callback request"));
+                .orElseThrow(() -> new ConflictException(ErrorCode.CALLBACK_NONE_APPROVED, "There is no approved callback request"));
     }
 
     private UUID activeId(UUID merchantId) { return store.active(merchantId).map(Callback::id).orElse(null); }
 
     private void requireUsable(UUID merchantId) {
-        if (!origins.enabled()) throw new ConflictException("Callbacks are switched off in this KaiPay installation");
-        if (store.operatorManaged(merchantId)) throw new ConflictException("An operator manages this merchant's callback");
+        if (!origins.enabled()) throw new ConflictException(ErrorCode.CALLBACKS_SWITCHED_OFF, "Callbacks are switched off in this KaiPay installation");
+        if (store.operatorManaged(merchantId)) throw new ConflictException(ErrorCode.CALLBACK_OPERATOR_MANAGED, "An operator manages this merchant's callback");
     }
 
     private void requireNoneOpen(UUID merchantId) {
-        if (store.open(merchantId).isPresent()) throw new ConflictException("There is already an open callback request. Withdraw it first");
+        if (store.open(merchantId).isPresent()) throw new ConflictException(ErrorCode.CALLBACK_ALREADY_OPEN, "There is already an open callback request. Withdraw it first");
     }
 
     private void requireAllowed(Callback callback) {
-        if (!allowed(callback)) throw new ConflictException("The operator no longer allows this address. Request another one");
+        if (!allowed(callback)) throw new ConflictException(ErrorCode.CALLBACK_ADDRESS_WITHDRAWN, "The operator no longer allows this address. Request another one");
     }
 
     private boolean allowed(Callback callback) {
@@ -292,7 +293,7 @@ public class MerchantCallbackService {
     }
 
     private static void requireActive(MerchantStatus status) {
-        if (status != MerchantStatus.ACTIVE) throw new ConflictException("The merchant is not active");
+        if (status != MerchantStatus.ACTIVE) throw new ConflictException(ErrorCode.MERCHANT_NOT_ACTIVE, "The merchant is not active");
     }
 
     private UUID user() { return access.principal().id(); }
