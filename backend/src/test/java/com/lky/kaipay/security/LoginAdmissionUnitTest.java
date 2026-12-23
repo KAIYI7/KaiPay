@@ -104,14 +104,17 @@ class LoginAdmissionUnitTest {
             }
         }
     }
+    private static org.springframework.beans.factory.ObjectProvider<com.lky.kaipay.sharedstate.SharedLimits> alone() {
+        return new org.springframework.beans.factory.support.DefaultListableBeanFactory().getBeanProvider(com.lky.kaipay.sharedstate.SharedLimits.class);
+    }
     @Test void productionBeanDefaultsEnforceTenStartsAndRejectInvalidOverrides() {
         var configuration = new SecurityConfiguration();
-        var limiter = configuration.loginAdmission(new org.springframework.mock.env.MockEnvironment());
+        var limiter = configuration.loginAdmission(new org.springframework.mock.env.MockEnvironment(), alone());
         for (int i=0;i<10;i++) admit(limiter,"production-peer");
         assertThat(limiter.acquire("production-peer").permit()).isNull();
         admit(limiter,"other-peer");
         var disabled = new org.springframework.mock.env.MockEnvironment().withProperty("kaipay.security.login.peer-attempts","0");
-        assertThatThrownBy(() -> configuration.loginAdmission(disabled)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> configuration.loginAdmission(disabled, alone())).isInstanceOf(IllegalArgumentException.class);
     }
     @Test void invalidConfigurationAndPeerInputFailClosed() {
         for (int[] bounds : new int[][]{{0,10,1,1},{11,10,1,1},{1,10,0,1},{1,10,33,1},{1,10,1,0},{1,10,1,65537}})

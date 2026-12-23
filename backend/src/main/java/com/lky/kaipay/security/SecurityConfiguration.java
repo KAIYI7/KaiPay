@@ -3,8 +3,10 @@ package com.lky.kaipay.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.api.ErrorResponse;
 import com.lky.kaipay.common.exception.ErrorCode;
+import com.lky.kaipay.sharedstate.SharedLimits;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -38,16 +40,22 @@ public class SecurityConfiguration {
         });
         return provider;
     }
-    @Bean public LoginAdmission loginAdmission(Environment environment) {
+    @Bean public ClientAddress clientAddress(Environment environment) {
+        return new ClientAddress(environment.getProperty("kaipay.security.trusted-proxy", ""));
+    }
+    /** Without the shared count sign-in is refused, because its limit is what slows down guessing passwords. */
+    @Bean public LoginAdmission loginAdmission(Environment environment, ObjectProvider<SharedLimits> shared) {
         String prefix = "kaipay.security.login.";
         return new LoginAdmission(environment.getProperty(prefix + "peer-attempts", Integer.class, 10),
                 environment.getProperty(prefix + "total-attempts", Integer.class, 120),
                 environment.getProperty(prefix + "concurrent-attempts", Integer.class, 4),
                 environment.getProperty(prefix + "peer-capacity", Integer.class, 4096),
-                DurationStyle.detectAndParse(environment.getProperty(prefix + "window", "1m")));
+                DurationStyle.detectAndParse(environment.getProperty(prefix + "window", "1m")),
+                shared.getIfAvailable(() -> SharedLimits.NONE), "login", true);
     }
     @Bean public SecurityFilterChain securityFilterChain(HttpSecurity http, DemoIdentityStore identities,
-                                                        ObjectMapper mapper, LoginAdmission admission) throws Exception {
+                                                        ObjectMapper mapper, LoginAdmission admission,
+                                                        ClientAddress address) throws Exception {
         http.cors(cors -> {})
             .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository())
                     .csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler()))
@@ -135,7 +143,7 @@ public class SecurityConfiguration {
         http.addFilterBefore(new SessionIdentityFilter(identities), CsrfFilter.class);
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
-        http.addFilterBefore(new LoginAdmissionFilter(admission, mapper), UsernamePasswordAuthenticationFilter.class);
+        http.addFilterBefore(new LoginAdmissionFilter(admission, address, mapper), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
     private static boolean authenticated() {

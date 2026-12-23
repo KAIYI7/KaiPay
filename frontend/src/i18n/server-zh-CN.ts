@@ -22,6 +22,7 @@ export const serverZhCN = {
     FORBIDDEN: '您没有权限执行此操作。',
     RATE_LIMITED: '暂时无法使用。请稍后再试。',
     INTERNAL_ERROR: '服务器发生意外错误。',
+    TEMPORARILY_UNAVAILABLE: 'KaiPay 暂时不可用。请几秒后再试。',
 
     INVALID_FORM: '无法读取此表单。',
     UNSUPPORTED_FORM_TYPE: '不支持此表单格式。',

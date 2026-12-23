@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LoginAdmissionFilterUnitTest {
     private final LoginAdmission admission = new LoginAdmission(1, 10, 1, 4, Duration.ofMinutes(1));
-    private final LoginAdmissionFilter filter = new LoginAdmissionFilter(admission, new ObjectMapper().findAndRegisterModules());
+    private final LoginAdmissionFilter filter = new LoginAdmissionFilter(admission, new ClientAddress(""), new ObjectMapper().findAndRegisterModules());
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
     private MockHttpServletRequest request(String method, String path, String peer) {
         var request = new MockHttpServletRequest(method, path);

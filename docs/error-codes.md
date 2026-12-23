@@ -34,6 +34,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `FORBIDDEN` | 403 | Signed in, but not allowed to do this, or the CSRF token is missing or wrong |
 | `RATE_LIMITED` | 429 | Too many attempts to sign in or to use a setup code. `Retry-After` says when to try again. |
 | `INTERNAL_ERROR` | 500 | An unexpected failure, sometimes caused by a mistake in the request that KaiPay does not recognize. The operation may or may not have taken effect. |
+| `TEMPORARILY_UNAVAILABLE` | 503 | KaiPay cannot reach the store in which its instances share sessions and sign-in limits, so it cannot tell who is asking. `Retry-After` says when to try again. No payment, capture, refund or other record was made. A sign-in or sign-out may have ended the old session. |
 
 ## Setting a password with a setup code
 

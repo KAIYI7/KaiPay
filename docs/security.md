@@ -2,7 +2,7 @@
 
 KaiPay processes simulated payments. It does not move real money or integrate a real payment provider. Every account belongs to one person. Administrators are created only by an operator; a merchant user is created by an operator or [invited by an administrator](#merchant-user-invitations). There is no public registration or shared administrator password.
 
-The backend uses Spring Security and server-side sessions. Passwords are stored as encoded hashes. Sessions use host-only HttpOnly, Secure, SameSite=Strict cookies by default and a configurable 20-minute idle timeout. Sessions live in one backend instance's memory: restarting it logs users out. Persistent sessions and cookie Domain overrides are rejected. Shared session storage and multi-instance continuity are not implemented.
+The backend uses Spring Security and server-side sessions. Passwords are stored as encoded hashes. Sessions use host-only HttpOnly, Secure, SameSite=Strict cookies by default and a configurable 20-minute idle timeout. Sessions live in one backend instance's memory: restarting it logs users out. Several instances can [share them](#several-instances), which is off by default. Persistent sessions and cookie Domain overrides are rejected.
 
 `MERCHANT` accounts can request only active merchants assigned to them in the database. An account may have no merchant yet; it can then only apply for one and see its own applications. Another user's application gives the same 404 as a missing one. `X-Merchant-Id` selects requested context; the server validates membership before accessing payments, refunds, balances or journals. Foreign payment and journal IDs do not grant access. A merchant user can also create and revoke [API keys](integration-api.md#portal-keys) for their merchant, without an administrator: a key can only create and read simulated authorizations, which is less than the user can do in the browser. But it keeps working after the user's session, password or account ends, until someone revokes it. Merchant journal views retain the balancing entries of their own transactions; global and system-only journals are unavailable to merchants.
 
@@ -23,11 +23,11 @@ Browser authentication uses the following same-origin API sequence:
 
 Authentication failures return sanitized 401 responses. Authenticated permission failures return 403; foreign resources within a valid merchant context return 404. The React application holds the CSRF token in memory, uses cookies for authentication, and creates a separate query cache for each authenticated lifetime. No password, authentication token or session secret is stored in localStorage. Frontend route restrictions improve usability; backend authorization enforces access.
 
-Login admission is limited in one backend instance's memory, and accepting an invitation draws on the same budget: by default, 10 starts per direct network peer and 120 total starts per minute, with at most four concurrent login requests. Every admitted attempt counts, including a successful login. Admission is checked after CSRF and before password verification. Saturation returns a generic 429 with `Retry-After`; fetch a fresh CSRF token before retrying, because rejected login attempts invalidate any existing session. Rejections do not extend the fixed window. There is no username-based account lockout; account rotation and disable remain operator actions. Disabled accounts still perform password verification before generic rejection, and unknown usernames retain the framework's dummy password verification.
+Login admission is limited in one backend instance's memory, or [by all instances together](#several-instances), and accepting an invitation draws on the same budget: by default, 10 starts per direct network peer and 120 total starts per minute, with at most four concurrent login requests. Every admitted attempt counts, including a successful login. Admission is checked after CSRF and before password verification. Saturation returns a generic 429 with `Retry-After`; fetch a fresh CSRF token before retrying, because rejected login attempts invalidate any existing session. Rejections do not extend the fixed window. There is no username-based account lockout; account rotation and disable remain operator actions. Disabled accounts still perform password verification before generic rejection, and unknown usernames retain the framework's dummy password verification.
 
 By default, the limiter retains at most 4096 peer records, removes expired records lazily and refuses new peers at capacity without evicting active budgets. Settings under `kaipay.security.login` (`peer-attempts`, `total-attempts`, `concurrent-attempts`, `peer-capacity`, `window`) must stay within startup-validated bounds. Restart clears budgets; fixed windows allow boundary bursts. Shared NAT/proxy peers share one budget, and an attacker can exhaust the coarse global budget. This limits credential guessing and concurrent password work; public ingress still needs connection, session-creation, slow-client and request-size controls. URL-encoded form parsing is capped at 8KB; JSON payment request limits remain a deployment decision.
 
-Forwarded headers are ignored explicitly, including on automatically detected cloud platforms. Startup rejects native/framework forwarding and native remote-IP/protocol header overrides until a trusted ingress configuration has been reviewed. `Forwarded`, `X-Forwarded-For` and `X-Real-IP` cannot select a login budget. A reverse proxy therefore shares its direct-peer budget until a separately reviewed design changes that boundary. The development Compose dependency ports bind to loopback; the included development credentials and management UI are unsuitable for public hosting.
+Forwarded headers are ignored explicitly, including on automatically detected cloud platforms. Startup rejects native/framework forwarding and native remote-IP/protocol header overrides until a trusted ingress configuration has been reviewed. `Forwarded`, `X-Forwarded-For` and `X-Real-IP` cannot select a login budget. A reverse proxy therefore shares its direct-peer budget, unless it is [the one trusted proxy](#the-address-of-a-client). The development Compose dependency ports bind to loopback; the included development credentials and management UI are unsuitable for public hosting.
 
 Same-origin tabs send generic authentication-transition notifications to clear private caches and revalidate the shared cookie. A tab that was hidden hides old private views before it checks the current server identity. A window that stayed visible and regains focus checks first, for at most five seconds: its data was on screen already, and hiding it would lose the user's click. It clears the page if the user, their role or their merchants have changed, the session has ended, or the check fails or takes too long. Until the user is confirmed it keeps the old CSRF token, so the server refuses a change sent from a page of an earlier session. During that short check the old page can still be used to read, and what it reads belongs to whoever holds the current session. These notifications contain no credentials or session identifiers. Browsers without BroadcastChannel rely on focus/visibility checks; an interrupted transition in another tab may require a reload. This does not provide a distributed lock for simultaneous tab logins.
 
@@ -48,6 +48,40 @@ An invitation cannot create an administrator, choose a role or name a merchant: 
 The [synthetic authorization API](integration-api.md) has its own stateless security chain. It refuses any request with a `Cookie` or `Origin` header and never reads a session. The browser routes refuse any request with a machine credential, even next to a valid session. The routes that manage keys are browser routes, so a key cannot create or revoke keys.
 
 An unknown, wrong or revoked key gets the same 401. A key of a merchant that is not active gets 403, and 503 means that KaiPay could not check the key. The key table holds hashes, never credentials; the log names the key ID, merchant and account of each creation and revocation.
+
+## Several instances
+
+By default KaiPay is one process that keeps sessions and limits in its memory. With `SHARED_STATE=redis` (`kaipay.shared-state.mode`), several instances share both through one Redis server. A user then stays signed in on every instance, and a limit counts the attempts on all of them.
+
+**What Redis decides.** Redis knows which account a session cookie belongs to. PostgreSQL still decides on every request whether that account exists, is enabled and has its role, so disabling an account ends its sessions on every instance. Payments, idempotency, balances and events never use Redis; [a test](../backend/src/test/java/com/lky/kaipay/sharedstate/SharedStateBoundaryUnitTest.java) keeps it that way.
+
+**What Redis holds.** A session: user ID, username, role, credential version, CSRF token and three times, for at most 20 minutes after its last use. A limit: a client address or integration ID with a count, for at most its window. Never a password, a password hash, an API key or payment data. Values are plain fields in a fixed format, and reading one never loads a class that the data names. One exception to the 20 minutes: if Redis hangs while a new session is being stored, the entry can stay without an expiry until Redis restarts.
+
+**Protect it like the sessions themselves.** Whoever can read this Redis can take over a session, and whoever can write to it can create one. KaiPay therefore starts only with a user and a password and with Redis on a loopback address, because the connection is not encrypted. Turn the default user off, keep nothing on disk, and give KaiPay's user only this:
+
+```text
+user default off
+user kaipay on ><password> ~kaipay:* -@all +client|setinfo +hgetall +hmset +exists +del +rename +pexpireat +eval +evalsha +get +incr +pexpire +pttl
+```
+
+Use `maxmemory` with `noeviction`: a full Redis then refuses new sessions, while an evicting one would silently drop limits or sign users out.
+
+**When Redis fails**
+
+| | Result |
+| --- | --- |
+| Browser request, sign-in or sign-out | 503 `TEMPORARILY_UNAVAILABLE` with `Retry-After`. Never a 401, which would look like an expired session |
+| API key | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances |
+| Payment that was already committed | Its answer is delivered. Only the time of the session's last use is lost |
+| Events, authorization, webhooks | Not affected |
+| Redis restarts | Everyone signs in again |
+| Redis is full | Signed-in users continue until their session expires. New sessions get the 503 |
+
+Sign-in is refused because its limit slows down password guessing. An API key has 256 random bits, so its limit protects capacity and not the key, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
+
+### The address of a client
+
+Behind a proxy every request comes from the proxy, and all users would share one budget for signing in. `TRUSTED_PROXY` (`kaipay.security.trusted-proxy`) names the one exact IP address whose `X-KaiPay-Client-Address` header KaiPay believes, only for these limits. The proxy must replace that header with the address it sees, for example `proxy_set_header X-KaiPay-Client-Address $remote_addr;` in nginx, and clients must not reach KaiPay without it. The header is ignored from every other sender. If the trusted proxy sends none, several or anything but one IP address, the attempt is refused.
 
 ## Callback addresses
 

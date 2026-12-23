@@ -58,7 +58,7 @@ class SecurityDiagnosticsUnitTest {
         request.addHeader("X-Forwarded-For", "hostile-header");
         request.getSession();
         var response = new MockHttpServletResponse();
-        new LoginAdmissionFilter(admission, new ObjectMapper().findAndRegisterModules()).doFilter(request, response,
+        new LoginAdmissionFilter(admission, new ClientAddress(""), new ObjectMapper().findAndRegisterModules()).doFilter(request, response,
                 (req, res) -> { throw new AssertionError("Rejected before authentication"); });
         assertThat(response.getStatus()).isEqualTo(429);
         assertThat(messages).containsExactly("Security event=LOGIN_ADMISSION_DENIED operation=login outcome=denied actorId=- merchantId=-");
