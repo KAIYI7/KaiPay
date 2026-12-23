@@ -1,11 +1,11 @@
 # KaiPay engineering trade-offs
 
-This is a source-based design comparison, not a performance benchmark or a claim about the private implementations of commercial payment providers. KaiPay has no published throughput, latency, availability or compliance certification. Its current platform is Java 25 and Spring Boot 4.1.1; see [backend/pom.xml](../backend/pom.xml).
+This is a source-based design comparison, not a performance benchmark or a claim about the private implementations of commercial payment providers. KaiPay has no availability or compliance certification. Its only published throughput and latency figures are [measurements on a laptop](load-testing.md). Its current platform is Java 25 and Spring Boot 4.1.1; see [backend/pom.xml](../backend/pom.xml).
 
 | Area | Delivered choice | Trade-off and current limit |
 | --- | --- | --- |
 | Application topology | Modular monolith with one backend and PostgreSQL. | Local service calls and shared transactions keep operation small. Independent scaling and failure isolation are limited. No evidence requires microservices. |
-| Event publication | Transactional outbox, due-row polling and `FOR UPDATE SKIP LOCKED`. | Domain state and publication intent commit together. Sequential broker waits hold the poller transaction open; duplicates remain possible after broker acceptance. CDC or asynchronous batching would add complexity and need measured justification. |
+| Event publication | Transactional outbox, due-row polling and `FOR UPDATE SKIP LOCKED`. | Domain state and publication intent commit together. Sequential broker waits hold the poller transaction open; duplicates remain possible after broker acceptance. On a laptop, this publisher is [what limits one instance](load-testing.md#what-limits-it). CDC or asynchronous batching would add complexity and need measured justification. |
 | Authorization recovery | Durable simulator operation committed separately between payment preparation and finalization. | Retained outcomes survive process restarts and can be reused on valid redelivery. The simulator shares PostgreSQL; this does not prove real-provider recovery. |
 | Retry isolation | Spring Kafka retry topics plus persisted DLT diagnostics. | Main-topic progress need not wait for retry backoff. Retries can reorder records; DLT routing does not imply payment rejection. No replay API or background recovery sweep. |
 | API idempotency | PostgreSQL request hash/response records and unique constraints. | Durable state is colocated with payment transactions. Redis is not used for the idempotency path; a cache would require measured benefit and consistency/expiry design. |

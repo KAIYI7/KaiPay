@@ -1,0 +1,138 @@
+# Disposable stack for load-test/run.ps1. It shares nothing with the development stack: own project name, network,
+# volumes and port. Backends, Prometheus and nginx share one network namespace, so the backends keep their loopback-only
+# "local" profile and only nginx can be reached from outside, on 127.0.0.1:28180.
+name: kaipay-load
+
+x-backend: &backend
+  image: &java eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
+  network_mode: service:edge
+  command: ["java", "-XX:MaxRAMPercentage=50", "-jar", "/app/kaipay.jar"]
+  volumes:
+    - ${KAIPAY_JAR:?run load-test/run.ps1}:/app/kaipay.jar:ro
+  cpus: 1.5
+  mem_limit: 512m
+  memswap_limit: 512m
+  depends_on:
+    edge: {condition: service_started}
+    postgres: {condition: service_healthy}
+    kafka: {condition: service_healthy}
+
+x-backend-environment: &backend-environment
+  SPRING_PROFILES_ACTIVE: local,metrics
+  DB_URL: jdbc:postgresql://postgres:5432/kaipay
+  DB_USERNAME: kaipay
+  DB_PASSWORD: ${LOAD_DB_PASSWORD:?run load-test/run.ps1}
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+services:
+  edge:
+    image: nginx:1.30.9-alpine
+    ports: ["127.0.0.1:28180:8080"]
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    cpus: 0.25
+    mem_limit: 32m
+    memswap_limit: 32m
+
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_wal_size=256MB"]
+    environment:
+      POSTGRES_DB: kaipay
+      POSTGRES_USER: kaipay
+      POSTGRES_PASSWORD: ${LOAD_DB_PASSWORD:?run load-test/run.ps1}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kaipay -d kaipay"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    cpus: 1.5
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  kafka:
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    cpus: 1.0
+    mem_limit: 512m
+    memswap_limit: 512m
+
+  backend-a:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      PORT: 28080
+      MANAGEMENT_PORT: 28090
+    # Tomcat opens its port only after the migrations and the schema check.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/28080"]
+      interval: 2s
+      timeout: 2s
+      retries: 90
+
+  prometheus:
+    image: prom/prometheus:v3.13.7
+    network_mode: service:edge
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--web.listen-address=127.0.0.1:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    depends_on:
+      edge: {condition: service_started}
+    cpus: 0.25
+    mem_limit: 160m
+    memswap_limit: 160m
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    volumes:
+      - ./scenario.js:/load/scenario.js:ro
+      - ${LOAD_OUTPUT:?run load-test/run.ps1}:/out
+    user: "0"
+    environment:
+      K6_NO_USAGE_REPORT: "true"
+    cpus: 0.75
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  # KaiPay's own read-only accounting audit, run for one merchant at a time after the load.
+  audit:
+    image: *java
+    profiles: [audit]
+    entrypoint: ["java", "-Dloader.main=com.lky.kaipay.ledger.audit.InternalAccountingAuditCli", "-cp", "/app/kaipay.jar",
+                 "org.springframework.boot.loader.launch.PropertiesLauncher"]
+    volumes:
+      - ${KAIPAY_JAR:?run load-test/run.ps1}:/app/kaipay.jar:ro
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/kaipay
+      DB_USERNAME: kaipay
+      DB_PASSWORD: ${LOAD_DB_PASSWORD:?run load-test/run.ps1}
+    cpus: 2.0
+    mem_limit: 256m
+    memswap_limit: 256m
+
+volumes:
+  postgres:
+  kafka:
+  prometheus:

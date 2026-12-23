@@ -519,6 +519,7 @@ KaiPay/
 │   ├── package.json                     # React 18.3, Vite 6.4 (locked), Tailwind CSS 3.4
 │   └── vite.config.ts                   # Port 28081 configuration & proxy rules
 ├── docker-compose.yml                   # Postgres 16 (25432), Kafka 3.8 (29092), Kafka-UI (28048)
+├── load-test/                           # Repeatable load test on its own disposable stack
 ├── docs/                                # Technical documentation suite
 │   ├── architecture-reality-check.md    # Source-linked implementation review
 │   ├── event-catalog.md                 # Domain event schemas and topic topology
@@ -553,6 +554,7 @@ For implementation reviews, event contracts, accounting models, and engineering 
 | **[Domain Event Catalog](docs/event-catalog.md)** | Formal schema specifications for `EventEnvelope<T>`, domain events, topic topologies, and serialization rules. |
 | **[Failure Handling & Non-Blocking Retries](docs/failure-handling-and-retries.md)** | Failure taxonomy, Spring Kafka `@RetryableTopic` + `@DltHandler` mechanics, and consumer deduplication algorithms. |
 | **[Double-Entry Financial Ledger](docs/double-entry-ledger.md)** | Chart of accounts, mathematical balance proofs ($\sum \text{Debits} = \sum \text{Credits}$), 3-way journals, and balance queries. |
+| **[Load Testing](docs/load-testing.md)** | Measured throughput and waiting times of one instance on a laptop, what limits it, and how correctness is checked under load. |
 | **[Engineering Benchmark](docs/engineering-benchmark.md)** | Architectural tradeoffs, current limitations, and proposed improvements. |
 | **[Engineering Journal & Lessons Learned](docs/engineering-journal-lessons-learned.md)** | Detailed engineering post-mortem on dual-write traps, `SKIP LOCKED` tuning, and consumer crash recovery. |
 

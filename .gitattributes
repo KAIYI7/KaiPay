@@ -5,3 +5,6 @@
 # The experimental bridge serves its demo resources as stored, and its tests match LF-only text in them.
 # Keep every bridge text file LF on checkout, whatever core.autocrlf says (Windows defaults to CRLF).
 /experimental-bridge/** text=auto eol=lf
+
+# The load test's containers read these files on Linux.
+/load-test/** text=auto eol=lf
