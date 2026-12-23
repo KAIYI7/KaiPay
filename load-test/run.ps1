@@ -24,7 +24,8 @@ param(
     # Only removes what an interrupted run left behind.
     [Parameter(Mandatory, ParameterSetName = 'Clean')] [switch] $Clean,
     [string] $Label = 'baseline',
-    [int[]] $Rates = @(5, 10, 15, 25),
+    # Through "pwsh -File", 5,10 arrives as 510, so an implausible rate is refused.
+    [ValidateRange(1, 100)] [int[]] $Rates = @(5, 10, 15, 25),
     [ValidateRange(5, 600)] [int] $StepSeconds = 45,
     [ValidateRange(5, 600)] [int] $WarmupSeconds = 60,
     [ValidateRange(1, 20)] [int] $Runs = 1,
