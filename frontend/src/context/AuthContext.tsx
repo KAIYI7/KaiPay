@@ -27,6 +27,8 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 export class InvitationNotSentError extends Error {
   constructor(public readonly reason: 'busy' | 'unreachable') { super(reason); }
 }
+/** KaiPay could not look the session up. This says nothing about the user or the password, and waiting helps. */
+const isUnavailable = (error: unknown) => error instanceof ApiError && error.code === 'TEMPORARILY_UNAVAILABLE';
 async function readCsrf(signal?: AbortSignal) {
   return apiRequest<{ token: string; headerName: string }>('/v1/auth/csrf', { authRequest: true, signal });
 }
@@ -78,7 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (requestLifetime !== lifetime.current || !mounted.current) return;
       setNotice(error instanceof ApiError && error.status === 401 ?
         (bootstrap ? '' : 'expired') :
-        'unverified');
+        isUnavailable(error) ? 'unavailable' : 'unverified');
     } finally {
       if (requestLifetime === lifetime.current && mounted.current) setInitializing(false);
     }
@@ -146,9 +148,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (transition.current || remoteTransition.current) throw new Error('An authentication transition is already in progress.');
     transition.current = true; setTransitioning(true);
     notifyTransition('begin');
+    clearIdentity();
+    const requestLifetime = lifetime.current;
     try {
-      clearIdentity();
-      const requestLifetime = lifetime.current;
       await refreshCsrf();
       if (requestLifetime !== lifetime.current || !mounted.current) return;
       await apiRequest<void>('/v1/auth/login', { authRequest: true, method: 'POST',
@@ -158,6 +160,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (requestLifetime !== lifetime.current || !mounted.current) return;
       const identity = await readUser();
       if (requestLifetime === lifetime.current && mounted.current) restoreIdentity(identity);
+    } catch (error) {
+      if (isUnavailable(error) && requestLifetime === lifetime.current && mounted.current) setNotice('unavailable');
+      throw error;
     } finally {
       transition.current = false;
       if (mounted.current) setTransitioning(remoteTransition.current);
@@ -200,7 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, refresh: () => revalidate(), acceptInvitation }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, refresh: () => revalidate(!currentUser.current), acceptInvitation }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

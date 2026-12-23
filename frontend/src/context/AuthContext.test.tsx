@@ -15,6 +15,7 @@ function user(username: string): SessionUser { return { id: username, username, 
 function response(data: unknown, status = 200) {
   return status === 204 ? new Response(null, { status }) : new Response(JSON.stringify({ data, message: 'server error' }), { status });
 }
+const unavailable = () => new Response(JSON.stringify({ status: 503, code: 'TEMPORARILY_UNAVAILABLE', message: 'server error' }), { status: 503 });
 interface Request { path: string; init: RequestInit; headers: Headers; resolve: (value: Response) => void; reject: (reason: Error) => void }
 class Server {
   current: SessionUser | null = null;
@@ -336,6 +337,33 @@ describe('session integration and principal cache lifetime', () => {
     fireEvent(target, new Event(event));
     await screen.findByText(/Unable to verify session/); expect(screen.queryByText('private-alice')).toBeNull();
     expect(seenClients[0].getQueryCache().getAll()).toHaveLength(0);
+  });
+  it.each(['/v1/auth/csrf', '/v1/auth/me'])('says that KaiPay is unavailable, not that anyone was signed out, if %s cannot look the session up', async (path) => {
+    const server = new Server(); server.current = user('alice');
+    server.hold = (request) => { if (request.path !== path) return false; request.resolve(unavailable()); return true; };
+    mount(); await screen.findByRole('heading', { name: 'KaiPay is temporarily unavailable' });
+    expect(screen.queryByText('Sign in to KaiPay')).toBeNull(); expect(screen.queryByLabelText('Password')).toBeNull();
+    server.hold = () => false; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('private-alice');
+    expect(server.requests.some((request) => request.path === '/v1/auth/login')).toBe(false);
+  });
+  it('hides private data when KaiPay becomes unavailable, and shows the plain sign-in form if nobody is signed in afterwards', async () => {
+    const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
+    server.hold = (request) => { request.resolve(unavailable()); return true; };
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(/session cannot be checked right now/); expect(screen.queryByText('private-alice')).toBeNull();
+    server.hold = () => false; server.current = null; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('Sign in to KaiPay'); expect(screen.queryByRole('status')).toBeNull();
+  });
+  it('does not blame the credentials when KaiPay is unavailable during a sign-in', async () => {
+    const server = new Server();
+    mount(); await screen.findByText('Sign in to KaiPay');
+    server.hold = (request) => { if (request.path !== '/v1/auth/login') return false; request.resolve(unavailable()); return true; };
+    await login('alice'); await screen.findByRole('heading', { name: 'KaiPay is temporarily unavailable' });
+    expect(screen.queryByText(/Check your credentials/)).toBeNull();
+    server.hold = () => false; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByText('Sign in to KaiPay'); expect(screen.queryByText(/expired/)).toBeNull();
+    await login('alice'); await screen.findByText('private-alice');
   });
   it('keeps the same user, page and query client on ordinary focus, with fresh CSRF and data', async () => {
     const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');

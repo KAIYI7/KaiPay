@@ -83,13 +83,13 @@ Use `maxmemory` with `noeviction`: a full Redis then refuses new sessions, while
 | | Result |
 | --- | --- |
 | Browser request, sign-in or sign-out | 503 `TEMPORARILY_UNAVAILABLE` with `Retry-After`. Never a 401, which would look like an expired session |
-| API key or payer link | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances. While Redis hangs instead of refusing, some requests that arrive at the same time can get a 429 with `Retry-After`, because each holds one of the instance's four places while it waits |
+| API key or payer link | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances. When Redis starts to hang instead of refusing, some requests of about the first second can get a 429 with `Retry-After`, because each holds one of the instance's four places while it waits |
 | Payment that was already committed | Its answer is delivered. Only the time of the session's last use is lost |
 | Events, authorization, webhooks | Not affected |
 | Redis restarts | Everyone signs in again |
 | Redis is full | Signed-in users continue until their session expires. New sessions get the 503 |
 
-Sign-in is refused because its limit slows down password guessing. An API key and a payer link have 256 random bits, so their limits protect capacity and not the secret, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
+Sign-in is refused because its limit slows down password guessing. An API key and a payer link have 256 random bits, so their limits protect capacity and not the secret, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, and then one request at a time tries it again. The others do not wait for the result, so requests do not queue up behind a Redis that hangs.
 
 ### The address of a client
 
