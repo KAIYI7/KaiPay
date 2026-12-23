@@ -27,12 +27,14 @@ function Assert-Throws([scriptblock]$Block, [string]$Label, [string]$Expected = 
 foreach ($name in @('Read-ProtectedIdentities', 'Assert-UnprotectedIdentity', 'Assert-DatabaseIdentity', 'Assert-Targets',
     'Assert-Generation', 'Assert-EstablishedGeneration', 'Get-GenerationTopics',
     'Get-GenerationTopicIds', 'Test-RecordedTarget', 'Stop-Runtime', 'Show-Status', 'Start-Runtime',
-    'Get-MigrationScripts', 'Get-MigrationVersions', 'Get-PendingMigrations', 'Assert-UpgradeAllowed', 'Test-BackendArtifact')) {
+    'Get-MigrationScripts', 'Get-MigrationVersions', 'Get-PendingMigrations', 'Assert-UpgradeAllowed', 'Test-BackendArtifact',
+    'Initialize-PortalKey')) {
     Import-Function $name
 }
 $migrationPath = Join-Path $root 'backend/src/main/resources/db/migration'
 $pendingMigrations = @()
 $UpgradeDatabase = $false
+$IntegrationPort = 0
 $instance = [ordered]@{ name = 'kaipay'; postgresPort = 25432; kafkaPort = 29092; backendPort = 28080; frontendPort = 28081 }
 $isolatedInstance = $false
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('kaipay-policy-test-' + [guid]::NewGuid().ToString('N'))
@@ -455,19 +457,21 @@ try {
     function Complete-Generation { }
     function Wait-Ready { }
     function Show-Status { }
-    function Start-App([string]$Name) { $script:events.Add("launch $Name"); $state.apps[$Name] = @{ stdout = ''; stderr = '' } }
+    function Start-App([string]$Name, [string]$Executable, [string]$Directory, [string[]]$Arguments) {
+        $script:events.Add("launch $Name"); $script:launchArguments[$Name] = $Arguments; $state.apps[$Name] = @{ stdout = ''; stderr = '' }
+    }
     function Assert-Targets {
         $script:pendingMigrations = @($script:observations.Dequeue())
         return @{ postgres = @{}; kafka = @{} }
     }
-    function Invoke-StartCase([object[]]$Observations, [string[]]$Running, [bool]$Upgrade) {
+    function Invoke-StartCase([object[]]$Observations, [string[]]$Running, [bool]$Upgrade, [int]$RunningPort = 0) {
         $script:observations = [Collections.Generic.Queue[object]]::new()
         foreach ($item in $Observations) { $script:observations.Enqueue($item) }
         $script:events = [Collections.Generic.List[string]]::new()
         $script:runningApps = $Running; $script:built = $false; $script:pendingMigrations = @()
-        $script:UpgradeDatabase = $Upgrade
+        $script:UpgradeDatabase = $Upgrade; $script:launchArguments = @{}
         $script:state = @{ apps = @{}; containers = @{}; engine = $null }
-        foreach ($app in $Running) { $script:state.apps[$app] = @{ stdout = ''; stderr = '' } }
+        foreach ($app in $Running) { $script:state.apps[$app] = @{ stdout = ''; stderr = ''; integrationPort = $RunningPort } }
         $failure = ''
         try { Start-Runtime 6>$null } catch { $failure = $_.Exception.Message }
         return "$($script:events -join ',')|$failure"
@@ -487,6 +491,64 @@ try {
         Assert-True ($result -cmatch $case[4]) "Start case '$($case[0])' gave: $result"
     }
     Write-Host 'PASS Start requires the upgrade opt-in before prompt, build and launch, only when it launches the backend'
+
+    # Merchant API keys and callbacks: off unless asked for, and then for one port of this computer only.
+    $keyFile = Join-Path $tmp 'webhook-secrets/portal-master.key'
+    $switches = { @($launchArguments.backend | Where-Object { $_ -match 'integrations|webhooks' }) -join ' ' }
+    $result = Invoke-StartCase @($none, $none, $none) @() $false
+    Assert-True ((& $switches) -ceq '--kaipay.integrations.enabled=false --kaipay.integrations.merchant-managed=false --kaipay.webhooks.mode=disabled') "Default Start switches: $(& $switches)"
+    Assert-True (!(Test-Path -LiteralPath (Split-Path $keyFile))) 'Default Start created a signing key.'
+    $script:IntegrationPort = 45999
+    $result = Invoke-StartCase @($none, $none, $none) @() $false
+    Assert-True ($result -cmatch '\Aprompt,build,launch backend,launch frontend\|\z') "Start with -IntegrationPort gave: $result"
+    Assert-True ((& $switches) -ceq ('--kaipay.integrations.enabled=false --kaipay.integrations.merchant-managed=true --kaipay.webhooks.mode=local-demo ' +
+        '--kaipay.webhooks.local-demo.origins=http://127.0.0.1:45999 --kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets')) "Integration switches: $(& $switches)"
+    # KaiPay accepts the key only if it has 32 bytes and nobody but the owner has access.
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    foreach ($path in @((Split-Path $keyFile), $keyFile)) {
+        $acl = Get-Acl -LiteralPath $path
+        Assert-True ($acl.Owner -ceq $me -and $acl.AreAccessRulesProtected -and @($acl.Access).Count -eq 1 -and $acl.Access[0].IdentityReference.Value -ceq $me) "Signing key permissions are too broad: $path"
+    }
+    $key = [Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile))
+    Assert-True ($key.Length -eq 64 -and $key -cne ('0' * 64)) 'The signing key is not 32 random bytes.'
+    $null = Invoke-StartCase @($none, $none, $none) @() $false
+    Assert-True ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -ceq $key) 'A second Start replaced the signing key.'
+    # Fresh keys differ.
+    [IO.File]::Delete($keyFile); Initialize-PortalKey
+    Assert-True ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -cne $key) 'Two new signing keys are equal.'
+    foreach ($port in @(25432, 29092, 28080, 28081)) {
+        $script:IntegrationPort = $port
+        $result = Invoke-StartCase @() @() $false
+        Assert-True ($result -cmatch '\A\|-IntegrationPort \d+ is a port of this demo') "Start with the demo's own port $port gave: $result"
+    }
+    $script:IntegrationPort = 45999
+    $result = Invoke-StartCase @(, $none) @('backend') $false
+    Assert-True ($result -cmatch '\A\|Stop the managed demo before changing -IntegrationPort') "Start beside a backend without the option gave: $result"
+    # A running backend with the same port, or a Start without the option, leaves it as it is.
+    foreach ($port in @(45999, 0)) {
+        $script:IntegrationPort = $port
+        $result = Invoke-StartCase @($none, $none, $none) @('backend') $false 45999
+        Assert-True ($result -cmatch '\Aprompt,launch frontend\|\z') "Start beside a backend with the option gave: $result"
+    }
+    $script:IntegrationPort = 0
+    Write-Host 'PASS merchant API keys and callbacks are opt-in, limited to one local port, with a private signing key'
+
+    # Status says which of the two the running backend has.
+    Import-Function 'Show-Status'
+    $saved = $apps; $apps = [ordered]@{ backend = 28080 }; $dependencies = [ordered]@{}; $script:runningApps = @('backend')
+    $target = Read-Target; $target.kafkaClusterId = 'fixture-cluster'
+    function Read-Target { return $target }
+    function Assert-EstablishedGeneration { }
+    function Test-AppReady { return $true }
+    foreach ($case in @(@(@{ stdout = ''; stderr = '' }, 'callbacks: off\.'), @(@{ stdout = ''; stderr = ''; integrationPort = 0 }, 'callbacks: off\.'),
+        @(@{ stdout = ''; stderr = ''; integrationPort = 45999 }, 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45999 only\.'))) {
+        $script:observations = [Collections.Generic.Queue[object]]::new(); $script:observations.Enqueue($none)
+        $state = @{ apps = @{ backend = $case[0] }; containers = @{}; engine = $null }
+        $statusOutput = (Show-Status *>&1 | Out-String)
+        Assert-True ($statusOutput -match "Merchant API keys and $($case[1])") "Status gave: $statusOutput"
+    }
+    $apps = $saved
+    Write-Host 'PASS Status reports merchant API keys and callbacks'
 
     # Pending migrations stay visible when a later Status check fails.
     Import-Function 'Show-Status'

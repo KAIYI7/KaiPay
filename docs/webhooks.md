@@ -101,7 +101,9 @@ The merchant routes need a session, membership in `X-Merchant-Id`, and a CSRF to
 
 ### Switching it on
 
-Start the backend by hand with the `local` profile, on a loopback address. The demo launcher always passes `disabled`.
+With the demo launcher, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-and-callbacks-optional). It also switches portal keys on and creates the key file described below. Without that option the launcher passes `disabled`.
+
+If you start the backend by hand, use the `local` profile and a loopback address:
 
 ```text
 --kaipay.webhooks.mode=local-demo

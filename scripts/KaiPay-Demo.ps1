@@ -13,6 +13,11 @@ param(
     # Allow Start to apply pending migrations to a database that already has data.
     [switch]$UpgradeDatabase,
 
+    # Let merchants create API keys, and send their approved callbacks to
+    # http://127.0.0.1:<port>, where a program on this computer receives them.
+    [ValidateRange(1024, 65535)]
+    [int]$IntegrationPort,
+
     [securestring]$DatabasePassword,
 
     [ValidateRange(5, 600)]
@@ -706,6 +711,28 @@ function Test-FrontendDependencies {
         Where-Object LastWriteTimeUtc -gt $stamp)
 }
 
+function Initialize-PortalKey {
+    # KaiPay calculates every callback secret from this file, so an existing one is never replaced.
+    $directory = Join-Path $runtime 'webhook-secrets'
+    $file = Join-Path $directory 'portal-master.key'
+    if (Test-Path -LiteralPath $file) { return }
+    # KaiPay refuses a folder or file that anyone but its owner can read.
+    $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    if (!(Test-Path -LiteralPath $directory)) {
+        $security = [Security.AccessControl.DirectorySecurity]::new()
+        $security.SetOwner($user)
+        $security.SetAccessRuleProtection($true, $false)
+        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'ContainerInherit, ObjectInherit', 'None', 'Allow'))
+        [IO.FileSystemAclExtensions]::Create([IO.DirectoryInfo]::new($directory), $security)
+    }
+    $security = [Security.AccessControl.FileSecurity]::new()
+    $security.SetOwner($user)
+    $security.SetAccessRuleProtection($true, $false)
+    $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($user, 'FullControl', 'Allow'))
+    $stream = [IO.FileSystemAclExtensions]::Create([IO.FileInfo]::new($file), 'CreateNew', 'Write', 'None', 4096, 'None', $security)
+    try { $stream.Write([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) } finally { $stream.Dispose() }
+}
+
 function Start-App([string]$Name, [string]$Executable, [string]$Directory, [string[]]$Arguments, [string]$RunId, [string]$JavaHome, $Target, [string]$ApplicationName) {
     $stdout = Join-Path $runtime "$RunId-$Name.stdout.log"
     $stderr = Join-Path $runtime "$RunId-$Name.stderr.log"
@@ -733,7 +760,10 @@ function Start-App([string]$Name, [string]$Executable, [string]$Directory, [stri
         if (!$image) { throw 'The process exited or its executable could not be identified.' }
         $state.apps[$Name] = @{ pid = $child.Id; started = "$($child.StartTime.ToUniversalTime().Ticks)";
             path = $image.FileName; stdout = $stdout; stderr = $stderr }
-        if ($Name -eq 'backend') { $state.apps[$Name].target = $Target; $state.apps[$Name].applicationName = $ApplicationName }
+        if ($Name -eq 'backend') {
+            $state.apps[$Name].target = $Target; $state.apps[$Name].applicationName = $ApplicationName
+            $state.apps[$Name].integrationPort = $IntegrationPort
+        }
         $launchedApps.Add($Name)
         $recorded = $true
         Save-State
@@ -803,6 +833,10 @@ function Show-Status {
                     !(Test-BackendConnection $target $state.apps.backend $observed.postgres))) { 'running, target unverified' }
                     elseif (Test-AppReady $name) { 'ready' } else { 'running, readiness check failed' }
                 Write-Host "$name managed, $status (PID $($process.Id)). Logs $($state.apps[$name].stdout) and $($state.apps[$name].stderr)"
+                if ($name -eq 'backend') {
+                    $port = $state.apps.backend['integrationPort']
+                    Write-Host ($port ? "Merchant API keys and callbacks: on. Callbacks go to http://127.0.0.1:$port only." : 'Merchant API keys and callbacks: off.')
+                }
             } finally { $process.Dispose() }
         } elseif (Test-PortListening $apps[$name]) { Write-Host "$name port $($apps[$name]) is occupied by an unmanaged listener." }
         else { Write-Host "$name stopped." }
@@ -828,6 +862,9 @@ function Show-Status {
 }
 
 function Start-Runtime {
+    if ($IntegrationPort -in @($instance.postgresPort, $instance.kafkaPort, $instance.backendPort, $instance.frontendPort)) {
+        throw "-IntegrationPort $IntegrationPort is a port of this demo. Choose the port of the program that receives the callbacks."
+    }
     $target = Read-Target
     $policy = Read-ProtectedIdentities
     Assert-UnprotectedIdentity $target.postgresSystemId $target.postgresDatabaseOid $policy
@@ -857,6 +894,9 @@ function Start-Runtime {
             $process.Dispose()
             if ($Rebuild) { throw 'Stop the managed demo before rebuilding.' }
             if ($name -eq 'backend' -and $UpgradeDatabase -and $pendingMigrations.Count) { throw 'Stop the managed demo before upgrading the database.' }
+            if ($name -eq 'backend' -and $IntegrationPort -and $state.apps.backend['integrationPort'] -ne $IntegrationPort) {
+                throw 'Stop the managed demo before changing -IntegrationPort.'
+            }
             if ($name -eq 'backend' -and (!(Test-RecordedTarget $state.apps.backend $target) -or
                 !(Test-BackendConnection $target $state.apps.backend $observed.postgres))) { throw 'Running backend target is missing or differs from the verified target.' }
             $running[$name] = $true
@@ -905,9 +945,15 @@ function Start-Runtime {
                 $topic = "kaipay.myr.$($target.generation)"
                 $group = "kaipay-myr-$($target.generation)"
                 $backendArguments = @('-jar', $jar, '--spring.profiles.active=local', '--spring.config.location=classpath:/',
-                    '--server.address=127.0.0.1', "--server.port=$($instance.backendPort)", '--kaipay.webhooks.mode=disabled', '--kaipay.integrations.enabled=false',
+                    '--server.address=127.0.0.1', "--server.port=$($instance.backendPort)", '--kaipay.integrations.enabled=false',
                     "--spring.datasource.url=$databaseUrl",
                     "--spring.kafka.bootstrap-servers=127.0.0.1:$($instance.kafkaPort)", "--spring.kafka.consumer.group-id=$group", "--kaipay.kafka.topics.payment-requests=$topic")
+                if ($IntegrationPort) {
+                    Initialize-PortalKey
+                    # The folder is relative to the backend's working directory, so a checkout path with spaces works.
+                    $backendArguments += @('--kaipay.integrations.merchant-managed=true', '--kaipay.webhooks.mode=local-demo',
+                        "--kaipay.webhooks.local-demo.origins=http://127.0.0.1:$IntegrationPort", '--kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets')
+                } else { $backendArguments += @('--kaipay.integrations.merchant-managed=false', '--kaipay.webhooks.mode=disabled') }
                 if ($isolatedInstance) { $backendArguments += "--kaipay.security.allowed-origins=http://localhost:$($instance.frontendPort),$webUrl" }
                 Start-App $name $java $backend $backendArguments $runId $jdk $target $applicationName
             } else {
@@ -932,6 +978,7 @@ function Start-Runtime {
 
 if ($Rebuild -and $Action -ne 'Start') { throw '-Rebuild requires -Action Start.' }
 if ($UpgradeDatabase -and $Action -ne 'Start') { throw '-UpgradeDatabase requires -Action Start.' }
+if ($IntegrationPort -and $Action -ne 'Start') { throw '-IntegrationPort requires -Action Start.' }
 if ($JdkHome -and $Action -ne 'Start') { throw '-JdkHome requires -Action Start.' }
 if ($DatabasePassword -and $Action -ne 'Start') { throw '-DatabasePassword requires -Action Start.' }
 New-Item -ItemType Directory -Path $runtime -Force | Out-Null
