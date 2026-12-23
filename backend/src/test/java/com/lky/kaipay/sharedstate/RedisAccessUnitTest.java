@@ -39,6 +39,28 @@ class RedisAccessUnitTest {
         }
         assertThat(metrics.counter("kaipay.shared.state.failures").count()).isEqualTo(4);
     }
+    @Test void afterATimeoutOneRequestAtATimeAsksRedisAgain() {
+        for (boolean answeredBefore : new boolean[]{true, false}) {
+            var redis = new RedisAccess(metrics, clock::get);
+            if (answeredBefore) redis.call(() -> "up");
+            for (int i = 0; i < 2; i++) {
+                assertThatThrownBy(() -> redis.call(() -> {
+                    if (calls.get() > 0) assertThatThrownBy(() -> redis.call(() -> "meanwhile")).isInstanceOf(SharedStateUnavailableException.class);
+                    calls.incrementAndGet();
+                    throw new QueryTimeoutException("test");
+                })).isInstanceOf(SharedStateUnavailableException.class);
+                clock.addAndGet(Duration.ofSeconds(1).toNanos());
+            }
+            assertThat(calls.getAndSet(0)).as("asked again after each pause").isEqualTo(2);
+            assertThat(redis.<String>call(() -> "back")).isEqualTo("back");
+            assertThat(redis.<String>call(() -> redis.call(() -> "both"))).as("nobody waits for others any more").isEqualTo("both");
+        }
+    }
+    @Test void anOldTimeoutHoldsNobodyBack() {
+        fails(new QueryTimeoutException("test"));
+        clock.addAndGet(Duration.ofSeconds(5).toNanos());
+        assertThat(redis.<String>call(() -> redis.call(() -> "both"))).isEqualTo("both");
+    }
     @Test void aPromptRefusalNeedsNoPause() {
         fails(new RedisSystemException("OOM command not allowed when used memory > 'maxmemory'", null));
         fails(new RedisException("Currently not connected. Commands are rejected."));
