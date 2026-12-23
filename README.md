@@ -1,7 +1,7 @@
 # KaiPay: Simulated Payments & Double-Entry Ledger
 
 [![CI](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml)
-[![Java 21](https://img.shields.io/badge/Java-21-orange.svg)](https://openjdk.org/projects/jdk/21/)
+[![Java 25](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
 [![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.1-green.svg)](https://spring.io/projects/spring-boot)
 [![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.8.0%20(KRaft)-black.svg)](https://kafka.apache.org/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
@@ -10,7 +10,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4.19-38bdf8.svg)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-KaiPay is a portfolio payment simulation built with **Java 21**, **Spring Boot 4.1.1**, **PostgreSQL 16** and **Kafka**, with a React merchant dashboard and separate administrator diagnostics. One backend application demonstrates asynchronous authorization, idempotent requests, durable simulator recovery and double-entry capture/refund accounting. New activity uses **MYR, in integer sen** (100 sen = RM1.00).
+KaiPay is a portfolio payment simulation built with **Java 25**, **Spring Boot 4.1.1**, **PostgreSQL 16** and **Kafka**, with a React merchant dashboard and separate administrator diagnostics. One backend application demonstrates asynchronous authorization, idempotent requests, durable simulator recovery and double-entry capture/refund accounting. New activity uses **MYR, in integer sen** (100 sen = RM1.00).
 
 ### 🎬 Video Demonstrations
 
@@ -151,7 +151,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 
 | Layer / Component | Technology | Version | Purpose & Architectural Rationale |
 | :--- | :--- | :--- | :--- |
-| **Language** | Java | 21 (LTS) | Virtual threads readiness, pattern matching, record classes, strong type safety |
+| **Language** | Java | 25 (LTS) | Virtual threads readiness, pattern matching, record classes, strong type safety |
 | **Framework** | Spring Boot | 4.1.1 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
 | **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
@@ -355,8 +355,8 @@ The development configuration uses these conventional ports. Compose data/manage
 ---
 
 ### Prerequisites
-- **JDK 21** installed.
-- **Git** and internet access for the clone and initial Maven/npm dependencies and Docker images. Set `JAVA_HOME` to JDK 21 if another JDK is selected; check `java -version` and the runtime reported by the Maven wrapper.
+- **JDK 25** installed.
+- **Git** and internet access for the clone and initial Maven/npm dependencies and Docker images. Set `JAVA_HOME` to JDK 25 if another JDK is selected; check `java -version` and the runtime reported by the Maven wrapper.
 - **Node.js 22+** and **npm** recommended for the locked frontend toolchain; use `npm ci`.
 - **Docker** and **Docker Compose** running.
 
@@ -455,14 +455,14 @@ The repository contains unit, component and real PostgreSQL/Kafka integration te
 | Read-only structural accounting checks and HTTP nonexposure | [Accounting audit tests](backend/src/test/java/com/lky/kaipay/ledger/audit) |
 | Browser role/session isolation, historical currency and report views | [Frontend tests](frontend/src) — mocked HTTP component evidence, distinct from a live browser/backend demonstration |
 
-Run backend verification with **JDK 21**, Maven and working Docker/Testcontainers:
+Run backend verification with **JDK 25**, Maven and working Docker/Testcontainers:
 
 ```bash
 cd backend
 sh ./mvnw verify
 ```
 
-On Windows use `.\mvnw.cmd verify` from `backend/`. The wrapper requires JDK 21 and internet access on first use; subsequent builds may reuse dependency/image caches.
+On Windows use `.\mvnw.cmd verify` from `backend/`. The wrapper requires JDK 25 and internet access on first use; subsequent builds may reuse dependency/image caches.
 
 Run frontend checks separately:
 
@@ -481,7 +481,7 @@ The frontend build includes TypeScript checking. Testcontainers uses PostgreSQL 
 
 ```
 KaiPay/
-├── backend/                             # Spring Boot 4.1.1 application (Java 21)
+├── backend/                             # Spring Boot 4.1.1 application (Java 25)
 │   ├── src/main/java/com/lky/kaipay/
 │   │   ├── common/                      # EventEnvelope, Base DTOs, Kafka & DB Config
 │   │   ├── consumer/                    # Deduplication service & consumed_events tracking

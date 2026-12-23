@@ -4,7 +4,7 @@ KaiPay demonstrates simulated payments in a local environment. There is no hoste
 
 ## Prepare a disposable environment
 
-Use a fresh local database with synthetic data, separate from any retained financial dataset. Starting the backend applies pending V1–V17 migrations to its configured database; do not point a demonstration at retained data without a separate upgrade plan. Follow the [root setup instructions](../README.md#8-running-the-project) and [backend configuration and individual account provisioning](../backend/README.md). Use JDK 21, the explicit `local` profile and loopback access. Keep Kafka/data management ports private.
+Use a fresh local database with synthetic data, separate from any retained financial dataset. Starting the backend applies pending V1–V17 migrations to its configured database; do not point a demonstration at retained data without a separate upgrade plan. Follow the [root setup instructions](../README.md#8-running-the-project) and [backend configuration and individual account provisioning](../backend/README.md). Use JDK 25, the explicit `local` profile and loopback access. Keep Kafka/data management ports private.
 
 The operator provisions a MERCHANT account with an assigned merchant and, separately, an ADMIN account for diagnostics. Startup seeds synthetic merchants/customers but creates no login accounts. Use a synthetic customer belonging to the selected merchant; the sandbox offers hints for known seed data and accepts a customer UUID for other provisioned merchants. Obtain each account privately from the operator; never embed credentials in screenshots, URLs or this guide.
 

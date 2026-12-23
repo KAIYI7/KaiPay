@@ -1,7 +1,7 @@
 # Disposable PostgreSQL integration test. This test creates and deletes only its
 # uniquely labelled temporary containers; it never uses an existing volume.
 # Run only against a locally controlled Docker engine.
-#   pwsh -NoProfile -File tests/demo-launcher-postgres.integration.ps1 [-RepositoryRoot <checkout>] [-JdkHome <jdk21>]
+#   pwsh -NoProfile -File tests/demo-launcher-postgres.integration.ps1 [-RepositoryRoot <checkout>] [-JdkHome <jdk25>]
 # RepositoryRoot supplies the existing backend artifact (for its JDBC driver).
 param(
     [string]$RepositoryRoot,
@@ -23,11 +23,11 @@ foreach ($name in @('Read-ProtectedIdentities', 'Assert-UnprotectedIdentity', 'A
 $docker = (Get-Command docker.exe -CommandType Application).Source
 $jdkCandidates = if ($JdkHome) { @($JdkHome) } else {
     @(Get-ChildItem -LiteralPath (Join-Path $env:ProgramFiles 'Java'), (Join-Path $env:ProgramFiles 'Eclipse Adoptium') -Directory -ErrorAction SilentlyContinue |
-        Where-Object Name -match '^jdk-?21' | ForEach-Object FullName)
+        Where-Object Name -match '^jdk-?25' | ForEach-Object FullName)
 }
 $java = @($jdkCandidates | ForEach-Object { Join-Path $_ 'bin/java.exe' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-    Where-Object { (& $_ --version 2>&1 | Select-Object -First 1) -match '^(?:openjdk|java) 21(?:[.\s+\-]|$)' }) | Select-Object -First 1
-if (!$java) { throw 'JDK 21 is required for the disposable test; pass -JdkHome.' }
+    Where-Object { (& $_ --version 2>&1 | Select-Object -First 1) -match '^(?:openjdk|java) 25(?:[.\s+\-]|$)' }) | Select-Object -First 1
+if (!$java) { throw 'JDK 25 is required for the disposable test; pass -JdkHome.' }
 if (!$RepositoryRoot) { $RepositoryRoot = $root }
 if (!(Test-Path -LiteralPath (Join-Path $RepositoryRoot 'backend/pom.xml') -PathType Leaf)) { throw 'Cannot locate the KaiPay checkout; pass -RepositoryRoot.' }
 $backend = Join-Path $RepositoryRoot 'backend'
