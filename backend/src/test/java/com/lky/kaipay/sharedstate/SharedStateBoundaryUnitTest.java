@@ -11,7 +11,7 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Money never waits for Redis: only sign-in and API keys know that shared state exists. */
+/** Money never waits for Redis: only sign-in, API keys and payer links know that shared state exists. */
 class SharedStateBoundaryUnitTest {
     private static final Path MAIN = Path.of("src/main/java/com/lky/kaipay");
 
@@ -29,7 +29,7 @@ class SharedStateBoundaryUnitTest {
     @Test void onlyThisPackageUsesRedis() throws IOException {
         assertThat(packagesThatName("io.lettuce", "org.springframework.data.redis", "org.springframework.session")).containsExactly("sharedstate");
     }
-    @Test void onlySignInAndApiKeysUseThisPackage() throws IOException {
+    @Test void onlySignInApiKeysAndPayerLinksUseThisPackage() throws IOException {
         assertThat(packagesThatName("com.lky.kaipay.sharedstate")).containsExactly("integration", "security", "sharedstate");
     }
 }

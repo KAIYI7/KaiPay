@@ -13,6 +13,8 @@ export default defineConfig({
   server: {
     port: 28081,
     strictPort: true,
+    // A payer's link is in the address of /pay. No other site may frame that page or learn its address.
+    headers: { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' },
     proxy: {
       '/v1': {
         target: `http://localhost:${apiPort}`,

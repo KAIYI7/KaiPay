@@ -1,6 +1,6 @@
 # Backend authentication and local operation
 
-KaiPay processes simulated payments. Browser API calls require individual accounts and server-side sessions. Administrators are created only with the account command below; merchant users are created with it or [invited by an administrator](#merchant-user-invitations). There is no public signup, shared default password, anonymous payment access, or administrator impersonation of merchants.
+KaiPay processes simulated payments. Browser API calls require individual accounts and server-side sessions. Administrators are created only with the account command below; merchant users are created with it or [invited by an administrator](#merchant-user-invitations). There is no public signup, shared default password, anonymous payment access, or administrator impersonation of merchants. The one exception is off by default: with a [private link](../docs/integration-api.md#payer-checkout) a payer can start one simulated payment without an account, on the same computer only.
 
 Use JDK 25. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven installation is optional. Confirm its reported Java runtime is 25, setting `JAVA_HOME` if needed. Docker must be available for the PostgreSQL/Kafka integration tests. From `backend/` on Windows PowerShell:
 
@@ -9,7 +9,7 @@ Use JDK 25. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V17; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys and V17 merchant callbacks. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V18; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys, V17 merchant callbacks and V18 payer checkouts. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 

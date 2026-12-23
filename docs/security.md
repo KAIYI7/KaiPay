@@ -49,6 +49,18 @@ The [synthetic authorization API](integration-api.md) has its own stateless secu
 
 An unknown, wrong or revoked key gets the same 401. A key of a merchant that is not active gets 403, and 503 means that KaiPay could not check the key. The key table holds hashes, never credentials; the log names the key ID, merchant and account of each creation and revocation.
 
+## Payer links
+
+The [payer's page](integration-api.md#payer-checkout) is the only part of KaiPay that shows and starts a payment without an account. It is off by default, and startup refuses it unless the backend uses the `local` profile and a loopback address.
+
+- A link has 32 random bytes. KaiPay stores only their SHA-256, for one reference and amount. They stand after the `#`, so the browser sends them to no server when it opens the page, and in no `Referer`. The page then sends them as a header to its own origin.
+- **Whoever has the link can use it.** They see the merchant's name, the amount, the start of the reference and the result, and can press Pay for 30 minutes. They can't see an ID, a customer or another payment. The link stays in the browser's history. This is acceptable for simulated payments on one computer; review it before any other use.
+- The two routes have their own stateless security chain. It never uses, changes or ends a session, so a merchant signed in on the same browser stays signed in, and a cookie gives a payer nothing. The page starts no sign-in code and sends no cookies. A link opens no other route.
+- `localhost` is required instead of `127.0.0.1`. Browsers share cookies between all ports of a host, so a page at `127.0.0.1` would also receive the cookies of a merchant's own site there.
+- Suspending the merchant or revoking all its keys stops open links at once. A result stays visible.
+- KaiPay admits 240 requests a minute per address and 2,000 in total, and each process four at a time. [Several instances](#several-instances) count together, as for API keys. Behind the development server all payers share one address.
+- The development server sends `X-Frame-Options: DENY`, so no other site can put the page in a frame, and `Referrer-Policy: no-referrer`. A real host would also need a content security policy.
+
 ## Several instances
 
 By default KaiPay is one process that keeps sessions and limits in its memory. With `SHARED_STATE=redis` (`kaipay.shared-state.mode`), several instances share both through one Redis server. A user then stays signed in on every instance, and a limit counts the attempts on all of them.
@@ -71,13 +83,13 @@ Use `maxmemory` with `noeviction`: a full Redis then refuses new sessions, while
 | | Result |
 | --- | --- |
 | Browser request, sign-in or sign-out | 503 `TEMPORARILY_UNAVAILABLE` with `Retry-After`. Never a 401, which would look like an expired session |
-| API key | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances. While Redis hangs instead of refusing, some requests that arrive at the same time can get a 429 with `Retry-After`, because each holds one of the instance's four places while it waits |
+| API key or payer link | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances. While Redis hangs instead of refusing, some requests that arrive at the same time can get a 429 with `Retry-After`, because each holds one of the instance's four places while it waits |
 | Payment that was already committed | Its answer is delivered. Only the time of the session's last use is lost |
 | Events, authorization, webhooks | Not affected |
 | Redis restarts | Everyone signs in again |
 | Redis is full | Signed-in users continue until their session expires. New sessions get the 503 |
 
-Sign-in is refused because its limit slows down password guessing. An API key has 256 random bits, so its limit protects capacity and not the key, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
+Sign-in is refused because its limit slows down password guessing. An API key and a payer link have 256 random bits, so their limits protect capacity and not the secret, and refusing payments for a missing count would be the worse failure. The limit on concurrent requests always counts in one instance, because it protects that instance's processor. KaiPay waits at most half a second for each Redis command, and a request needs several. After a timeout an instance leaves Redis alone for one second, so that requests do not queue up behind a Redis that hangs.
 
 ### The address of a client
 

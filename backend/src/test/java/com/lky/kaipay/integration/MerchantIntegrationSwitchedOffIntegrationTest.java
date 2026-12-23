@@ -22,6 +22,9 @@ class MerchantIntegrationSwitchedOffIntegrationTest extends AbstractMerchantInte
 
         assertThat(get(credential, UUID.randomUUID()).statusCode()).isEqualTo(401);
         assertThat(put(credential, UUID.randomUUID(), 100).statusCode()).isEqualTo(401);
+        // Payer links are switched off too: the routes answer as if no link had ever existed.
+        assertThat(machine("GET", "/v1/checkout", CheckoutToken.create().text(), null).statusCode()).isEqualTo(404);
+        assertThat(machine("POST", "/v1/checkout/pay", CheckoutToken.create().text(), null).statusCode()).isEqualTo(404);
         assertThat(settings(shopUser).path("enabled").asBoolean()).isFalse();
         var refused = browser(HttpMethod.POST, KEYS, null, shopUser);
         assertThat(refused.getStatusCode().value()).isEqualTo(409);

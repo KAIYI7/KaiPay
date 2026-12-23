@@ -1,6 +1,6 @@
 # Languages and glossary
 
-KaiPay's merchant pages are available in English and Simplified Chinese. English is the default. The switch is on the sign-in page, on the setup page and in the top bar, and the choice stays on the device. Administrator pages are in English only.
+KaiPay's merchant pages and the payer page are available in English and Simplified Chinese. English is the default. The switch is on the sign-in page, on the setup page, on the payer page and in the top bar, and the choice stays on the device. Administrator pages are in English only.
 
 No Chinese reader has reviewed the translation yet.
 
