@@ -49,6 +49,15 @@ describe('ledger currency displays', () => {
     expect(screen.getAllByText(/payment/).length).toBeGreaterThan(0);
   });
 
+  it('shortens a long journal number in the list and shows it in full in the details', async () => {
+    const journalNumber = 'JNL-5F2A9C1B-7E3D-4A60-9B8C-D1E2F3A4B5C6';
+    mount({ ...journal(), journalNumber });
+    await screen.findByText('JNL-5F2A9C1B...');
+    expect(screen.queryByText(new RegExp(journalNumber))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect' }));
+    expect(within(screen.getByRole('dialog')).getByRole('heading', { name: `Journal ${journalNumber}` })).toBeTruthy();
+  });
+
   it('keeps the operator empty state out of merchant payment routes', async () => {
     mount();
     await screen.findByText('No financial journals found');

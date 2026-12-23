@@ -94,7 +94,8 @@ public class LedgerService {
             throw new InvalidJournalException("Journal total debit and credit amounts must be strictly positive");
         }
 
-        String journalNumber = "JNL-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        // The whole UUID: the column is unique, and 8 hex digits would repeat within tens of thousands of journals.
+        String journalNumber = "JNL-" + UUID.randomUUID().toString().toUpperCase();
 
         Journal journal = Journal.builder()
                 .journalNumber(journalNumber)
