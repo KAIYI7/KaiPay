@@ -2,7 +2,7 @@
 
 KaiPay processes simulated payments. Browser API calls require individual accounts and server-side sessions. Administrators are created only with the account command below; merchant users are created with it or [invited by an administrator](#merchant-user-invitations). There is no public signup, shared default password, anonymous payment access, or administrator impersonation of merchants.
 
-Use JDK 21. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven installation is optional. Confirm its reported Java runtime is 21, setting `JAVA_HOME` if needed. Docker must be available for the PostgreSQL/Kafka integration tests. From `backend/` on Windows PowerShell:
+Use JDK 25. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven installation is optional. Confirm its reported Java runtime is 25, setting `JAVA_HOME` if needed. Docker must be available for the PostgreSQL/Kafka integration tests. From `backend/` on Windows PowerShell:
 
 ```powershell
 .\mvnw.cmd -version

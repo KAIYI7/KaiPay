@@ -1,6 +1,6 @@
 # KaiPay engineering trade-offs
 
-This is a source-based design comparison, not a performance benchmark or a claim about the private implementations of commercial payment providers. KaiPay has no published throughput, latency, availability or compliance certification. Its current platform is Java 21 and Spring Boot 4.1.1; see [backend/pom.xml](../backend/pom.xml).
+This is a source-based design comparison, not a performance benchmark or a claim about the private implementations of commercial payment providers. KaiPay has no published throughput, latency, availability or compliance certification. Its current platform is Java 25 and Spring Boot 4.1.1; see [backend/pom.xml](../backend/pom.xml).
 
 | Area | Delivered choice | Trade-off and current limit |
 | --- | --- | --- |
