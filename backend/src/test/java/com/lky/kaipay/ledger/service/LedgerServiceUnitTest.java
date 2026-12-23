@@ -122,7 +122,7 @@ class LedgerServiceUnitTest {
             );
 
             assertThat(result).isNotNull();
-            assertThat(result.getJournalNumber()).startsWith("JNL-");
+            assertThat(result.getJournalNumber()).matches("JNL-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}");
             assertThat(result.getSourceType()).isEqualTo(JournalSourceType.PAYMENT_CAPTURE);
             assertThat(result.getSourceId()).isEqualTo(sourceId);
             assertThat(result.getEventId()).isEqualTo(eventId);

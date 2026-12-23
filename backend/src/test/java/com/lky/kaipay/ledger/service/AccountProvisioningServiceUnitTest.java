@@ -71,15 +71,15 @@ class AccountProvisioningServiceUnitTest {
         );
 
         assertThat(result).isSameAs(existing);
-        verify(accountRepository, never()).save(any());
+        verify(accountRepository, never()).insertIfAbsent(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("Should create and save new system account when not found")
+    @DisplayName("Should add a missing system account and return the stored one, whoever added it")
     void shouldCreateNewSystemAccount() {
+        Account stored = Account.builder().id(UUID.randomUUID()).currency("MYR").build();
         when(accountRepository.findByAccountNumber(AccountProvisioningService.SYS_CUSTOMER_RECEIVABLE_ACC))
-                .thenReturn(Optional.empty());
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+                .thenReturn(Optional.empty(), Optional.of(stored));
 
         Account result = accountProvisioningService.getOrCreateSystemAccount(
                 AccountProvisioningService.SYS_CUSTOMER_RECEIVABLE_ACC,
@@ -88,12 +88,9 @@ class AccountProvisioningServiceUnitTest {
                 "MYR"
         );
 
-        assertThat(result.getAccountNumber()).isEqualTo(AccountProvisioningService.SYS_CUSTOMER_RECEIVABLE_ACC);
-        assertThat(result.getAccountName()).isEqualTo("Customer Funds Receivable");
-        assertThat(result.getAccountType()).isEqualTo(AccountType.ASSET);
-        assertThat(result.getCurrency()).isEqualTo("MYR");
-        assertThat(result.getMerchant()).isNull();
-        verify(accountRepository).save(any(Account.class));
+        assertThat(result).isSameAs(stored);
+        verify(accountRepository).insertIfAbsent(null, AccountProvisioningService.SYS_CUSTOMER_RECEIVABLE_ACC,
+                "Customer Funds Receivable", "ASSET", "MYR");
     }
 
     @Test
@@ -114,25 +111,34 @@ class AccountProvisioningServiceUnitTest {
         Account result = accountProvisioningService.getOrCreateMerchantAccount(merchant, AccountType.LIABILITY, "MYR");
 
         assertThat(result).isSameAs(existing);
-        verify(accountRepository, never()).save(any());
+        verify(accountRepository, never()).insertIfAbsent(any(), any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("Should create and save new merchant account when not found")
+    @DisplayName("Should add a missing merchant account and return the stored one, whoever added it")
     void shouldCreateNewMerchantAccount() {
+        Account stored = Account.builder().id(UUID.randomUUID()).merchant(merchant).currency("MYR").build();
         when(accountRepository.findByMerchantIdAndAccountType(merchant.getId(), AccountType.LIABILITY))
-                .thenReturn(Optional.empty());
+                .thenReturn(Optional.empty(), Optional.of(stored));
         when(merchantRepository.findById(merchant.getId())).thenReturn(Optional.of(merchant));
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Account result = accountProvisioningService.getOrCreateMerchantAccount(merchant, AccountType.LIABILITY, "MYR");
 
-        assertThat(result.getAccountNumber()).isEqualTo("2000-MERCHANT-" + merchant.getId() + "-LIABILITY");
-        assertThat(result.getAccountName()).isEqualTo("Test Merchant LIABILITY Account");
-        assertThat(result.getAccountType()).isEqualTo(AccountType.LIABILITY);
-        assertThat(result.getCurrency()).isEqualTo("MYR");
-        assertThat(result.getMerchant()).isEqualTo(merchant);
-        verify(accountRepository).save(any(Account.class));
+        assertThat(result).isSameAs(stored);
+        verify(accountRepository).insertIfAbsent(merchant.getId(), "2000-MERCHANT-" + merchant.getId() + "-LIABILITY",
+                "Test Merchant LIABILITY Account", "LIABILITY", "MYR");
+    }
+
+    @Test
+    @DisplayName("Should refuse a merchant account number that another owner's account holds")
+    void shouldRefuseMerchantAccountNumberHeldByAnotherOwner() {
+        when(accountRepository.findByMerchantIdAndAccountType(merchant.getId(), AccountType.LIABILITY))
+                .thenReturn(Optional.empty());
+        when(merchantRepository.findById(merchant.getId())).thenReturn(Optional.of(merchant));
+
+        assertThatThrownBy(() -> accountProvisioningService.getOrCreateMerchantAccount(merchant, AccountType.LIABILITY, "MYR"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(accountRepository, never()).findByAccountNumber(any());
     }
 
     @Test

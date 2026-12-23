@@ -17,7 +17,6 @@ import com.lky.kaipay.payout.domain.UnpaidJournal;
 import com.lky.kaipay.payout.repository.PayoutItemRepository;
 import com.lky.kaipay.payout.repository.PayoutRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -249,12 +248,8 @@ public class PayoutService {
         }
     }
 
-    /** Provision the system account once, outside the per-merchant transactions, tolerating a concurrent creator. */
+    /** Provision the system account outside the per-merchant transactions, so other payouts never wait for one of them. */
     private void ensureInTransitAccount() {
-        try {
-            transactions.executeWithoutResult(status -> ledgerService.payoutsInTransit());
-        } catch (DataIntegrityViolationException concurrentCreate) {
-            transactions.executeWithoutResult(status -> ledgerService.payoutsInTransit());
-        }
+        transactions.executeWithoutResult(status -> ledgerService.payoutsInTransit());
     }
 }

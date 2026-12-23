@@ -63,37 +63,6 @@ class PayoutConcurrencyIntegrationTest extends AbstractPayoutIntegrationTest {
         return holder;
     }
 
-    private static int backendPid(Connection connection) throws Exception {
-        try (var statement = connection.createStatement(); var result = statement.executeQuery("SELECT pg_backend_pid()")) {
-            result.next();
-            return result.getInt(1);
-        }
-    }
-
-    /** Backends waiting on this one, directly or behind another waiter (row-lock waiters queue on each other). */
-    private long blockedBy(int pid) {
-        return jdbc.queryForObject("WITH RECURSIVE waiting(pid) AS ("
-                + " SELECT a.pid FROM pg_stat_activity a WHERE ? = ANY (pg_blocking_pids(a.pid))"
-                + " UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid = ANY (pg_blocking_pids(a.pid))"
-                + ") SELECT count(*) FROM waiting", Long.class, pid);
-    }
-
-    /** Waits, bounded, until the given number of backends are blocked by the holder's connection. */
-    private void awaitLockWaiters(int expected, Connection holder, List<? extends Future<?>> competitors) throws Exception {
-        int holderPid = backendPid(holder);
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-        while (System.nanoTime() < deadline) {
-            if (blockedBy(holderPid) >= expected) {
-                return;
-            }
-            for (Future<?> competitor : competitors) {
-                assertThat(competitor.isDone()).as("a competitor finished without waiting for the held lock").isFalse();
-            }
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
-        }
-        throw new AssertionError("Competitors never blocked on the held lock");
-    }
-
     private UUID liabilityAccount(Merchant merchant) {
         return jdbc.queryForObject("SELECT id FROM accounts WHERE merchant_id = ? AND account_type = 'LIABILITY'",
                 UUID.class, merchant.getId());
@@ -181,7 +150,7 @@ class PayoutConcurrencyIntegrationTest extends AbstractPayoutIntegrationTest {
     }
 
     @Test
-    void concurrentRunsThatBothCreateTheInTransitAccountRetryAndSucceed() throws Exception {
+    void concurrentRunsThatBothNeedTheInTransitAccountShareIt() throws Exception {
         Merchant merchant = merchant("Race in-transit account");
         capture(merchant, 10_000, T0.plusSeconds(10));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE account_number = ?", Long.class, IN_TRANSIT)).isZero();

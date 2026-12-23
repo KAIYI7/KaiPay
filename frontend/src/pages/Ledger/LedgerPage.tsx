@@ -401,7 +401,7 @@ const LedgerExplorer: React.FC = () => {
                     >
                       <td className="px-4 py-3 text-slate-200">
                         <div className="flex items-center gap-1.5 font-semibold text-emerald-400">
-                          <span>{journal.journalNumber}</span>
+                          <span>{truncateId(journal.journalNumber, 12)}</span>
                           <CopyButton text={journal.journalNumber} />
                         </div>
                       </td>

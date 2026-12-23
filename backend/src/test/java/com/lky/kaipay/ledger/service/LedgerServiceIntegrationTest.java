@@ -27,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
@@ -34,6 +35,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 @DisplayName("LedgerService Integration Tests")
 class LedgerServiceIntegrationTest extends AbstractPostgresIntegrationTest {
@@ -279,5 +282,41 @@ class LedgerServiceIntegrationTest extends AbstractPostgresIntegrationTest {
         Account mchAcc1 = accountProvisioningService.getOrCreateMerchantAccount(merchant, AccountType.LIABILITY, "MYR");
         Account mchAcc2 = accountProvisioningService.getOrCreateMerchantAccount(merchant, AccountType.LIABILITY, "MYR");
         assertThat(mchAcc1.getId()).isEqualTo(mchAcc2.getId());
+    }
+
+    @Test
+    @DisplayName("Journals whose random numbers begin with the same 32 bits do not collide")
+    void testJournalNumbersUseTheWholeRandomValue() {
+        Payment first = capturedPayment(10000L);
+        Payment second = capturedPayment(5000L);
+
+        Journal one;
+        Journal two;
+        try (MockedStatic<UUID> uuids = mockStatic(UUID.class, CALLS_REAL_METHODS)) {
+            // Still random and unique, so row ids and event ids are unaffected: only the first 8 hex digits repeat.
+            uuids.when(UUID::randomUUID).thenAnswer(invocation -> {
+                UUID random = (UUID) invocation.callRealMethod();
+                return new UUID(0x1234ABCDL << 32 | random.getMostSignificantBits() & 0xFFFFFFFFL, random.getLeastSignificantBits());
+            });
+            one = ledgerService.recordPaymentCapture(first, UUID.randomUUID());
+            two = ledgerService.recordPaymentCapture(second, UUID.randomUUID());
+        }
+
+        assertThat(List.of(one.getJournalNumber(), two.getJournalNumber())).doesNotHaveDuplicates()
+                .allMatch(number -> number.startsWith("JNL-1234ABCD"));
+        assertThat(journalRepository.count()).isEqualTo(2);
+    }
+
+    private Payment capturedPayment(long amountCents) {
+        return paymentRepository.save(
+                Payment.builder()
+                        .merchant(merchant)
+                        .customer(customer)
+                        .amountCents(amountCents)
+                        .currency("MYR")
+                        .status(PaymentStatus.CAPTURED)
+                        .idempotencyKey("idem_" + UUID.randomUUID())
+                        .build()
+        );
     }
 }
