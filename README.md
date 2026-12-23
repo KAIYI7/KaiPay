@@ -32,6 +32,12 @@ A captioned screen recording (excerpts, cuts marked) of the [experimental notifi
 
 The notification remains unverified evidence: it does not prove settlement, payer identity or intent, the named diner in the test meal did not pay, and SettleTable balances stay unchanged. KaiPay does not move or hold any money.
 
+**4. [KaiPay × SettleTable: From Invitation to First Payment (2:01)](https://youtu.be/RmRTkgyOd9A)**
+
+A narrated walkthrough of [merchant onboarding](docs/merchant-onboarding.md) and a merchant's own integration. An administrator invites a user, who applies for a merchant; one administrator reviews the application and a second one approves it. The merchant then creates an API key, connects SettleTable through an approved callback address, and receives its first signed payment result while its page is closed. A second payment shows a retry after an outage.
+
+All payments are simulated and both apps run on one laptop; no real funds are moved. Codes and secrets are hidden. Waiting times are cut, and sign-ins, SettleTable's settings, entering the bill, restarting KaiPay and the outage before the last step are off camera.
+
 ---
 
 ## 1. Project Overview
