@@ -101,8 +101,67 @@ The retained key is `int1:<integrationId>:<clientReference>`. Equivalent request
 
 Errors contain `success:false`, numeric `status`, stable `code` and a sanitized `message`. The browser API has [its own codes](error-codes.md). Network uncertainty must be recovered with GET or an explicit identical PUT; never generate a fresh reference to bypass it. After a database restore, disable writes until both sides' retained identities and namespace have been reconciled. A 404 cannot establish that a payment never existed after history loss.
 
+## Payer checkout
+
+Instead of creating a payment itself, the merchant's server can ask for a private link. A payer opens it without an account, sees the merchant, the amount and a reference, and presses **Pay**. Only then does the payment exist. It is the same simulated authorization that `PUT /v1/integrations/payments/{clientReference}` would have created, with the same reference, events and callback. **No real money moves, and the page asks for no card, wallet, bank or personal details.**
+
+It is off by default and runs on one computer only. To switch it on, start the backend [by hand](../README.md#8-running-the-project) with the `local` profile, `--kaipay.integrations.merchant-managed=true` and `--kaipay.checkout.page-origin=http://localhost:28081`. The value must be exactly `http://localhost:<port>` of the frontend and also be listed in `kaipay.security.allowed-origins`, as it is in the local profile. The backend must listen on a loopback address. Anything else stops the start. The demo launcher has no option for it yet.
+
+### The merchant's server
+
+`PUT /v1/integrations/checkouts/{clientReference}` takes the same credential, reference and body as the payment route, and counts towards the same limits.
+
+```json
+{
+  "success": true,
+  "data": {
+    "clientReference": "27b7b67c-4b28-5980-9590-323b95d1fe33",
+    "amountCents": 4800,
+    "currency": "MYR",
+    "checkoutUrl": "http://localhost:28081/pay#<43 characters>",
+    "expiresAt": "2026-12-23T12:30:00Z",
+    "payment": null,
+    "simulation": true
+  }
+}
+```
+
+| Situation | Answer |
+| --- | --- |
+| New reference | 200 with a link that can be paid for 30 minutes |
+| Same reference and amount, not paid | 200 with a **new** link and 30 new minutes. The earlier link stops working. |
+| The payment exists | 200 with `checkoutUrl` and `expiresAt` null, and `payment` as the GET of the payment returns it |
+| Another amount than the checkout or the payment has | 409 `IDEMPOTENCY_CONFLICT` |
+| Switched off, or an operator binding | 404 `CHECKOUT_UNAVAILABLE` |
+
+- Ask for a link when a payer wants to pay, not in advance, and send the payer there at once. Don't store or log the link: whoever has it can see the amount and press Pay.
+- KaiPay keeps only the SHA-256 of the link's 32 random bytes, so it can't show a link again.
+- The link never tells the merchant's server anything. Read the result with `GET /v1/integrations/payments/{clientReference}` or receive the [signed callback](webhooks.md#callbacks-to-your-own-computer). A 404 there means that nobody has pressed Pay yet.
+- `PUT /v1/integrations/payments/{clientReference}` still works for a reference with a checkout. Whoever comes first creates the one payment, and the other gets that same payment, or 409 if the amounts differ.
+- Pressing Pay shows that somebody had the link. It does not prove who it was.
+
+### The payer's page
+
+The page is at `/pay` of the frontend and uses two routes of its own. They accept only `Authorization: Bearer <token>`, the part of the link after `#`.
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/checkout` | `state`, `merchantName`, `amountCents`, `currency`, the first part of the `reference`, `expiresAt`, `secondsLeft`, `changedAt` and `simulation` |
+| `POST /v1/checkout/pay`, no body | The same, after creating the payment. If it exists already, its status. Never a second payment. |
+
+`state` is `READY`, `PROCESSING`, `APPROVED`, `DECLINED` or `FAILED`, or `EXPIRED`, `CLOSED` or `AMOUNT_CHANGED` when nothing can be paid with this link. An existing payment is always shown first, also when the link has expired or the merchant was suspended since. The result stays visible until 24 hours after the link expired.
+
+| HTTP | `code` | Meaning |
+| --- | --- | --- |
+| 404 | `CHECKOUT_NOT_FOUND` | Unknown, replaced or long-expired link, or the feature is off. All look the same. |
+| 409 | `CHECKOUT_EXPIRED` | The 30 minutes are over and nothing was paid |
+| 409 | `CHECKOUT_CLOSED` | The merchant is not active or all its keys are revoked, so nothing was paid. Also when the reference needs operator recovery. |
+| 409 | `CHECKOUT_AMOUNT_CHANGED` | A payment with another amount exists for this reference |
+| 429 | `RATE_LIMITED` | Honor `Retry-After` |
+| 503 | `TEMPORARILY_UNAVAILABLE` | Read the status before pressing Pay again |
+
 ## Security and operational bounds
 
-A separate stateless security chain accepts only these two methods and loads/saves no browser session context. Cookie and Origin headers are rejected; there is no browser CORS access. Machine credentials cannot borrow browser authority or call list, capture/refund, ledger, diagnostics, webhook or reconciliation APIs. Browser sessions alone cannot call this API.
+A separate stateless security chain accepts only `PUT` and `GET` for payments and `PUT` for checkouts, and loads/saves no browser session context. Cookie and Origin headers are rejected; there is no browser CORS access. Machine credentials cannot borrow browser authority or call list, capture/refund, ledger, diagnostics, webhook or reconciliation APIs. Browser sessions alone cannot call this API.
 
 Per-process admission allows 30 PUT and 120 GET requests per binding per minute, four simultaneous machine requests, 240 admitted requests per peer per minute and 2,000 total, with at most 4,096 retained peer budgets. Limits reset on restart and are not a distributed quota. Snapshot queries have a two-second database statement timeout. Apply normal ingress connection/body time bounds before any separately authorized hosting. Poll with a bounded schedule, stop after terminal outcomes and distinguish stale observations from new evidence. Keep payment/simulator identities and namespace together for retention and recovery; do not purge/reuse reference keys.

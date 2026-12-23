@@ -49,6 +49,18 @@ The [synthetic authorization API](integration-api.md) has its own stateless secu
 
 An unknown, wrong or revoked key gets the same 401. A key of a merchant that is not active gets 403, and 503 means that KaiPay could not check the key. The key table holds hashes, never credentials; the log names the key ID, merchant and account of each creation and revocation.
 
+## Payer links
+
+The [payer's page](integration-api.md#payer-checkout) is the only part of KaiPay that shows and starts a payment without an account. It is off by default, and startup refuses it unless the backend uses the `local` profile and a loopback address.
+
+- A link has 32 random bytes. KaiPay stores only their SHA-256, for one reference and amount. They stand after the `#`, so the browser sends them to no server when it opens the page, and in no `Referer`. The page then sends them as a header to its own origin.
+- **Whoever has the link can use it.** They see the merchant's name, the amount, the start of the reference and the result, and can press Pay for 30 minutes. They can't see an ID, a customer or another payment. The link stays in the browser's history. This is acceptable for simulated payments on one computer; review it before any other use.
+- The two routes have their own stateless security chain. It never uses, changes or ends a session, so a merchant signed in on the same browser stays signed in, and a cookie gives a payer nothing. The page starts no sign-in code and sends no cookies. A link opens no other route.
+- `localhost` is required instead of `127.0.0.1`. Browsers share cookies between all ports of a host, so a page at `127.0.0.1` would also receive the cookies of a merchant's own site there.
+- Suspending the merchant or revoking all its keys stops open links at once. A result stays visible.
+- Each backend process admits 240 requests a minute per address and 2,000 in total, four at a time. Behind the development server all payers share one address.
+- The development server sends `X-Frame-Options: DENY`, so no other site can put the page in a frame, and `Referrer-Policy: no-referrer`. A real host would also need a content security policy.
+
 ## Callback addresses
 
 A [callback](webhooks.md#callbacks-to-your-own-computer) makes the server send requests to an address that a user typed, so it is limited in several ways:

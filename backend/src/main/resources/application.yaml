@@ -106,6 +106,10 @@ kaipay:
     enabled: false
     # Accept API keys that merchant users create in the portal. Independent of the operator's bindings above.
     merchant-managed: false
+  checkout:
+    # Where payers open a merchant's link, exactly http://localhost:<port>. Empty: no links and no payer page.
+    # Needs the local profile, merchant-managed keys, and the same address in security.allowed-origins.
+    page-origin: ""
   webhooks:
     # Nonlocal activation is unavailable until separately verified ownership and network egress controls.
     # local-demo sends to approved callbacks on this computer only; it needs the local profile and the origins below.

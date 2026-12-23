@@ -35,6 +35,7 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
 
     @DynamicPropertySource static void switches(DynamicPropertyRegistry registry) {
         registry.add("kaipay.integrations.merchant-managed", () -> true);
+        registry.add("kaipay.checkout.page-origin", () -> "http://localhost:28081");
         RECEIVER.configure(registry);
     }
 
@@ -48,6 +49,7 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
         String payments = "(SELECT id FROM payments WHERE merchant_id IN (SELECT merchant_id FROM merchant_integrations))";
         jdbc.update("DELETE FROM consumed_events WHERE payment_id IN " + payments);
         jdbc.update("DELETE FROM simulated_authorization_operations WHERE payment_id IN " + payments);
+        jdbc.update("DELETE FROM integration_checkouts");
         jdbc.update("DELETE FROM merchant_integration_keys");
         jdbc.update("DELETE FROM merchant_integrations");
     }
@@ -94,6 +96,34 @@ class OnboardedIntegrationFlowIntegrationTest extends AbstractOnboardingIntegrat
         String payment = mapper.readTree(created.body()).path("data").path("paymentId").asText();
         assertThat(event.json().path("data")).isEqualTo(mapper.readTree("{\"payment_id\":\"" + payment
                 + "\",\"amount_cents\":863,\"currency\":\"MYR\",\"status\":\"AUTHORIZED\"}"));
+
+        // The same with a payer in between: nothing exists or is sent until Pay.
+        String reference = UUID.randomUUID().toString();
+        var opened = machine("PUT", "/v1/integrations/checkouts/" + reference, credential, "{\"amountCents\":4800,\"currency\":\"MYR\"}");
+        assertThat(opened.statusCode()).as(opened.body()).isEqualTo(200);
+        String token = mapper.readTree(opened.body()).path("data").path("checkoutUrl").asText().split("#")[1];
+        assertThat(payer("GET", "", token).path("state").asText()).isEqualTo("READY");
+        publisher.publishPendingEvents();
+        assertThat(machine("GET", "/v1/integrations/payments/" + reference, credential, null).statusCode()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payments WHERE merchant_id = ?::uuid", Long.class, merchant)).isEqualTo(1);
+        assertThat(RECEIVER.events()).hasSize(1);
+
+        assertThat(payer("POST", "/pay", token).path("state").asText()).isEqualTo("PROCESSING");
+        await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+            publisher.publishPendingEvents();
+            assertThat(payer("GET", "", token).path("state").asText()).isEqualTo("APPROVED");
+        });
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(RECEIVER.events()).hasSize(2));
+        var paid = mapper.readTree(machine("GET", "/v1/integrations/payments/" + reference, credential, null).body()).path("data");
+        assertThat(paid.path("status").asText()).isEqualTo("AUTHORIZED");
+        assertThat(RECEIVER.events().getLast().genuine()).isTrue();
+        assertThat(RECEIVER.events().getLast().json().path("data").path("payment_id")).isEqualTo(paid.path("paymentId"));
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode payer(String method, String path, String token) throws Exception {
+        var answer = machine(method, "/v1/checkout" + path, token, null);
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        return mapper.readTree(answer.body()).path("data");
     }
 
     private ResponseEntity<String> accept(String username, String code, String password) {

@@ -15,7 +15,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 - A code keeps its meaning and its one HTTP status. New codes can be added, so treat an unknown code by its status.
 - A code never tells more than the message does. Signing in with a wrong password, with an unknown name or to a disabled account gives the same `UNAUTHORIZED` as a missing session. Every mismatch of username and setup code gives `INVITATION_REFUSED`.
-- The [integration API](integration-api.md) under `/v1/integrations` has its own error format and codes. A browser API request that carries an integration key is also refused in that format.
+- The [integration API](integration-api.md) under `/v1/integrations` and the [payer's routes](integration-api.md#the-payers-page) under `/v1/checkout` have their own error format and codes. A browser API request that carries an integration key is also refused in that format.
 - Two kinds of answer have no code: a browser request from an origin that is not allowed gets a plain-text 403, and an answer that KaiPay did not write, for example from a proxy, may have no body.
 
 [ErrorCode](../backend/src/main/java/com/lky/kaipay/common/exception/ErrorCode.java) is the source of this list. [A test](../backend/src/test/java/com/lky/kaipay/common/api/ErrorCodeContractUnitTest.java) fails if the two differ.

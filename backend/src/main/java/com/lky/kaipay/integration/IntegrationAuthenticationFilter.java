@@ -53,7 +53,8 @@ final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
                 throw new IntegrationFailure(401, "UNAUTHORIZED");
             }
             var binding = authenticate(request);
-            if (!request.getRequestURI().matches("/v1/integrations/payments/[^/]+")
+            String resource = "GET".equals(request.getMethod()) ? "payments" : "(?:payments|checkouts)";
+            if (!request.getRequestURI().matches("/v1/integrations/" + resource + "/[^/]+")
                     || !("PUT".equals(request.getMethod()) || "GET".equals(request.getMethod()))) {
                 throw new IntegrationFailure(403, "FORBIDDEN");
             }
