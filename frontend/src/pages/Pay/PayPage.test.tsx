@@ -368,7 +368,7 @@ it('speaks Chinese when chosen, with the same amount', async () => {
   await open();
   expect(document.title).toBe('使用 KaiPay 支付（模拟）');
   expect(payButton()!.textContent).toMatch(/^支付 RM.48\.00 · 模拟$/);
-  expect(status()).toBe('尚未支付任何款项。');
+  expect(status()).toBe('尚未收到任何支付。');
   fireEvent.change(screen.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
   expect(status()).toBe('No payment has arrived yet.');
   expect(calls('GET')).toBe(1);
