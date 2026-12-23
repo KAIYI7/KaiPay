@@ -63,7 +63,7 @@ describe('the payer page', () => {
     expect(screen.getByText('27b7b67c')).toBeTruthy();
     expect(screen.getByText('Link valid for 24:10')).toBeTruthy();
     expect(screen.getByText(/SIMULATED CHECKOUT/)).toBeTruthy();
-    expect(status()).toBe('Nothing has been paid yet.');
+    expect(status()).toBe('No payment has arrived yet.');
     expect(document.title).toBe('Pay with KaiPay (simulated)');
     expect(document.querySelectorAll('input, textarea, form')).toHaveLength(0);
     expect(usable()).toBe(true);
@@ -223,7 +223,7 @@ describe('the payer page', () => {
     expect(status()).toBe('KaiPay is busy. Trying again…');
     expect(usable()).toBe(false);
     await settle(5000);
-    expect(status(), 'it never reached a payment').toBe('Nothing has been paid yet.');
+    expect(status(), 'it never reached a payment').toBe('No payment has arrived yet.');
     expect(usable()).toBe(true);
   });
 
@@ -370,6 +370,6 @@ it('speaks Chinese when chosen, with the same amount', async () => {
   expect(payButton()!.textContent).toMatch(/^支付 RM.48\.00 · 模拟$/);
   expect(status()).toBe('尚未支付任何款项。');
   fireEvent.change(screen.getByRole('combobox', { name: '语言' }), { target: { value: 'en' } });
-  expect(status()).toBe('Nothing has been paid yet.');
+  expect(status()).toBe('No payment has arrived yet.');
   expect(calls('GET')).toBe(1);
 });

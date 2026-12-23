@@ -292,7 +292,7 @@ export const en = {
   pay: {
     documentTitle: 'Pay with KaiPay (simulated)',
     checking: 'Checking this simulated payment…',
-    ready: 'Nothing has been paid yet.',
+    ready: 'No payment has arrived yet.',
     reference: 'Reference',
     copyReference: 'Copy the reference',
     timeLeft: (time: string) => `Link valid for ${time}`,

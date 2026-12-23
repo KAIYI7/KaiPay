@@ -288,7 +288,7 @@ export const zhCN: Messages = {
   pay: {
     documentTitle: '使用 KaiPay 支付（模拟）',
     checking: '正在查询这笔模拟支付…',
-    ready: '尚未支付任何款项。',
+    ready: '尚未收到任何支付。',
     reference: '参考号',
     copyReference: '复制参考号',
     timeLeft: (time) => `链接有效时间剩余 ${time}`,
