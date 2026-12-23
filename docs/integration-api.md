@@ -137,7 +137,7 @@ It is off by default and runs on one computer only. To switch it on, start the b
 
 - Ask for a link when a payer wants to pay, not in advance, and send the payer there at once. Don't store or log the link: whoever has it can see the amount and press Pay.
 - KaiPay keeps only the SHA-256 of the link's 32 random bytes, so it can't show a link again.
-- The link never tells the merchant's server anything. Read the result with `GET /v1/integrations/payments/{clientReference}` or receive the [signed callback](webhooks.md#callbacks-to-your-own-computer). A 404 there means that nobody has pressed Pay yet.
+- The link never tells the merchant's server anything. Read the result with `GET /v1/integrations/payments/{clientReference}` or receive the [signed callback](webhooks.md#callbacks-to-your-own-computer). A 404 there means that no payment has arrived yet.
 - `PUT /v1/integrations/payments/{clientReference}` still works for a reference with a checkout. Whoever comes first creates the one payment, and the other gets that same payment, or 409 if the amounts differ.
 - Pressing Pay shows that somebody had the link. It does not prove who it was.
 

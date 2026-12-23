@@ -236,7 +236,6 @@ describe('the payer page', () => {
     expect(status()).toBe('Still processing (simulated). You can go back; the merchant gets the result.');
     await settle(60_000);
     expect(calls('GET')).toBe(1 + 14);
-    reads = [ok(view('APPROVED'))];
     const answer = later();
     reads = [new Error('away for a moment'), answer.promise];
     const again = screen.getByRole('button', { name: 'Check again' });

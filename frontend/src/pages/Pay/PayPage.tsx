@@ -51,7 +51,7 @@ function PayLink({ token }: { token: string }) {
   const { t, formatDate } = useLanguage();
   const [phase, setPhase] = useState<Phase>('checking');
   const [view, setView] = useState<CheckoutView | null>(null);
-  /** A press of Pay got no answer, and no payment has been seen since. It may still arrive. */
+  /** A press of Pay got no answer, so a payment may still arrive. */
   const [unanswered, setUnanswered] = useState(false);
   const [slow, setSlow] = useState(false);
   const [left, setLeft] = useState(0);
