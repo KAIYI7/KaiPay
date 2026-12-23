@@ -42,7 +42,7 @@ All payments are simulated and both apps run on one laptop; no real funds are mo
 
 ## 1. Project Overview
 
-KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
+KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. Merchants' servers use API keys, and a payer can use a [private link](docs/integration-api.md#payer-checkout) without an account; both are off by default. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
 
 **Current availability:** a supervised local demonstration has exercised merchant payment/capture/refund flows, role boundaries and stored authorization reports. There is no hosted public demo; Oracle hosting is postponed. External webhook delivery remains disabled. This project does not move real money, integrate with a bank, or establish throughput, availability or security-certification guarantees.
 
@@ -56,7 +56,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Signed webhooks | Durable signed notifications, callbacks that merchants set up and administrators approve, and merchant history; delivery is off by default and possible only to servers on the same computer | [Webhook contract](docs/webhooks.md) |
 | Payer checkout | A merchant's server asks for a private link; a payer without an account opens it and presses Pay. Simulated money, no payment details, off by default, on the same computer only | [Payer checkout](docs/integration-api.md#payer-checkout) |
 | Authorization reconciliation | Manual operator-created, stored reports; merchant/admin read-only views | [Reconciliation contract](docs/reconciliation.md) |
-| Languages | Merchant pages in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
+| Languages | Merchant pages and the payer page in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
 For a first visit, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).

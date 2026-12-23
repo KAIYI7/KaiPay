@@ -23,8 +23,9 @@ final class IntegrationErrors {
             case "NOT_FOUND" -> "Simulation reference not found";
             case "CHECKOUT_UNAVAILABLE" -> "Payer checkout is not available for this integration";
             case "CHECKOUT_NOT_FOUND" -> "This link does not work";
-            case "CHECKOUT_EXPIRED" -> "This link has expired and nothing was paid";
-            case "CHECKOUT_CLOSED" -> "The merchant cannot take payments now and nothing was paid";
+            case "CHECKOUT_EXPIRED" -> "This link has expired and no payment has arrived";
+            case "CHECKOUT_CLOSED" -> "The merchant cannot take payments now and no payment has arrived";
+            case "CHECKOUT_UNCLEAR" -> "It is not certain whether this was paid; the merchant has to ask the operator";
             case "CHECKOUT_AMOUNT_CHANGED" -> "The merchant changed this payment";
             case "IDEMPOTENCY_CONFLICT" -> "Reference already has a different immutable request";
             case "RECOVERY_REQUIRED" -> "Retained identity requires operator recovery";

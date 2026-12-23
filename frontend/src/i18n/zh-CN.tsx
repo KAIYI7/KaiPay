@@ -303,14 +303,15 @@ export const zhCN: Messages = {
     method: '支付方式',
     close: '您可以关闭此页面并返回商户。',
     gone: '此链接已失效。',
-    goneHelp: '如果您已经支付，商户会有结果。请返回商户。',
+    goneHelp: '如果您已经支付，商户那边会有结果。请返回商户。',
     outcomes: {
       approved: { title: '模拟支付已批准。', help: '没有真实资金流动。' },
       declined: { title: '模拟支付被拒绝。', help: '请返回商户。' },
       failed: { title: '模拟支付失败。', help: '请返回商户。' },
-      expired: { title: '此链接已过期。', help: '没有支付任何款项。请返回商户获取新的链接。' },
-      closed: { title: '此商户目前无法收款。', help: '没有支付任何款项。' },
+      expired: { title: '此链接已过期。', help: '尚未收到任何支付。请返回商户获取新的链接。' },
+      closed: { title: '此商户目前无法收款。', help: '尚未收到任何支付。' },
       amountChanged: { title: '商户更改了这笔支付。', help: '请返回商户。' },
+      unclear: { title: 'KaiPay 无法确定是否已经支付。', help: '请返回商户；在商户查清之前，请不要再次支付。' },
     },
   },
   checkout: {

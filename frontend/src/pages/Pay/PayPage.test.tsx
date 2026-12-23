@@ -93,8 +93,9 @@ describe('the payer page', () => {
   it.each([
     ['DECLINED', 'Simulated payment declined.Go back to the merchant.'],
     ['FAILED', 'Simulated payment failed.Go back to the merchant.'],
-    ['EXPIRED', 'This link has expired.Nothing was paid. Go back to the merchant for a new one.'],
-    ['CLOSED', "This merchant can't take payments now.Nothing was paid."],
+    ['EXPIRED', 'This link has expired.No payment has arrived. Go back to the merchant for a new one.'],
+    ['CLOSED', "This merchant can't take payments now.No payment has arrived."],
+    ['UNCLEAR', "KaiPay is not certain whether this was paid.Go back to the merchant and don't pay again until they have checked."],
     ['AMOUNT_CHANGED', 'The merchant changed this payment.Go back to the merchant.'],
   ] as const)('shows %s with amount and reference, and no Pay', async (state, text) => {
     reads = [ok(view(state, { secondsLeft: 0 }))];
@@ -109,7 +110,7 @@ describe('the payer page', () => {
   });
 
   it.each([['CHECKOUT_EXPIRED', 'This link has expired.'], ['CHECKOUT_CLOSED', "This merchant can't take payments now."],
-    ['CHECKOUT_AMOUNT_CHANGED', 'The merchant changed this payment.']])('takes %s as the answer to Pay', async (code, text) => {
+    ['CHECKOUT_AMOUNT_CHANGED', 'The merchant changed this payment.'], ['CHECKOUT_UNCLEAR', 'KaiPay is not certain']])('takes %s as the answer to Pay', async (code, text) => {
     pays = [refused(409, code)];
     await open();
     await pressPay();
@@ -176,6 +177,28 @@ describe('the payer page', () => {
     expect(status(), 'it had arrived').toContain('approved');
   });
 
+  it('does not say that no payment arrived while a press without an answer may still arrive', async () => {
+    pays = [new Error('connection lost')];
+    reads = [ok(view()), ok(view('EXPIRED')), ok(view('CLOSED')), ok(view('APPROVED'))];
+    await open();
+    await pressPay();
+    expect(status()).toContain("We don't know yet");
+    await settle(2000);
+    expect(status()).toContain("We don't know yet");
+    expect(usable()).toBe(false);
+    await settle(2000);
+    expect(status(), 'it arrived late').toContain('approved');
+    cleanup();
+    reads = [ok(view()), ok(view('EXPIRED'))];
+    await open();
+    await pressPay();
+    await settle(28_000);
+    expect(status()).toBe('This link has expired.If you already paid, the merchant has the result. Go back to the merchant.');
+    const asked = calls('GET');
+    await settle(60_000);
+    expect(calls('GET')).toBe(asked);
+  });
+
   it('gives up on an answer that never comes', async () => {
     fetched.mockImplementation((_path: string, init: RequestInit) => new Promise((_, reject) => {
       init.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
@@ -214,8 +237,17 @@ describe('the payer page', () => {
     await settle(60_000);
     expect(calls('GET')).toBe(1 + 14);
     reads = [ok(view('APPROVED'))];
-    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    const answer = later();
+    reads = [new Error('away for a moment'), answer.promise];
+    const again = screen.getByRole('button', { name: 'Check again' });
+    again.focus();
+    fireEvent.click(again);
     await settle();
+    expect(status()).toBe('KaiPay is busy. Trying again…');
+    expect(screen.getByRole('button', { name: 'Processing (simulated)…' }), 'never Pay beside a payment').toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('status'));
+    answer.answer(ok(view('APPROVED')));
+    await settle(2000);
     expect(status()).toContain('approved');
   });
 
@@ -266,8 +298,10 @@ describe('the time left', () => {
     cleanup();
     reads = [ok(view('READY', { secondsLeft: 3 })), ok(view('EXPIRED', { secondsLeft: 0 }))];
     await open();
+    payButton()!.focus();
     await settle(3000);
     expect(status()).toContain('expired');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
   });
 });
 
@@ -314,6 +348,19 @@ describe('the link', () => {
     act(() => { window.dispatchEvent(new Event('pageshow')); });
     await settle();
     expect(calls('GET'), 'an ordinary load asks once').toBe(2);
+  });
+  it('restored while Pay was on its way remembers that no answer came', async () => {
+    pays = [later().promise];
+    reads = [ok(view()), ok(view('EXPIRED')), ok(view('PROCESSING'))];
+    await open();
+    await pressPay();
+    const restored = new Event('pageshow');
+    Object.defineProperty(restored, 'persisted', { value: true });
+    act(() => { window.dispatchEvent(restored); });
+    await settle();
+    expect(status()).toContain("We don't know yet");
+    await settle(2000);
+    expect(status()).toBe('Processing (simulated)…');
   });
 });
 

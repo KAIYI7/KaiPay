@@ -132,6 +132,7 @@ It is off by default and runs on one computer only. To switch it on, start the b
 | Same reference and amount, not paid | 200 with a **new** link and 30 new minutes. The earlier link stops working. |
 | The payment exists | 200 with `checkoutUrl` and `expiresAt` null, and `payment` as the GET of the payment returns it |
 | Another amount than the checkout or the payment has | 409 `IDEMPOTENCY_CONFLICT` |
+| The reference needs operator recovery | 409 `RECOVERY_REQUIRED`, as on the payment route |
 | Switched off, or an operator binding | 404 `CHECKOUT_UNAVAILABLE` |
 
 - Ask for a link when a payer wants to pay, not in advance, and send the payer there at once. Don't store or log the link: whoever has it can see the amount and press Pay.
@@ -149,16 +150,19 @@ The page is at `/pay` of the frontend and uses two routes of its own. They accep
 | `GET /v1/checkout` | `state`, `merchantName`, `amountCents`, `currency`, the first part of the `reference`, `expiresAt`, `secondsLeft`, `changedAt` and `simulation` |
 | `POST /v1/checkout/pay`, no body | The same, after creating the payment. If it exists already, its status. Never a second payment. |
 
-`state` is `READY`, `PROCESSING`, `APPROVED`, `DECLINED` or `FAILED`, or `EXPIRED`, `CLOSED` or `AMOUNT_CHANGED` when nothing can be paid with this link. An existing payment is always shown first, also when the link has expired or the merchant was suspended since. The result stays visible until 24 hours after the link expired.
+`state` is `READY`, `PROCESSING`, `APPROVED`, `DECLINED` or `FAILED`, or `EXPIRED`, `CLOSED`, `AMOUNT_CHANGED` or `UNCLEAR` when nothing can be paid with this link. An existing payment is always shown first, also when the link has expired or the merchant was suspended since. The result stays visible until 24 hours after the link expired.
 
 | HTTP | `code` | Meaning |
 | --- | --- | --- |
 | 404 | `CHECKOUT_NOT_FOUND` | Unknown, replaced or long-expired link, or the feature is off. All look the same. |
-| 409 | `CHECKOUT_EXPIRED` | The 30 minutes are over and nothing was paid |
-| 409 | `CHECKOUT_CLOSED` | The merchant is not active or all its keys are revoked, so nothing was paid. Also when the reference needs operator recovery. |
+| 409 | `CHECKOUT_EXPIRED` | The 30 minutes are over and no payment has arrived |
+| 409 | `CHECKOUT_CLOSED` | The merchant is not active or all its keys are revoked, and no payment has arrived |
 | 409 | `CHECKOUT_AMOUNT_CHANGED` | A payment with another amount exists for this reference |
+| 409 | `CHECKOUT_UNCLEAR` | The reference needs operator recovery, so it is not certain whether it was paid |
 | 429 | `RATE_LIMITED` | Honor `Retry-After` |
 | 503 | `TEMPORARILY_UNAVAILABLE` | Read the status before pressing Pay again |
+
+"No payment has arrived" describes that moment. A Pay sent just before can still finish, so the merchant's server should ask for the result once more before it offers another way to pay.
 
 ## Security and operational bounds
 

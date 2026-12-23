@@ -1,6 +1,6 @@
 /** The payer's two requests. They carry the token of one link and nothing else: no session, cookie or merchant. */
 
-export type CheckoutState = 'READY' | 'PROCESSING' | 'APPROVED' | 'DECLINED' | 'FAILED' | 'EXPIRED' | 'CLOSED' | 'AMOUNT_CHANGED';
+export type CheckoutState = 'READY' | 'PROCESSING' | 'APPROVED' | 'DECLINED' | 'FAILED' | 'EXPIRED' | 'CLOSED' | 'AMOUNT_CHANGED' | 'UNCLEAR';
 
 export interface CheckoutView {
   state: CheckoutState;

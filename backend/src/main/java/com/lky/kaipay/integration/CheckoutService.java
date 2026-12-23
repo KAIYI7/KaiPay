@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -39,8 +40,11 @@ public class CheckoutService {
         @Override public String toString() { return "Opened[redacted]"; }
     }
 
-    /** What the payer may still do, or how the payment went. The payer's page has one text for each. */
-    public enum State { READY, PROCESSING, APPROVED, DECLINED, FAILED, EXPIRED, CLOSED, AMOUNT_CHANGED }
+    /**
+     * What the payer may still do, or how the payment went. The payer's page has one text for each. UNCLEAR: there are
+     * traces of a payment but not the payment, for example after an incomplete restore, so nobody may say it was not paid.
+     */
+    public enum State { READY, PROCESSING, APPROVED, DECLINED, FAILED, EXPIRED, CLOSED, AMOUNT_CHANGED, UNCLEAR }
 
     /**
      * For the payer. Everything here may be seen by whoever has the link, so the reference is only its first part.
@@ -68,31 +72,28 @@ public class CheckoutService {
     public View pay(CheckoutToken token) {
         var checkout = find(token);
         var before = view(checkout, store.read(checkout.binding(), checkout.reference()));
-        switch (before.state()) {
-            case READY -> { }
-            case EXPIRED -> throw new IntegrationFailure(409, "CHECKOUT_EXPIRED");
-            case CLOSED -> throw new IntegrationFailure(409, "CHECKOUT_CLOSED");
-            case AMOUNT_CHANGED -> throw new IntegrationFailure(409, "CHECKOUT_AMOUNT_CHANGED");
-            default -> { return before; }
-        }
+        if (before.state() != State.READY) return resultOf(before);
         try {
             var payment = payments.put(checkout.binding(), checkout.reference(), checkout.amount());
             return view(checkout, state(payment.status()), payment.updatedAt());
         } catch (IntegrationFailure failure) {
-            throw switch (failure.code) {
-                case "FORBIDDEN" -> new IntegrationFailure(409, "CHECKOUT_CLOSED");
-                case "IDEMPOTENCY_CONFLICT" -> new IntegrationFailure(409, "CHECKOUT_AMOUNT_CHANGED");
-                case "RECOVERY_REQUIRED" -> {
-                    LOG.warn("Checkout needs operator recovery integrationId={}", checkout.binding().integrationId());
-                    yield new IntegrationFailure(409, "CHECKOUT_CLOSED");
-                }
-                default -> failure;
-            };
+            if (!Set.of("FORBIDDEN", "IDEMPOTENCY_CONFLICT", "RECOVERY_REQUIRED").contains(failure.code)) throw failure;
         } catch (InvalidRequestException refused) {
-            // Suspended between the check above and the payment.
-            if (refused.code() == ErrorCode.PAYMENT_MERCHANT_NOT_ACTIVE) throw new IntegrationFailure(409, "CHECKOUT_CLOSED");
-            throw refused;
+            if (refused.code() != ErrorCode.PAYMENT_MERCHANT_NOT_ACTIVE) throw refused;
         }
+        // Something changed since the check above. The refusal alone doesn't tell whether there is a payment: a merchant
+        // suspended just after the payment was made is refused too.
+        var after = view(checkout, store.read(checkout.binding(), checkout.reference()));
+        if (after.state() == State.READY) throw new IntegrationFailure(503, "TEMPORARILY_UNAVAILABLE");
+        return resultOf(after);
+    }
+
+    /** The payment's status, or the refusal if nothing can be paid. */
+    private static View resultOf(View view) {
+        return switch (view.state()) {
+            case READY, PROCESSING, APPROVED, DECLINED, FAILED -> view;
+            case EXPIRED, CLOSED, AMOUNT_CHANGED, UNCLEAR -> throw new IntegrationFailure(409, "CHECKOUT_" + view.state());
+        };
     }
 
     private Checkout find(CheckoutToken token) {
@@ -104,6 +105,10 @@ public class CheckoutService {
             // Never a result beside an amount that it does not belong to.
             if (!payment.amount().equals(checkout.amount())) return view(checkout, State.AMOUNT_CHANGED, null);
             return view(checkout, state(payment.status()), payment.updatedAt());
+        }
+        if (payment.cached()) {
+            LOG.warn("Checkout needs operator recovery integrationId={}", checkout.binding().integrationId());
+            return view(checkout, State.UNCLEAR, null);
         }
         if (checkout.secondsLeft() == 0) return view(checkout, State.EXPIRED, null);
         return view(checkout, payment.active() && checkout.keyed() ? State.READY : State.CLOSED, null);

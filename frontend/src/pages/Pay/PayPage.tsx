@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { CircleCheck, CircleX, Clock, LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleHelp, CircleX, Clock, LucideIcon } from 'lucide-react';
 import { checkoutApi, CheckoutProblem, CheckoutState, CheckoutView } from '../../api/checkoutApi';
 import { CopyButton } from '../../components/common/CopyButton';
 import { useLanguage } from '../../i18n/language';
@@ -18,7 +18,7 @@ const tones = {
 };
 /** Refusals of Pay that already say how things stand. */
 const refusals: Record<string, CheckoutState> = {
-  CHECKOUT_EXPIRED: 'EXPIRED', CHECKOUT_CLOSED: 'CLOSED', CHECKOUT_AMOUNT_CHANGED: 'AMOUNT_CHANGED',
+  CHECKOUT_EXPIRED: 'EXPIRED', CHECKOUT_CLOSED: 'CLOSED', CHECKOUT_AMOUNT_CHANGED: 'AMOUNT_CHANGED', CHECKOUT_UNCLEAR: 'UNCLEAR',
 };
 
 /**
@@ -51,12 +51,15 @@ function PayLink({ token }: { token: string }) {
   const { t, formatDate } = useLanguage();
   const [phase, setPhase] = useState<Phase>('checking');
   const [view, setView] = useState<CheckoutView | null>(null);
-  const [again, setAgain] = useState(false);
+  /** A press of Pay got no answer, and no payment has been seen since. It may still arrive. */
+  const [unanswered, setUnanswered] = useState(false);
   const [slow, setSlow] = useState(false);
   const [left, setLeft] = useState(0);
   const actions = useRef({ pay: () => {}, check: () => {} });
   const heading = useRef<HTMLHeadingElement>(null);
-  const pressed = useRef(false);
+  const status = useRef<HTMLParagraphElement>(null);
+  const form = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
 
   useEffect(() => {
     // One question at a time. Starting another, or leaving, makes the answer to the earlier one worthless.
@@ -66,6 +69,9 @@ function PayLink({ token }: { token: string }) {
     let failures = 0;
     let deadline: number | null = null;
     let paying = false;
+    let last: CheckoutView | null = null;
+    /** As the state above, for the code in here. */
+    let open = false;
     /** The status can still change, so it is worth asking again when somebody looks. */
     let waiting = false;
     /** Pay got no answer, and no status has arrived since. */
@@ -74,11 +80,26 @@ function PayLink({ token }: { token: string }) {
     const later = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => void read(), ms); };
     const start = () => { clearTimeout(timer); current.abort(); current = new AbortController(); return current.signal; };
 
+    const noAnswer = () => { open = true; setUnanswered(true); };
+    /** What is about to disappear can hold the focus, which then belongs to what takes its place. */
+    const keepFocus = () => { moveFocus.current ||= !!form.current?.contains(document.activeElement); };
+
     function show(next: CheckoutView) {
       failures = 0;
       deadline = null;
+      last = next;
+      if (open && ['EXPIRED', 'CLOSED'].includes(next.state) && ++polls < POLLS) {
+        // Too early to say that no payment arrived: the press without an answer can still be on its way.
+        lost = true;
+        waiting = true;
+        setView(next);
+        setPhase('lost');
+        later(POLL_MS);
+        return;
+      }
       waiting = false;
       lost = false;
+      keepFocus();
       setView(next);
       setPhase('known');
       if (next.state === 'READY') {
@@ -96,7 +117,7 @@ function PayLink({ token }: { token: string }) {
     function failed(failure: unknown) {
       const problem = failure instanceof CheckoutProblem ? failure : new CheckoutProblem(null);
       deadline = null;
-      if (problem.code === 'CHECKOUT_NOT_FOUND') { waiting = false; setPhase('gone'); return; }
+      if (problem.code === 'CHECKOUT_NOT_FOUND') { waiting = false; keepFocus(); setPhase('gone'); return; }
       waiting = true;
       setPhase(lost ? 'lost' : 'busy');
       later(Math.min((problem.retryAfterSeconds ?? 2 ** ++failures) * 1000, 60_000));
@@ -115,27 +136,24 @@ function PayLink({ token }: { token: string }) {
     async function pay() {
       if (paying) return;
       paying = true;
-      pressed.current = true;
+      moveFocus.current = true;
       polls = 0;
       deadline = null;
       const signal = start();
       setPhase('paying');
-      setAgain(false);
       try {
         const next = await checkoutApi.pay(token, signal);
         if (!signal.aborted) show(next);
       } catch (failure) {
         if (signal.aborted) return;
         const code = failure instanceof CheckoutProblem ? failure.code : null;
-        if (code && refusals[code]) {
-          waiting = false;
-          setView((last) => last && { ...last, state: refusals[code] });
-          setPhase('known');
+        if (code && refusals[code] && last) {
+          show({ ...last, state: refusals[code] });
         } else if (code === 'RATE_LIMITED' || code === 'CHECKOUT_NOT_FOUND') {
           failed(failure);
         } else {
           // It may have arrived. The status decides whether Pay comes back.
-          setAgain(true);
+          noAnswer();
           setPhase('lost');
           lost = true;
           waiting = true;
@@ -147,6 +165,7 @@ function PayLink({ token }: { token: string }) {
     }
     function check() {
       polls = 0;
+      waiting = true;
       setSlow(false);
       setPhase('checking');
       void read();
@@ -155,6 +174,7 @@ function PayLink({ token }: { token: string }) {
     // Browsers can bring a page back exactly as it was left, with a Pay button from another time.
     const restored = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
+      if (paying) noAnswer();
       paying = false;
       check();
     };
@@ -175,13 +195,13 @@ function PayLink({ token }: { token: string }) {
   }, [token]);
 
   const state = phase === 'known' ? view!.state : null;
+  const gone = phase === 'gone';
   const outcome = state && !['READY', 'PROCESSING'].includes(state) ? outcomes[state as keyof typeof outcomes] : null;
-  // The button that had the focus is gone, so the result gets it.
-  useEffect(() => { if (outcome && pressed.current) heading.current?.focus(); }, [outcome]);
+  useEffect(() => { if ((outcome || gone) && moveFocus.current) heading.current?.focus(); }, [outcome, gone]);
 
-  if (phase === 'gone') return <section className="space-y-3 p-5 sm:p-8">
+  if (gone) return <section className="space-y-3 p-5 sm:p-8">
     <Clock aria-hidden="true" className="h-8 w-8 text-slate-600" />
-    <h1 role="status" className="text-xl font-bold">{t.pay.gone}</h1>
+    <h1 ref={heading} tabIndex={-1} role="status" className="text-xl font-bold focus:outline-none">{t.pay.gone}</h1>
     <p className="text-sm text-slate-700">{t.pay.goneHelp}</p>
   </section>;
   if (!view) return <h1 role="status" className="p-5 text-base font-semibold sm:p-8">{phase === 'busy' ? t.pay.busy : t.pay.checking}</h1>;
@@ -198,7 +218,7 @@ function PayLink({ token }: { token: string }) {
       <div role="status" className={`rounded-xl border-l-4 border px-4 py-3 ${tones[outcome.tone]}`}>
         <Icon aria-hidden="true" className="h-8 w-8" />
         <h1 ref={heading} tabIndex={-1} className="mt-2 text-xl font-bold focus:outline-none">{t.pay.outcomes[outcome.text].title}</h1>
-        <p className="mt-1 text-sm">{t.pay.outcomes[outcome.text].help}</p>
+        <p className="mt-1 text-sm">{unanswered && ['EXPIRED', 'CLOSED'].includes(view.state) ? t.pay.goneHelp : t.pay.outcomes[outcome.text].help}</p>
       </div>
       <dl className="divide-y divide-slate-200 text-sm">
         <Row label={t.checkout.amount}><span className="text-lg font-bold tabular-nums">{amount}</span></Row>
@@ -212,10 +232,10 @@ function PayLink({ token }: { token: string }) {
   }
 
   const canPay = state === 'READY';
-  const processing = phase === 'paying' || state === 'PROCESSING';
-  const status = phase === 'busy' ? t.pay.busy : phase === 'lost' ? t.pay.lost : phase === 'checking' ? t.pay.checking :
-    phase === 'paying' ? t.checkout.processing : processing ? (slow ? t.pay.slow : t.checkout.processing) : again ? t.pay.again : t.pay.ready;
-  return <div className="grid min-[720px]:grid-cols-2">
+  const processing = phase === 'paying' || view.state === 'PROCESSING';
+  const message = phase === 'busy' ? t.pay.busy : phase === 'lost' ? t.pay.lost : phase === 'checking' ? t.pay.checking :
+    phase === 'paying' ? t.checkout.processing : processing ? (slow ? t.pay.slow : t.checkout.processing) : unanswered ? t.pay.again : t.pay.ready;
+  return <div ref={form} className="grid min-[720px]:grid-cols-2">
     <section className="space-y-5 border-b border-slate-200 p-5 sm:p-8 min-[720px]:border-b-0 min-[720px]:border-r">
       <div className="flex items-center gap-3">
         <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-700 font-bold text-white">K</div>
@@ -249,8 +269,9 @@ function PayLink({ token }: { token: string }) {
         className={`min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 text-base font-semibold text-white hover:bg-slate-800 aria-disabled:cursor-not-allowed aria-disabled:bg-slate-500 ${focusRing}`}>
         {processing ? t.checkout.processing : t.checkout.pay(amount)}
       </button>
-      <p id="pay-status" role="status" className={`rounded-xl border-l-4 border px-4 py-3 text-sm ${tones[canPay && !again ? 'neutral' : 'progress']}`}>{status}</p>
-      {slow && processing && <button type="button" onClick={() => actions.current.check()}
+      <p ref={status} id="pay-status" role="status" tabIndex={-1}
+        className={`rounded-xl border-l-4 border px-4 py-3 text-sm focus:outline-none ${tones[canPay && !unanswered ? 'neutral' : 'progress']}`}>{message}</p>
+      {slow && processing && <button type="button" onClick={() => { status.current?.focus(); actions.current.check(); }}
         className={`min-h-11 rounded-lg border border-slate-400 px-4 text-sm font-semibold hover:bg-slate-100 ${focusRing}`}>{t.pay.checkAgain}</button>}
     </section>
   </div>;
@@ -262,11 +283,12 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   </div>;
 }
 
-const outcomes: Record<Exclude<CheckoutState, 'READY' | 'PROCESSING'>, { text: 'approved' | 'declined' | 'failed' | 'expired' | 'closed' | 'amountChanged'; tone: keyof typeof tones; icon: LucideIcon }> = {
+const outcomes: Record<Exclude<CheckoutState, 'READY' | 'PROCESSING'>, { text: 'approved' | 'declined' | 'failed' | 'expired' | 'closed' | 'amountChanged' | 'unclear'; tone: keyof typeof tones; icon: LucideIcon }> = {
   APPROVED: { text: 'approved', tone: 'good', icon: CircleCheck },
   DECLINED: { text: 'declined', tone: 'bad', icon: CircleX },
   FAILED: { text: 'failed', tone: 'bad', icon: CircleX },
   EXPIRED: { text: 'expired', tone: 'neutral', icon: Clock },
   CLOSED: { text: 'closed', tone: 'neutral', icon: CircleX },
   AMOUNT_CHANGED: { text: 'amountChanged', tone: 'neutral', icon: CircleX },
+  UNCLEAR: { text: 'unclear', tone: 'neutral', icon: CircleHelp },
 };

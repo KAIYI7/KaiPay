@@ -312,9 +312,10 @@ export const en = {
       approved: { title: 'Simulated payment approved.', help: 'No real money moved.' },
       declined: { title: 'Simulated payment declined.', help: 'Go back to the merchant.' },
       failed: { title: 'Simulated payment failed.', help: 'Go back to the merchant.' },
-      expired: { title: 'This link has expired.', help: 'Nothing was paid. Go back to the merchant for a new one.' },
-      closed: { title: "This merchant can't take payments now.", help: 'Nothing was paid.' },
+      expired: { title: 'This link has expired.', help: 'No payment has arrived. Go back to the merchant for a new one.' },
+      closed: { title: "This merchant can't take payments now.", help: 'No payment has arrived.' },
       amountChanged: { title: 'The merchant changed this payment.', help: 'Go back to the merchant.' },
+      unclear: { title: 'KaiPay is not certain whether this was paid.', help: "Go back to the merchant and don't pay again until they have checked." },
     },
   },
   checkout: {
