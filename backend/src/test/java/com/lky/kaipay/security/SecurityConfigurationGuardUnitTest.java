@@ -108,4 +108,37 @@ class SecurityConfigurationGuardUnitTest {
         var bounded = new MockEnvironment().withProperty("server.tomcat.max-http-form-post-size", "8KB");
         assertThatCode(() -> new SecurityConfigurationGuard(bounded).afterPropertiesSet()).doesNotThrowAnyException();
     }
+    @Test void theTrustedProxyMustBeOneExactAddress() {
+        for (String proxy : new String[]{"", "127.0.0.1", "::1", "192.0.2.10"}) {
+            var environment = new MockEnvironment().withProperty("kaipay.security.trusted-proxy", proxy);
+            assertThatCode(() -> new SecurityConfigurationGuard(environment).afterPropertiesSet()).as(proxy).doesNotThrowAnyException();
+        }
+        for (String proxy : new String[]{"localhost", "proxy.example", "192.0.2.0/24", "192.0.2.1,192.0.2.2", "*", "0.0.0.0", "::", "224.0.0.1"}) {
+            var environment = new MockEnvironment().withProperty("kaipay.security.trusted-proxy", proxy);
+            assertThatThrownBy(() -> new SecurityConfigurationGuard(environment).afterPropertiesSet()).as(proxy)
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("proxy");
+        }
+        var local = new MockEnvironment().withProperty("server.address", "127.0.0.1").withProperty("kaipay.security.trusted-proxy", "192.0.2.10");
+        local.setActiveProfiles("local");
+        assertThatThrownBy(() -> new SecurityConfigurationGuard(local).afterPropertiesSet()).isInstanceOf(IllegalStateException.class);
+    }
+    @Test void sharedStateNeedsALoopbackRedisWithAUserAndAPassword() {
+        String prefix = "kaipay.shared-state.";
+        for (String[] change : new String[][]{{}, {prefix + "mode", "none"}, {prefix + "redis.host", "::1"}}) {
+            assertThatCode(() -> new SecurityConfigurationGuard(shared(change)).afterPropertiesSet()).doesNotThrowAnyException();
+        }
+        for (String[] change : new String[][]{{prefix + "mode", "Redis"}, {prefix + "mode", ""}, {prefix + "redis.host", "redis.example"},
+                {prefix + "redis.host", "0.0.0.0"}, {prefix + "redis.host", ""}, {prefix + "redis.username", ""}, {prefix + "redis.password", " "},
+                {"spring.session.timeout", "30m"}}) {
+            assertThatThrownBy(() -> new SecurityConfigurationGuard(shared(change)).afterPropertiesSet()).as(String.join("=", change))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+    }
+    private static MockEnvironment shared(String... change) {
+        var environment = new MockEnvironment().withProperty("kaipay.shared-state.mode", "redis")
+                .withProperty("kaipay.shared-state.redis.host", "127.0.0.1").withProperty("kaipay.shared-state.redis.username", "kaipay")
+                .withProperty("kaipay.shared-state.redis.password", "test-only");
+        if (change.length == 2) environment.setProperty(change[0], change[1]);
+        return environment;
+    }
 }

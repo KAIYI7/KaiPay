@@ -24,6 +24,7 @@ import java.util.Set;
 class MetricsConfiguration {
     private static final Set<String> EXPORTED = Set.of("http.server.requests", "kaipay.authorization.duration",
             "kaipay.outbox.pending", "kaipay.outbox.oldest.age", "kaipay.outbox.quarantined", "kaipay.dead.letters",
+            "kaipay.shared.state.failures",
             "kafka.consumer.fetch.manager.records.lag", "process.cpu.usage", "jvm.memory.used", "jvm.gc.pause");
 
     /** An explicit list, so that a library upgrade cannot start to export new names or labels unnoticed. */

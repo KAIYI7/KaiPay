@@ -8,6 +8,7 @@ import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
 import org.springframework.util.unit.DataSize;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.Set;
 import org.springframework.boot.convert.DurationStyle;
@@ -72,6 +73,43 @@ public class SecurityConfigurationGuard implements InitializingBean {
             }
         }
         checkManagementEndpoints();
+        checkTrustedProxy(local);
+        checkSharedState();
+    }
+    /** The one sender whose word on the client's address counts. A range or a name would trust computers nobody named. */
+    private void checkTrustedProxy(boolean local) {
+        String proxy = environment.getProperty("kaipay.security.trusted-proxy", "");
+        if (proxy.isBlank()) return;
+        InetAddress address;
+        try {
+            address = InetAddress.ofLiteral(proxy);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException("The trusted proxy must be one exact IP address");
+        }
+        if (address.isAnyLocalAddress() || address.isMulticastAddress()) {
+            throw new IllegalStateException("The trusted proxy must be one exact IP address");
+        }
+        if (local && !address.isLoopbackAddress()) {
+            throw new IllegalStateException("Local HTTP profile requires a loopback proxy");
+        }
+    }
+    /** Whoever can read or write shared sessions can act as a signed-in user, and the connection is not encrypted. */
+    private void checkSharedState() {
+        String prefix = "kaipay.shared-state.";
+        String mode = environment.getProperty(prefix + "mode", "none");
+        if (!Set.of("none", "redis").contains(mode)) throw new IllegalStateException("Shared state must be none or redis");
+        if ("none".equals(mode)) return;
+        if (!LOOPBACK.contains(environment.getProperty(prefix + "redis.host", ""))) {
+            throw new IllegalStateException("Shared state requires Redis on a loopback address");
+        }
+        if (environment.getProperty(prefix + "redis.username", "").isBlank()
+                || environment.getProperty(prefix + "redis.password", "").isBlank()) {
+            throw new IllegalStateException("Shared state requires a Redis user and password");
+        }
+        // It would override server.servlet.session.timeout, which is checked above.
+        if (!environment.getProperty("spring.session.timeout", "").isBlank()) {
+            throw new IllegalStateException("Set the idle timeout with server.servlet.session.timeout only");
+        }
     }
     /** Metrics have no password: they may only be read on this computer, on a port that serves nothing else. */
     private void checkManagementEndpoints() {

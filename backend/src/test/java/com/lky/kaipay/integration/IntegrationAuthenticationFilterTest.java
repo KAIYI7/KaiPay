@@ -1,6 +1,8 @@
 package com.lky.kaipay.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.security.ClientAddress;
+import com.lky.kaipay.sharedstate.SharedLimits;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -24,7 +26,7 @@ class IntegrationAuthenticationFilterTest {
     }
     IntegrationAuthenticationFilter filter(boolean enabled) {
         return new IntegrationAuthenticationFilter(new IntegrationProperties(enabled, false, List.of(binding)),
-                (keyId, digest) -> fail("portal keys are switched off"), new ObjectMapper());
+                (keyId, digest) -> fail("portal keys are switched off"), new ObjectMapper(), new ClientAddress(""), SharedLimits.NONE);
     }
     MockHttpServletRequest request(String method) {
         var request = new MockHttpServletRequest(method, "/v1/integrations/payments/" + UUID.randomUUID());
@@ -47,7 +49,7 @@ class IntegrationAuthenticationFilterTest {
         var portal = new IntegrationKeyStore.MerchantBinding(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         for (boolean operator : List.of(false, true)) for (boolean merchants : List.of(false, true)) {
             var filter = new IntegrationAuthenticationFilter(new IntegrationProperties(operator, merchants, List.of(binding)),
-                    (keyId, digest) -> keyId.equals("m_portal") ? Optional.of(portal) : Optional.empty(), new ObjectMapper());
+                    (keyId, digest) -> keyId.equals("m_portal") ? Optional.of(portal) : Optional.empty(), new ObjectMapper(), new ClientAddress(""), SharedLimits.NONE);
             for (boolean portalKey : List.of(false, true)) {
                 var request = request("GET"); var response = new MockHttpServletResponse(); var seen = new ArrayList<>();
                 if (portalKey) {
@@ -109,5 +111,26 @@ class IntegrationAuthenticationFilterTest {
         }
         var admitted = new MockHttpServletResponse(); filter.doFilter(request("GET"), admitted, (req, res) -> {});
         assertThat(admitted.getStatus()).isEqualTo(200);
+    }
+    @Test void anAttemptRefusedByTheOtherInstancesIsGivenBackAndAnOutageRefusesNothing() throws Exception {
+        var answer = new java.util.concurrent.atomic.AtomicReference<java.time.Duration>(java.time.Duration.ofSeconds(1));
+        SharedLimits shared = (window, budgets) -> {
+            if (!budgets.getFirst().name().startsWith("integration:")) return java.time.Duration.ZERO;
+            if (answer.get() == null) throw com.lky.kaipay.sharedstate.SharedStateFixtures.outage();
+            return answer.get();
+        };
+        var filter = new IntegrationAuthenticationFilter(new IntegrationProperties(true, false, List.of(binding)),
+                (keyId, digest) -> Optional.empty(), new ObjectMapper(), new ClientAddress(""), shared);
+        for (int i = 0; i < 40; i++) assertThat(put(filter)).isEqualTo(429);
+        answer.set(java.time.Duration.ZERO);
+        for (int i = 0; i < 20; i++) assertThat(put(filter)).as("refused attempts used nothing up").isEqualTo(200);
+        answer.set(null);
+        for (int i = 0; i < 10; i++) assertThat(put(filter)).as("this instance counts alone").isEqualTo(200);
+        assertThat(put(filter)).isEqualTo(429);
+    }
+    private int put(IntegrationAuthenticationFilter filter) throws Exception {
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request("PUT"), response, (req, res) -> { });
+        return response.getStatus();
     }
 }

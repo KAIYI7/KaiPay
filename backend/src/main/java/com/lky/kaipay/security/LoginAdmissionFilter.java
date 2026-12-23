@@ -22,19 +22,20 @@ import java.io.IOException;
  */
 final class LoginAdmissionFilter extends OncePerRequestFilter {
     private final LoginAdmission admission;
+    private final ClientAddress address;
     private final ObjectMapper mapper;
     // Match the same servlet path semantics as formLogin, including a deployed context path.
     private final RequestMatcher limited = new OrRequestMatcher(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/v1/auth/login"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, InvitationFormFilter.PATH));
 
-    LoginAdmissionFilter(LoginAdmission admission, ObjectMapper mapper) {
-        this.admission = admission; this.mapper = mapper;
+    LoginAdmissionFilter(LoginAdmission admission, ClientAddress address, ObjectMapper mapper) {
+        this.admission = admission; this.address = address; this.mapper = mapper;
     }
     @Override protected boolean shouldNotFilter(HttpServletRequest request) { return !limited.matches(request); }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                               FilterChain chain) throws ServletException, IOException {
-        var decision = admission.acquire(request.getRemoteAddr());
+        var decision = admission.acquire(address.of(request));
         if (decision.permit() == null) {
             SecurityDiagnostics.record(SecurityDiagnostics.Event.LOGIN_ADMISSION_DENIED, null, null);
             // Failed identity switching must not preserve a previous logged-in principal.
