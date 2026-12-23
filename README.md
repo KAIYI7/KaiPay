@@ -42,7 +42,7 @@ All payments are simulated and both apps run on one laptop; no real funds are mo
 
 ## 1. Project Overview
 
-KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
+KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. Merchants' servers use API keys, and a payer can use a [private link](docs/integration-api.md#payer-checkout) without an account; both are off by default. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
 
 **Current availability:** a supervised local demonstration has exercised merchant payment/capture/refund flows, role boundaries and stored authorization reports. There is no hosted public demo; Oracle hosting is postponed. External webhook delivery remains disabled. This project does not move real money, integrate with a bank, or establish throughput, availability or security-certification guarantees.
 
@@ -54,8 +54,9 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Merchant onboarding | Simulated application with admin review; a second administrator approves, which creates the merchant. Administrators can invite the applicant. No KYC or public signup | [Onboarding guide](docs/merchant-onboarding.md) |
 | Merchant payouts | Simulated, itemized payouts run by an operator command; merchant/admin read-only views, no bank transfer | [Payout contract](docs/payouts.md) |
 | Signed webhooks | Durable signed notifications, callbacks that merchants set up and administrators approve, and merchant history; delivery is off by default and possible only to servers on the same computer | [Webhook contract](docs/webhooks.md) |
+| Payer checkout | A merchant's server asks for a private link; a payer without an account opens it and presses Pay. Simulated money, no payment details, off by default, on the same computer only | [Payer checkout](docs/integration-api.md#payer-checkout) |
 | Authorization reconciliation | Manual operator-created, stored reports; merchant/admin read-only views | [Reconciliation contract](docs/reconciliation.md) |
-| Languages | Merchant pages in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
+| Languages | Merchant pages and the payer page in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
 For a first visit, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).
@@ -162,7 +163,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | **Framework** | Spring Boot | 4.1.1 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
 | **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
-| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V17) |
+| **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V18) |
 | **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.1.2 |
 | **Frontend Framework**| React | 18.3.1 | Declarative component UI for operational payments, double-entry ledger, outbox & DLT views |
 | **Build Tool** | Vite | 6.4.3 (lockfile) | Development server and production bundling |
@@ -417,7 +418,7 @@ java -jar target/KaiPay-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 
 This compiles and packages source while skipping test execution; run the separate [verification commands](#9-automated-testing-strategy) for regression coverage. A system Maven installation is optional: the committed wrapper selects Maven 3.9.16. `spring-boot:run` alone does not create the packaged JAR.
 
-Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V17 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
+Wait for the backend's `Started KaiPayApplication` log. The explicit local profile binds the API to loopback on port `28080` for HTTP development, while keeping authentication and CSRF enabled. Flyway applies V1–V18 to a new database and seeds synthetic merchants/customers, with no login accounts. In a second terminal, follow [operator provisioning](backend/README.md#operator-provisioning), including its database environment setup, to create separate individual MERCHANT and ADMIN accounts before signing in. Review compatibility before upgrading retained data. Ordinary deployment configuration requires explicit database/broker settings and Secure cookies.
 
 ---
 
@@ -506,7 +507,7 @@ KaiPay/
 │   │   └── reconciliation/              # Manual authorization reports and read-only APIs
 │   ├── src/main/resources/
 │   │   ├── application.yaml             # Dedicated ports & Kafka/Postgres config
-│   │   └── db/migration/                # Flyway migrations V1 through V17
+│   │   └── db/migration/                # Flyway migrations V1 through V18
 │   └── src/test/java/                   # Unit and real PostgreSQL/Kafka integration tests
 ├── frontend/                            # React 18 / TypeScript Operational Dashboard
 │   ├── src/

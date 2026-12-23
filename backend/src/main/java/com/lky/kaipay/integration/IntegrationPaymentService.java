@@ -7,6 +7,7 @@ import com.lky.kaipay.payment.service.PaymentService;
 import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /** No surrounding transaction: the core create commits/rolls back before every recovery read. */
@@ -36,14 +37,18 @@ public class IntegrationPaymentService {
         return recover(binding, reference, amount);
     }
     public Projection get(IntegrationBinding binding, UUID reference) {
+        return find(binding, reference, null).orElseThrow(() -> new IntegrationFailure(404, "NOT_FOUND"));
+    }
+    /** Empty if there is no payment yet. With an amount, a payment of another amount is a conflict, as in put. */
+    Optional<Projection> find(IntegrationBinding binding, UUID reference, Long amount) {
         var snapshot = checkedRead(binding, reference);
-        if (snapshot.paymentId() != null) return project(binding, reference, null, snapshot);
+        if (snapshot.paymentId() != null) return Optional.of(project(binding, reference, amount, snapshot));
         if (snapshot.cached()) {
             snapshot = checkedRead(binding, reference);
-            if (snapshot.paymentId() != null) return project(binding, reference, null, snapshot);
+            if (snapshot.paymentId() != null) return Optional.of(project(binding, reference, amount, snapshot));
             if (snapshot.cached()) throw new IntegrationFailure(409, "RECOVERY_REQUIRED");
         }
-        throw new IntegrationFailure(404, "NOT_FOUND");
+        return Optional.empty();
     }
     private Projection recover(IntegrationBinding binding, UUID reference, long amount) {
         var snapshot = checkedRead(binding, reference);

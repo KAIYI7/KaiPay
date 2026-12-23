@@ -6,8 +6,8 @@ import java.net.InetAddress;
 import java.util.Collections;
 
 /**
- * The address that the sign-in and API limits count. Behind the one trusted proxy it is the address that this proxy saw,
- * from a header that the proxy always replaces. The header means nothing from any other sender, and nothing else in
+ * The address that the sign-in, API and payer limits count. Behind the one trusted proxy it is the address that this proxy
+ * saw, from a header that the proxy always replaces. The header means nothing from any other sender, and nothing else in
  * KaiPay reads it.
  */
 public final class ClientAddress {
