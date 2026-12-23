@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { MerchantProvider, useMerchant } from './context/MerchantContext';
+import { LanguageProvider, useLanguage } from './i18n/language';
 import { ApiError } from './models/api';
 import { StaleSessionError } from './api/fetchClient';
 import { AppLayout } from './components/layout/AppLayout';
@@ -48,7 +49,8 @@ export function PrincipalQueries({ children }: { children: React.ReactNode }) {
 }
 function RoleRoutes({ role }: { role: string }) {
   const { user } = useAuth();
-  return user?.roles.includes(role) ? <Outlet /> : <p role="alert">You do not have permission to view this page.</p>;
+  const { t } = useLanguage();
+  return user?.roles.includes(role) ? <Outlet /> : <p role="alert">{t.session.notPermitted}</p>;
 }
 function MerchantView({ children }: { children: React.ReactNode }) {
   const { activeMerchant } = useMerchant();
@@ -58,8 +60,9 @@ function MerchantView({ children }: { children: React.ReactNode }) {
 }
 function SessionApp() {
   const { user, initializing, revision } = useAuth();
+  const { t } = useLanguage();
   useEffect(() => { if (!user && !initializing) clearDraft(); }, [user, initializing]);
-  if (initializing) return <p className="p-8 text-slate-300">Initializing session...</p>;
+  if (initializing) return <p className="p-8 text-slate-300">{t.session.initializing}</p>;
   // Every address shows the sign-in page while signed out, except the page for using a setup code. A new revision,
   // from signing in or out in another tab, empties that form.
   if (!user) return <Routes>
@@ -102,4 +105,9 @@ function SessionApp() {
     </MerchantProvider>
   </PrincipalQueries>;
 }
-export const App: React.FC = () => <AuthProvider><BrowserRouter><SessionApp /></BrowserRouter></AuthProvider>;
+/** Only the merchant pages are translated, so an administrator sees one language throughout. */
+function Languages({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <LanguageProvider onlyEnglish={!!user && !user.roles.includes('MERCHANT')}>{children}</LanguageProvider>;
+}
+export const App: React.FC = () => <AuthProvider><Languages><BrowserRouter><SessionApp /></BrowserRouter></Languages></AuthProvider>;

@@ -1,0 +1,113 @@
+import { ReconciliationClass } from '../models/reconciliation';
+
+/**
+ * The Chinese texts for what the server writes in English, found by the code that comes with it. A test compares the
+ * error codes with the server's list. A code for administrators only is not here, because their pages stay in English.
+ */
+export const serverZhCN = {
+  errors: {
+    // Written by this browser, not by the server
+    // No readable answer. The server may still have done what was asked.
+    NETWORK_ERROR: '没有收到 KaiPay 的有效答复，因此无法确认请求的结果。',
+    SESSION_NOT_READY: '请先刷新会话，再提交此请求。',
+    REQUEST_FAILED: '请求失败，服务器没有说明原因。',
+
+    VALIDATION_FAILED: '提交的内容未通过验证。',
+    MALFORMED_REQUEST_BODY: '请求体缺失或格式错误。',
+    INVALID_PARAMETER: '请求参数的值无效。',
+    MISSING_HEADER: '缺少必需的请求头。',
+    UNSUPPORTED_QUERY_PARAMETER: '不支持此查询参数，或参数为空。',
+    PAGE_OUT_OF_RANGE: '页码或每页数量超出允许范围。',
+    UNAUTHORIZED: '请登录后继续。',
+    FORBIDDEN: '您没有权限执行此操作。',
+    RATE_LIMITED: '暂时无法使用。请稍后再试。',
+    INTERNAL_ERROR: '服务器发生意外错误。',
+
+    INVALID_FORM: '无法读取此表单。',
+    UNSUPPORTED_FORM_TYPE: '不支持此表单格式。',
+    PASSWORD_NOT_ACCEPTED: '请选择至少 12 个字符、最多 72 字节的密码。',
+    INVITATION_REFUSED: '用户名和设置码与有效的邀请不匹配。请检查两者，或向管理员索取新的设置码。',
+    USERNAME_UNAVAILABLE: '此用户名已无法使用。请联系管理员重新邀请。',
+
+    MERCHANT_NOT_FOUND: '找不到商户。',
+    PAYMENT_MERCHANT_NOT_ACTIVE: '商户账户不是有效状态。',
+    CUSTOMER_NOT_FOUND: '找不到此商户的客户。',
+    PAYMENT_METHOD_NOT_FOUND: '找不到此客户的支付方式。',
+    PAYMENT_METHOD_NOT_ACTIVE: '支付方式不是有效状态。',
+    PAYMENT_NOT_FOUND: '找不到此商户的支付。',
+    UNSUPPORTED_CURRENCY: '新的财务活动仅支持 MYR。',
+    PAYMENT_NOT_CAPTURABLE: '此支付的当前状态不允许请款。',
+    PAYMENT_NOT_REFUNDABLE: '此支付的当前状态不允许退款。',
+    REFUND_EXCEEDS_BALANCE: '退款金额超过剩余可退金额。',
+    REFUND_CURRENCY_CONFLICT: '已有退款的币种与支付的币种不一致。',
+    ACCOUNT_CURRENCY_CONFLICT: '账本账户的币种不是 MYR。',
+    INVALID_PAYMENT_TRANSITION: '此支付无法从当前状态变为所请求的状态。',
+    INTEGRATION_PAYMENT_READ_ONLY: '此支付由 API 集成创建，在此只读。',
+    RESERVED_IDEMPOTENCY_KEY: '此幂等键的前缀保留给集成 API 使用。',
+    IDEMPOTENCY_CONFLICT: '此幂等键已用于另一个内容不同的请求。',
+    CONCURRENT_REQUEST: '并发请求冲突：使用此幂等键的操作正在进行或已经完成。',
+
+    INVALID_JOURNAL: '日记账或账户不符合账本规则。',
+    UNBALANCED_JOURNAL: '日记账借贷不平衡。',
+    JOURNAL_NOT_FOUND: '找不到日记账。',
+    PAYOUT_NOT_FOUND: '找不到出款。',
+    RECONCILIATION_RUN_NOT_FOUND: '找不到对账报告。',
+    UNSUPPORTED_RECONCILIATION_CLASS: '不支持此对账分类。',
+    WEBHOOK_DELIVERY_NOT_FOUND: '找不到 Webhook 投递。',
+    UNSUPPORTED_DELIVERY_STATE: '不支持此投递状态。',
+
+    MERCHANT_NOT_ACTIVE: '商户不是有效状态。',
+    API_KEYS_SWITCHED_OFF: '此 KaiPay 部署已关闭 API 密钥功能。',
+    INTEGRATION_OPERATOR_MANAGED: '此商户的集成由运维人员管理。',
+    MERCHANT_HAS_NO_DEFAULT_CUSTOMER: '此商户没有默认客户，因此不能拥有 API 密钥。',
+    TOO_MANY_API_KEYS: '有效的 API 密钥数量已达上限。请先吊销一个。',
+    API_KEY_NOT_FOUND: '找不到密钥。',
+    API_KEY_ALREADY_REVOKED: '此密钥已经吊销。',
+    CALLBACKS_SWITCHED_OFF: '此 KaiPay 部署已关闭回调功能。',
+    CALLBACK_OPERATOR_MANAGED: '此商户的回调由运维人员管理。',
+    CALLBACK_ADDRESS_NOT_ALLOWED: '不允许此地址。请使用列出的服务器地址，后面加上普通路径。',
+    CALLBACK_ADDRESS_WITHDRAWN: '运维人员已不再允许此地址。请申请另一个地址。',
+    CALLBACK_ALREADY_OPEN: '已有一个未完成的回调请求。请先撤回它。',
+    CALLBACK_ALREADY_ACTIVE: '此地址已在使用中。如有需要，请为它更换签名密钥。',
+    CALLBACK_NOTHING_TO_ROTATE: '没有可以继续使用的已批准地址。请申请一个地址。',
+    CALLBACK_NONE_OPEN: '没有未完成的回调请求。',
+    CALLBACK_NONE_APPROVED: '没有已批准的回调请求。',
+    CALLBACK_NONE_ACTIVE: '没有已启用的回调。',
+    CALLBACK_SECRET_MISSING: '请先创建签名密钥。',
+    CALLBACK_SECRET_UNUSABLE: '签名密钥已无法使用，因为运维人员更换了主密钥。请创建新的签名密钥。',
+    CALLBACK_TEST_TOO_SOON: '两次测试之间请等待十秒。',
+
+    APPLICATION_ALREADY_OPEN: '您已有一份未完成的申请。',
+    APPLICATION_NOT_FOUND: '找不到申请。',
+    APPLICATION_CHANGED: '此申请已发生变化。请查看当前状态后再试。',
+    INVALID_APPLICATION_TRANSITION: '申请的当前状态不允许此操作。',
+  },
+  fields: {
+    REQUIRED: '必填。',
+    TOO_LONG: '字符过多。',
+    INVALID_FORMAT: '格式不正确。',
+    NOT_POSITIVE: '必须大于零。',
+    NOT_CONFIRMED: '必须确认。',
+    INVALID: '无效。',
+  },
+  failures: {
+    INSUFFICIENT_FUNDS: '模拟银行卡拒绝：余额不足',
+    SIMULATED_NO_ACCEPTANCE: '模拟收单机构致命错误，不可重试',
+  },
+  // ReconciliationQueryService writes these, and ends each with the same sentence.
+  reconciliation: {
+    OWNERSHIP_CONFLICT: '已保存的授权证据没有绑定到此支付的商户。请检查受保护的记录。对账没有更改任何财务数据。',
+    EVIDENCE_INVALID: '已保存的证据不符合受支持的授权约定。不据此推断发生了财务损失。对账没有更改任何财务数据。',
+    REQUEST_MISMATCH: '支付的金额或币种与已保存的模拟器授权请求不一致。对账没有更改任何财务数据。',
+    AUTHORIZATION_MISMATCH: '支付当前的授权状态或结果字段与持久保存的模拟器结果不一致。对账没有更改任何财务数据。',
+    INTENT_STATE_CONFLICT: '已存在授权操作，但支付仍为 CREATED。对账没有更改任何财务数据。',
+    PENDING_FINALIZATION: '模拟器已有确定结果；支付仍为 PROCESSING，处于允许的收尾时间窗口内。对账没有更改任何财务数据。',
+    FINALIZATION_OUTSTANDING: '模拟器已有确定结果；但没有观察到本地收尾。按正常保留机制进行的重新投递可能会完成收尾。对账没有更改任何财务数据。',
+    UNRESOLVED: '没有保存确定的模拟器结果。超时或重试用尽都不能证明已受理或被拒绝。对账没有更改任何财务数据。',
+    INTENT_PENDING: '已存在授权意图，但没有观察到模拟器评估。对账没有更改任何财务数据。',
+    QUEUED: '没有观察到这笔 CREATED 支付的授权尝试证据。对账没有更改任何财务数据。',
+    EVIDENCE_UNAVAILABLE: '无法获得独立的授权证据。兼容历史数据，并不能证实缺失的服务方证据。对账没有更改任何财务数据。',
+    AMBIGUOUS_PROCESSING: '这笔 PROCESSING 支付没有持久保存的授权操作。无法确定其结果。对账没有更改任何财务数据。',
+    MATCHED: '仅就授权而言，当前支付与持久保存的模拟器结果一致。没有评估请款和退款的账务。对账没有更改任何财务数据。',
+  } satisfies Record<ReconciliationClass, string>,
+};

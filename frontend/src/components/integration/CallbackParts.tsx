@@ -1,22 +1,19 @@
-import { CallbackReason, CallbackState } from '../../models/callback';
+import { useLanguage } from '../../i18n/language';
+import { CallbackState } from '../../models/callback';
 import { Badge } from '../common/Badge';
 
-export const callbackStates: Record<CallbackState, { label: string; variant: 'default' | 'success' | 'warning' | 'danger' | 'info' | 'purple' }> = {
-  REQUESTED: { label: 'Waiting for approval', variant: 'purple' },
-  APPROVED: { label: 'Approved, not active', variant: 'info' },
-  ACTIVATED: { label: 'Active', variant: 'success' },
-  REJECTED: { label: 'Rejected', variant: 'danger' },
-  REVOKED: { label: 'Revoked', variant: 'danger' },
-  WITHDRAWN: { label: 'Withdrawn', variant: 'default' },
-  DISABLED: { label: 'Disabled', variant: 'default' },
-  REPLACED: { label: 'Replaced', variant: 'default' },
-};
-export const callbackReasons: Record<CallbackReason, string> = {
-  WRONG_ADDRESS: 'The address looks wrong',
-  NOT_RECOGNIZED: 'The merchant or the request is not recognized',
-  SECURITY_CONCERN: 'There is a security concern',
+const variants: Record<CallbackState, 'default' | 'success' | 'warning' | 'danger' | 'info' | 'purple'> = {
+  REQUESTED: 'purple',
+  APPROVED: 'info',
+  ACTIVATED: 'success',
+  REJECTED: 'danger',
+  REVOKED: 'danger',
+  WITHDRAWN: 'default',
+  DISABLED: 'default',
+  REPLACED: 'default',
 };
 
 export function CallbackBadge({ state }: { state: CallbackState }) {
-  return <Badge variant={callbackStates[state]?.variant}>{callbackStates[state]?.label ?? state}</Badge>;
+  const { t } = useLanguage();
+  return <Badge variant={variants[state]}>{t.callback.states[state] ?? state}</Badge>;
 }

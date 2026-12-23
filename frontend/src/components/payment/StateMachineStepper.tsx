@@ -1,6 +1,7 @@
 import React from 'react';
 import { PaymentStatus } from '../../models/payment';
 import { Check, X, ArrowRight } from 'lucide-react';
+import { useLanguage } from '../../i18n/language';
 
 interface StateMachineStepperProps {
   currentStatus: PaymentStatus;
@@ -13,6 +14,7 @@ export const StateMachineStepper: React.FC<StateMachineStepperProps> = ({
   failureCode,
   failureMessage,
 }) => {
+  const { t } = useLanguage();
   const isFailed = currentStatus === 'FAILED' || currentStatus === 'DECLINED';
   const isRefunded =
     currentStatus === 'REFUNDED' ||
@@ -20,10 +22,10 @@ export const StateMachineStepper: React.FC<StateMachineStepperProps> = ({
     currentStatus === 'REFUND_PENDING';
 
   const steps: { key: PaymentStatus; label: string; description: string }[] = [
-    { key: 'CREATED', label: '1. Created', description: 'Idempotency verified & stored' },
-    { key: 'PROCESSING', label: '2. Processing', description: 'Simulated authorization pending' },
-    { key: 'AUTHORIZED', label: '3. Authorized', description: 'Simulator approval recorded' },
-    { key: 'CAPTURED', label: '4. Captured', description: 'Capture journal posted' },
+    { key: 'CREATED', label: t.stepper.created, description: t.stepper.createdHelp },
+    { key: 'PROCESSING', label: t.stepper.processing, description: t.stepper.processingHelp },
+    { key: 'AUTHORIZED', label: t.stepper.authorized, description: t.stepper.authorizedHelp },
+    { key: 'CAPTURED', label: t.stepper.captured, description: t.stepper.capturedHelp },
   ];
 
   const getStepState = (_stepKey: PaymentStatus, index: number) => {
@@ -53,14 +55,14 @@ export const StateMachineStepper: React.FC<StateMachineStepperProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Payment State Machine Trajectory
+            {t.stepper.title}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Simulated lifecycle; capture records local accounting, with no bank settlement
+            {t.stepper.subtitle}
           </p>
         </div>
         <span className="text-xs font-mono bg-slate-800 text-emerald-400 px-2.5 py-1 rounded-md border border-slate-700">
-          Status: {currentStatus}
+          {t.stepper.status(currentStatus)}
         </span>
       </div>
 
@@ -96,9 +98,9 @@ export const StateMachineStepper: React.FC<StateMachineStepperProps> = ({
         <div className="mt-4 p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-start gap-2.5 text-xs text-rose-300">
           <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
           <div>
-            <span className="font-semibold">Terminal State Failure: </span>
+            <span className="font-semibold">{t.stepper.failure} </span>
             {failureCode && <code className="font-mono text-rose-200 mr-1">[{failureCode}]</code>}
-            {failureMessage || 'Transaction declined or halted.'}
+            {failureMessage || t.stepper.failureUnknown}
           </div>
         </div>
       )}
@@ -107,8 +109,8 @@ export const StateMachineStepper: React.FC<StateMachineStepperProps> = ({
         <div className="mt-4 p-3 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-start gap-2.5 text-xs text-purple-300">
           <ArrowRight className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
           <div>
-            <span className="font-semibold">Refund Transition: </span>
-            This payment was captured and subsequently moved to {currentStatus}.
+            <span className="font-semibold">{t.stepper.refund} </span>
+            {t.stepper.refundHelp(currentStatus)}
           </div>
         </div>
       )}

@@ -10,11 +10,13 @@ import { Select } from '../../components/common/Select';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
-import { formatCentsToCurrency, formatDate, truncateId } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/language';
+import { formatCentsToCurrency, truncateId } from '../../utils/formatters';
 import { ChevronLeft, ChevronRight, PlusCircle, RefreshCw } from 'lucide-react';
 
 export const PaymentsListPage: React.FC = () => {
   const { activeMerchant } = useMerchant();
+  const { t, formatDate, errorText } = useLanguage();
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | ''>('');
   const [page, setPage] = useState<number>(0);
   const size = 10;
@@ -43,7 +45,7 @@ export const PaymentsListPage: React.FC = () => {
   const totalElements = paymentsPage?.totalElements || 0;
 
   const statusOptions = [
-    { value: '', label: 'All Statuses' },
+    { value: '', label: t.payments.allStatuses },
     { value: 'CREATED', label: 'CREATED' },
     { value: 'PROCESSING', label: 'PROCESSING' },
     { value: 'AUTHORIZED', label: 'AUTHORIZED' },
@@ -64,10 +66,9 @@ export const PaymentsListPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Payments Explorer</h1>
+          <h1 className="text-2xl font-bold text-slate-100 tracking-tight">{t.payments.title}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Browse and filter paginated payments for{' '}
-            <span className="text-emerald-400 font-semibold">{activeMerchant.name}</span>
+            {t.payments.subtitle(<span className="text-emerald-400 font-semibold">{activeMerchant.name}</span>)}
           </p>
         </div>
 
@@ -80,12 +81,12 @@ export const PaymentsListPage: React.FC = () => {
             className="gap-1.5 text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-            Refresh
+            {t.common.refresh}
           </Button>
           <Link to="/sandbox">
             <Button variant="primary" size="sm" className="gap-1.5 text-xs">
               <PlusCircle className="w-4 h-4" />
-              New Payment
+              {t.payments.create}
             </Button>
           </Link>
         </div>
@@ -96,7 +97,7 @@ export const PaymentsListPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="w-full sm:w-64">
             <Select
-              label="Filter by Status"
+              label={t.payments.filter}
               options={statusOptions}
               value={statusFilter}
               onChange={handleStatusChange}
@@ -104,7 +105,7 @@ export const PaymentsListPage: React.FC = () => {
           </div>
 
           <div className="text-xs text-slate-400 self-end sm:self-center">
-            Found <span className="font-semibold text-slate-200">{totalElements}</span> payments
+            {t.payments.found(<span className="font-semibold text-slate-200">{totalElements}</span>)}
           </div>
         </div>
       </Card>
@@ -119,15 +120,15 @@ export const PaymentsListPage: React.FC = () => {
 
         {isError && (
           <div className="py-12 text-center text-xs text-rose-400">
-            Failed to load payments: {(error as Error).message}
+            {t.payments.failed(errorText(error))}
           </div>
         )}
 
         {!isLoading && !isError && payments.length === 0 && (
           <div className="py-16 text-center">
-            <p className="text-sm font-medium text-slate-300">No matching payments found</p>
+            <p className="text-sm font-medium text-slate-300">{t.payments.none}</p>
             <p className="text-xs text-slate-500 mt-1">
-              {statusFilter ? `No transactions with status ${statusFilter}` : 'Create a transaction in the testing sandbox'}
+              {statusFilter ? t.payments.noneWithStatus(statusFilter) : t.payments.noneHelp}
             </p>
           </div>
         )}
@@ -137,14 +138,14 @@ export const PaymentsListPage: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead className="text-[11px] text-slate-400 uppercase bg-slate-900/80 border-b border-slate-700/60">
                 <tr>
-                  <th className="px-4 py-3.5 font-semibold">Payment ID</th>
-                  <th className="px-4 py-3.5 font-semibold">Amount</th>
-                  <th className="px-4 py-3.5 font-semibold">Status</th>
-                  <th className="px-4 py-3.5 font-semibold">Customer ID</th>
-                  <th className="px-4 py-3.5 font-semibold">Idempotency Key</th>
-                  <th className="px-4 py-3.5 font-semibold">Version</th>
-                  <th className="px-4 py-3.5 font-semibold">Date</th>
-                  <th className="px-4 py-3.5 font-semibold text-right">Actions</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.paymentId}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.amount}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.status}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.customerId}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.idempotencyKey}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.version}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.payments.date}</th>
+                  <th className="px-4 py-3.5 font-semibold text-right">{t.payments.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/40 font-mono">
@@ -188,7 +189,7 @@ export const PaymentsListPage: React.FC = () => {
                     <td className="px-4 py-3 text-right">
                       <Link to={`/payments/${payment.id}`}>
                         <Button variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans">
-                          Inspect
+                          {t.payments.inspect}
                         </Button>
                       </Link>
                     </td>
@@ -203,8 +204,7 @@ export const PaymentsListPage: React.FC = () => {
         {!isLoading && !isError && totalPages > 1 && (
           <div className="px-4 py-3 bg-slate-900/60 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
             <div>
-              Page <span className="font-semibold text-slate-200">{page + 1}</span> of{' '}
-              <span className="font-semibold text-slate-200">{totalPages}</span>
+              {t.common.pageOf(<span className="font-semibold text-slate-200">{page + 1}</span>, <span className="font-semibold text-slate-200">{totalPages}</span>)}
             </div>
 
             <div className="flex items-center gap-2">
@@ -213,6 +213,7 @@ export const PaymentsListPage: React.FC = () => {
                 size="sm"
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0}
+                aria-label={t.common.previousPage}
                 className="p-1.5 h-8 w-8"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -223,6 +224,7 @@ export const PaymentsListPage: React.FC = () => {
                 size="sm"
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 disabled={page >= totalPages - 1}
+                aria-label={t.common.nextPage}
                 className="p-1.5 h-8 w-8"
               >
                 <ChevronRight className="w-4 h-4" />

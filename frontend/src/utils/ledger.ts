@@ -17,7 +17,7 @@ function isFiniteTotal(value: number | null | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-export function formatJournalTotal(journal: Journal, amountCents: number | null | undefined): string {
+export function formatJournalTotal(journal: Journal, amountCents: number | null | undefined, unavailable: string): string {
   const currency = journalCurrency(journal);
-  return currency && isFiniteTotal(amountCents) ? formatCentsToCurrency(amountCents, currency) : 'Unavailable: incomplete or inconsistent journal';
+  return currency && isFiniteTotal(amountCents) ? formatCentsToCurrency(amountCents, currency) : unavailable;
 }

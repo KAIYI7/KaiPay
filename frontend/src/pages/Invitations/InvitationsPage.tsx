@@ -73,7 +73,7 @@ export function InvitationsPage() {
                 <td className="py-3">{item.status === 'OPEN' && <Button size="sm" variant="outline" isLoading={cancelling === item.invitationId}
                   disabled={!!cancelling} aria-label={`Cancel the invitation for ${item.username}`} onClick={() => void cancel(item.invitationId)}>Cancel</Button>}</td>
               </tr>)}</tbody></table></div>}
-          <Pager total={list.data.totalElements} page={page} last={list.data.last} noun={['invitation', 'invitations']}
+          <Pager total={`${list.data.totalElements} ${list.data.totalElements === 1 ? 'invitation' : 'invitations'}`} page={page} last={list.data.last}
             setPage={(next) => setSearch(next > 0 ? { page: String(next) } : {})} />
         </>}
       <p className="text-sm text-slate-400 mt-4">Accounts made with the operator command are not listed here.</p>

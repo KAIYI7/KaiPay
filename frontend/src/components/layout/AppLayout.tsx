@@ -1,14 +1,16 @@
 import React, { useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
+import { useLanguage } from '../../i18n/language';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
 
 export const AppLayout: React.FC = () => {
+  const { t } = useLanguage();
   const main = useRef<HTMLElement>(null);
   const [navigationOpen, setNavigationOpen] = useState(false);
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col text-slate-100 font-sans">
-      <a href="#main-content" className="skip-link">Skip to content</a>
+      <a href="#main-content" className="skip-link">{t.layout.skip}</a>
       <Navbar navigationOpen={navigationOpen} toggleNavigation={() => setNavigationOpen(!navigationOpen)} />
       <div className="flex flex-col lg:flex-row flex-1 min-w-0">
         <Sidebar open={navigationOpen} onNavigate={() => { setNavigationOpen(false); main.current?.focus(); }} />

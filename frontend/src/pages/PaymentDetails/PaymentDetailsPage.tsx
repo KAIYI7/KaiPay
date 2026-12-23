@@ -16,7 +16,8 @@ import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge'
 import { StateMachineStepper } from '../../components/payment/StateMachineStepper';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
-import { formatCentsToCurrency, formatDate, generateIdempotencyKey, parseMyrToSen, truncateId } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/language';
+import { formatCentsToCurrency, generateIdempotencyKey, parseMyrToSen, truncateId } from '../../utils/formatters';
 import {
   ArrowLeft,
   CreditCard,
@@ -34,6 +35,9 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
+/** Worded only when it is shown, so that it follows a change of language. */
+interface Message { text: (language: ReturnType<typeof useLanguage>) => string }
+
 export const PaymentDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { activeMerchant } = useMerchant();
@@ -49,6 +53,8 @@ interface PaymentAction {
 }
 
 const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({ merchantId, id }) => {
+  const language = useLanguage();
+  const { t, formatDate, errorText, failureText } = language;
   const queryClient = useQueryClient();
   const isCurrentView = useRef(true);
   useEffect(() => {
@@ -77,9 +83,9 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const [refundIdempotencyKey, setRefundIdempotencyKey] = useState('');
   const [refundAmountMyr, setRefundAmountMyr] = useState('');
   const [refundReason, setRefundReason] = useState('');
-  const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
-  const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
-  const [queryResult, setQueryResult] = useState<string | null>(null);
+  const [actionSuccessMessage, setActionSuccessMessage] = useState<Message | null>(null);
+  const [actionErrorMessage, setActionErrorMessage] = useState<Message | null>(null);
+  const [queryResult, setQueryResult] = useState<Message | null>(null);
   const [querying, setQuerying] = useState(false);
 
   // 1. Fetch Payment
@@ -124,11 +130,11 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     setQuerying(true);
     const results = await Promise.all([refetchPayment(), refetchRefunds(), deliveries.refetch()]);
     if (!isCurrentView.current) return;
-    const failed = ['payment', 'refunds', 'webhook deliveries'].filter((_, index) => results[index].isError);
-    const at = new Date().toLocaleTimeString();
-    setQueryResult(failed.length
-      ? `Queried at ${at}: could not re-read ${failed.join(', ')}. Showing the last known values.`
-      : `Queried at ${at}: payment, refunds and webhook deliveries re-read.`);
+    const failed = (['payment', 'refunds', 'deliveries'] as const).filter((_, index) => results[index].isError);
+    const at = new Date();
+    setQueryResult({ text: ({ t: { payment: texts }, formatTime }) => failed.length
+      ? texts.queryFailed(formatTime(at), failed.map((part) => texts.queryParts[part]).join(texts.listSeparator))
+      : texts.queried(formatTime(at)) });
     setQuerying(false);
   };
 
@@ -152,16 +158,12 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       if (!isCurrentView.current) return;
       setIsCaptureModalOpen(false);
       setActionErrorMessage(null);
-      setActionSuccessMessage(
-        `Payment ${updatedPayment.id} successfully captured! Settled ${formatCentsToCurrency(
-          updatedPayment.amountCents,
-          updatedPayment.currency
-        )} to double-entry ledger.`
-      );
+      const amount = formatCentsToCurrency(updatedPayment.amountCents, updatedPayment.currency);
+      setActionSuccessMessage({ text: ({ t }) => t.payment.captureDone(updatedPayment.id, amount) });
     },
     onError: (err: Error) => {
       if (!isCurrentView.current) return;
-      setActionErrorMessage(err.message || 'Failed to capture payment');
+      setActionErrorMessage({ text: ({ t, errorText }) => errorText(err, t.payment.captureFailed) });
     },
   });
 
@@ -184,18 +186,14 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       if (!isCurrentView.current) return;
       setIsRefundModalOpen(false);
       setActionErrorMessage(null);
-      setActionSuccessMessage(
-        `Refund ${refund.id} of ${formatCentsToCurrency(
-          refund.amountCents,
-          refund.currency
-        )} successfully processed with status ${refund.status}!`
-      );
+      const amount = formatCentsToCurrency(refund.amountCents, refund.currency);
+      setActionSuccessMessage({ text: ({ t }) => t.payment.refundDone(refund.id, amount, refund.status) });
       setRefundAmountMyr('');
       setRefundReason('');
     },
     onError: (err: Error) => {
       if (!isCurrentView.current) return;
-      setActionErrorMessage(err.message || 'Failed to create refund');
+      setActionErrorMessage({ text: ({ t, errorText }) => errorText(err, t.payment.refundFailed) });
     },
   });
 
@@ -225,16 +223,12 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     e.preventDefault();
     const amountCents = parseMyrToSen(refundAmountMyr);
     if (amountCents === null) {
-      setActionErrorMessage('Please enter a positive MYR refund amount with at most two decimal places within the safe integer range.');
+      setActionErrorMessage({ text: ({ t }) => t.payment.refundInvalid });
       return;
     }
     if (amountCents > remainingRefundableCents) {
-      setActionErrorMessage(
-        `Refund amount exceeds remaining refundable amount (${formatCentsToCurrency(
-          remainingRefundableCents,
-          payment?.currency
-        )}).`
-      );
+      const amount = formatCentsToCurrency(remainingRefundableCents, payment?.currency);
+      setActionErrorMessage({ text: ({ t }) => t.payment.refundTooLarge(amount) });
       return;
     }
 
@@ -289,13 +283,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
         <Link to="/payments">
           <Button variant="outline" size="sm" className="gap-1.5 text-xs">
             <ArrowLeft className="w-4 h-4" />
-            Back to Payments
+            {t.payment.back}
           </Button>
         </Link>
         <Card className="p-8 text-center">
-          <h3 className="text-base font-semibold text-rose-400">Payment Not Found</h3>
+          <h3 className="text-base font-semibold text-rose-400">{t.payment.notFound}</h3>
           <p className="text-xs text-slate-400 mt-1">
-            {(paymentError as Error)?.message || 'The payment ID does not exist or belongs to another merchant.'}
+            {errorText(paymentError, t.payment.notFoundHelp)}
           </p>
         </Card>
       </div>
@@ -318,15 +312,15 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           <Link to="/payments">
             <Button variant="ghost" size="sm" className="gap-1.5 text-xs -ml-2 mb-1 text-slate-400">
               <ArrowLeft className="w-3.5 h-3.5" />
-              Payments
+              {t.payment.payments}
             </Button>
           </Link>
           <div className="flex items-center gap-3">
-            <div className="min-w-0"><h1 className="text-2xl font-bold text-slate-100">Payment details</h1><p className="text-sm font-mono text-slate-300 break-all mt-1">{payment.id}</p></div>
+            <div className="min-w-0"><h1 className="text-2xl font-bold text-slate-100">{t.payment.title}</h1><p className="text-sm font-mono text-slate-300 break-all mt-1">{payment.id}</p></div>
             <CopyButton text={payment.id} />
           </div>
           <p className="text-xs text-slate-400">
-            Created on {formatDate(payment.createdAt)} • Version {payment.version}
+            {t.payment.created(formatDate(payment.createdAt), payment.version)}
           </p>
         </div>
 
@@ -342,7 +336,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             className="gap-2 text-xs font-semibold min-h-11"
           >
             <RotateCw className="w-4 h-4" />
-            Query (simulated gateway)
+            {t.payment.query}
           </Button>
 
           {/* Action: Capture Funds */}
@@ -354,7 +348,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               className="gap-2 text-xs font-semibold shadow-lg shadow-emerald-900/30"
             >
               <Coins className="w-4 h-4" />
-              Capture Funds
+              {t.payment.capture}
             </Button>
           )}
 
@@ -367,23 +361,23 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               className="gap-2 text-xs font-semibold bg-purple-950/40 border-purple-500/50 hover:bg-purple-900/50 text-purple-200"
             >
               <RotateCcw className="w-4 h-4 text-purple-400" />
-              Issue Refund
+              {t.payment.refund}
             </Button>
           )}
 
           {payment.status === 'PROCESSING' && (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40">
               <RotateCw className="w-3.5 h-3.5 animate-spin text-amber-400" />
-              Attempting Acquirer Authorization (Non-Blocking Retries)
+              {t.payment.authorizing}
             </span>
           )}
         </div>
       </div>
 
-      <p role="status" className="text-xs text-slate-400 empty:hidden">{queryResult}</p>
-      {integrationOwned && <p className="text-xs text-amber-300">Created by an API integration — read only. Capture and refund are not offered here, so the integration's record stays consistent.</p>}
-      {payment.currency !== 'MYR' && <p className="text-xs text-amber-300">Historical {payment.currency} record. New captures and refunds support MYR only.</p>}
-      {hasMismatchedRefundCurrency && <p role="alert" className="text-xs text-rose-300">Refund currency mismatch. Financial totals and new refunds are unavailable.</p>}
+      <p role="status" className="text-xs text-slate-400 empty:hidden">{queryResult?.text(language)}</p>
+      {integrationOwned && <p className="text-xs text-amber-300">{t.payment.integrationOwned}</p>}
+      {payment.currency !== 'MYR' && <p className="text-xs text-amber-300">{t.payment.historical(payment.currency)}</p>}
+      {hasMismatchedRefundCurrency && <p role="alert" className="text-xs text-rose-300">{t.payment.currencyMismatch}</p>}
 
       {/* Success Notification Alert */}
       {actionSuccessMessage && (
@@ -391,13 +385,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold">Action Completed: </span>
-              {actionSuccessMessage}
+              <span className="font-bold">{t.payment.completed} </span>
+              {actionSuccessMessage.text(language)}
             </div>
           </div>
           <button
             type="button"
-            aria-label="Dismiss action notification"
+            aria-label={t.payment.dismiss}
             onClick={() => setActionSuccessMessage(null)}
             className="text-emerald-400 hover:text-emerald-200"
           >
@@ -406,7 +400,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
         </div>
       )}
 
-      {payment.status === 'FAILED' && <Card title="Payment failed"><p className="text-sm text-rose-300">{payment.failureCode || 'Payment processing failed'}</p></Card>}
+      {payment.status === 'FAILED' && <Card title={t.payment.failed}><p className="text-sm text-rose-300">{payment.failureCode || t.payment.failedHelp}</p></Card>}
 
       {/* In-Flight Active Processing Banner */}
       {isInFlight && (
@@ -419,26 +413,25 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-amber-300">Transaction In-Flight: Asynchronous Processing</h3>
+                  <h3 className="text-sm font-bold text-amber-300">{t.payment.inFlight}</h3>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
-                    Live Polling Active (1s)
+                    {t.payment.polling}
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  The Kafka consumer worker and mock bank acquirer are asynchronously processing this transaction. UI
-                  updates automatically.
+                  {t.payment.inFlightHelp}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2 text-xs font-mono bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-700/70 shrink-0 self-start md:self-auto">
-              <span className="text-slate-400 font-semibold">Event Pipeline:</span>
+              <span className="text-slate-400 font-semibold">{t.payment.pipeline}</span>
               <span className="text-emerald-400">PostgreSQL Outbox</span>
               <span className="text-slate-400">➔</span>
               <span className="text-sky-400">Kafka Topic</span>
               <span className="text-slate-400">➔</span>
-              <span className="text-amber-400">Bank Acquirer</span>
+              <span className="text-amber-400">{t.payment.pipelineAcquirer}</span>
             </div>
           </div>
         </div>
@@ -448,21 +441,21 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       <StateMachineStepper
         currentStatus={payment.status}
         failureCode={payment.failureCode}
-        failureMessage={payment.failureMessage}
+        failureMessage={failureText(payment)}
       />
 
       {/* Financial & Technical Details Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left Column: Financial & Customer Information */}
         <Card
-          title="Financial & Customer Information"
-          subtitle="Core transaction attributes stored in PostgreSQL"
+          title={t.payment.financial}
+          subtitle={t.payment.financialHelp}
         >
           <div className="space-y-4 text-xs font-sans divide-y divide-slate-700/50">
             <div className="flex justify-between py-2 items-center">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                Original Authorized Amount
+                {t.payment.authorizedAmount}
               </span>
               <span className="text-base font-bold text-slate-100">
                 {formatCentsToCurrency(payment.amountCents, payment.currency)}
@@ -470,12 +463,12 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </div>
 
             <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">Currency</span>
+              <span className="text-slate-400">{t.payment.currency}</span>
               <span className="font-mono font-semibold text-slate-200">{payment.currency}</span>
             </div>
 
             <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">Customer ID</span>
+              <span className="text-slate-400">{t.payment.customerId}</span>
               <div className="flex items-center gap-1 font-mono text-slate-300">
                 <span>{payment.customerId}</span>
                 <CopyButton text={payment.customerId} />
@@ -484,7 +477,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
             {payment.paymentMethodId && (
               <div className="flex justify-between py-2 items-center">
-                <span className="text-slate-400">Payment Method ID</span>
+                <span className="text-slate-400">{t.payment.paymentMethodId}</span>
                 <div className="flex items-center gap-1 font-mono text-slate-300">
                   <span>{payment.paymentMethodId}</span>
                   <CopyButton text={payment.paymentMethodId} />
@@ -493,9 +486,9 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             )}
 
             <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">Gateway Reference</span>
+              <span className="text-slate-400">{t.payment.gatewayReference}</span>
               <span className="font-mono text-slate-300">
-                {payment.gatewayReference || '— (In-Flight / Simulated)'}
+                {payment.gatewayReference || t.payment.noGatewayReference}
               </span>
             </div>
 
@@ -505,15 +498,15 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               payment.status === 'REFUNDED') && (
               <div className="flex justify-between py-2 items-center bg-slate-900/60 px-3 rounded-lg border border-slate-700/60">
                 <div>
-                  <span className="text-slate-400 font-medium">Refunded Total:</span>
+                  <span className="text-slate-400 font-medium">{t.payment.refundedTotal}</span>
                   <span className="text-purple-300 font-mono font-bold ml-2">
-                    {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 font-medium">Remaining:</span>
+                  <span className="text-slate-400 font-medium">{t.payment.remaining}</span>
                   <span className="text-emerald-400 font-mono font-bold ml-2">
-                    {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
                   </span>
                 </div>
               </div>
@@ -523,14 +516,14 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
         {/* Right Column: Idempotency & Database Integrity */}
         <Card
-          title="Idempotency & Concurrency Guard"
-          subtitle="Multi-tenant consistency metadata"
+          title={t.payment.guard}
+          subtitle={t.payment.guardHelp}
         >
           <div className="space-y-4 text-xs font-sans divide-y divide-slate-700/50">
             <div className="flex justify-between py-2 items-center">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-slate-400" />
-                Idempotency Key
+                {t.payment.idempotencyKey}
               </span>
               <div className="flex items-center gap-1 font-mono text-slate-200">
                 <span>{payment.idempotencyKey}</span>
@@ -541,7 +534,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             <div className="flex justify-between py-2 items-center">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-slate-400" />
-                Optimistic Lock Version
+                {t.payment.lockVersion}
               </span>
               <span className="font-mono bg-slate-900 px-2 py-0.5 rounded border border-slate-700 text-emerald-400">
                 v{payment.version}
@@ -549,7 +542,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </div>
 
             <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">Merchant Tenant ID</span>
+              <span className="text-slate-400">{t.payment.tenantId}</span>
               <div className="flex items-center gap-1 font-mono text-slate-300">
                 <span>{payment.merchantId}</span>
                 <CopyButton text={payment.merchantId} />
@@ -557,7 +550,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </div>
 
             <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">Last Updated</span>
+              <span className="text-slate-400">{t.payment.lastUpdated}</span>
               <span className="text-slate-300 font-mono">{formatDate(payment.updatedAt)}</span>
             </div>
           </div>
@@ -566,8 +559,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
       {/* Refunds History Section */}
       <Card
-        title="Refunds History"
-        subtitle="List of all partial and full refund transactions for this payment"
+        title={t.payment.refunds}
+        subtitle={t.payment.refundsHelp}
         action={
           <div className="flex items-center gap-2">
             {canRefund && (
@@ -578,13 +571,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 className="gap-1.5 text-xs bg-purple-950/30 border-purple-500/40 text-purple-200 hover:bg-purple-900/40"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-purple-400" />
-                Issue Refund
+                {t.payment.refund}
               </Button>
             )}
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Refresh refunds"
+              aria-label={t.payment.refreshRefunds}
               onClick={() => refetchRefunds()}
               className="text-xs h-7 px-2 text-slate-400"
             >
@@ -601,25 +594,25 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
         ) : refunds.length === 0 ? (
           <div className="py-12 text-center">
             <RotateCcw className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
-            <p className="text-sm font-medium text-slate-300">No refunds recorded for this payment</p>
+            <p className="text-sm font-medium text-slate-300">{t.payment.noRefunds}</p>
             <p className="text-xs text-slate-400 mt-1">
               {payment.status === 'CAPTURED'
-                ? 'You can issue full or partial refunds against this captured transaction.'
-                : 'Refunds can only be issued once the payment is captured.'}
+                ? t.payment.canRefund
+                : t.payment.cannotRefund}
             </p>
           </div>
         ) : (
           <div>
-            <div className="data-scroll" role="region" aria-label="Refund history table" tabIndex={0}>
+            <div className="data-scroll" role="region" aria-label={t.payment.refundTable} tabIndex={0}>
               <table className="w-full text-left text-xs">
                 <thead className="text-xs text-slate-400 uppercase bg-slate-900/80 border-b border-slate-700/60">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Refund ID</th>
-                    <th className="px-4 py-3 font-semibold">Amount</th>
-                    <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold">Reason</th>
-                    <th className="px-4 py-3 font-semibold">Idempotency Key</th>
-                    <th className="px-4 py-3 font-semibold">Created At</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.refundId}</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.amount}</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.status}</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.reason}</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.idempotencyKey}</th>
+                    <th className="px-4 py-3 font-semibold">{t.payment.createdAt}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-700/40 font-mono">
@@ -638,7 +631,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                         {getRefundStatusBadge(refund.status)}
                       </td>
                       <td className="px-4 py-3 text-slate-300 font-sans">
-                        {refund.reason || <span className="text-slate-400 italic">No reason provided</span>}
+                        {refund.reason || <span className="text-slate-400 italic">{t.payment.noReason}</span>}
                       </td>
                       <td className="px-4 py-3 text-slate-400">
                         <div className="flex items-center gap-1">
@@ -659,20 +652,18 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             <div className="px-4 py-3 bg-slate-900/60 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-4 text-xs font-sans">
               <div className="flex items-center gap-4">
                 <span className="text-slate-400">
-                  Total Refunds Issued: <strong className="text-slate-200">{refunds.length}</strong>
+                  {t.payment.refundCount(<strong className="text-slate-200">{refunds.length}</strong>)}
                 </span>
                 <span className="text-slate-400">
-                  Total Settled Refund Amount:{' '}
-                  <strong className="text-purple-300 font-mono">
-                    {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(totalRefundedCents, payment.currency)}
-                  </strong>
+                  {t.payment.refundSum(<strong className="text-purple-300 font-mono">
+                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                  </strong>)}
                 </span>
               </div>
               <div className="text-slate-400">
-                Remaining Refundable:{' '}
-                <strong className="text-emerald-400 font-mono">
-                  {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
-                </strong>
+                {t.payment.refundable(<strong className="text-emerald-400 font-mono">
+                  {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                </strong>)}
               </div>
             </div>
           </div>
@@ -680,27 +671,27 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       </Card>
 
       {/* Webhook deliveries for this payment */}
-      <Card title="Webhook deliveries for this payment" subtitle="Each delivery's state as the server reports it">
+      <Card title={t.payment.deliveries} subtitle={t.payment.deliveriesHelp}>
         {deliveries.isLoading ? <div className="py-6 flex justify-center"><Spinner /></div> :
-          deliveries.isError ? <p role="alert" className="text-xs text-rose-300">Webhook deliveries could not be loaded.</p> :
-            !deliveries.data?.content.length ? <p className="text-xs text-slate-400">No webhook deliveries recorded for this payment.</p> :
+          deliveries.isError ? <p role="alert" className="text-xs text-rose-300">{t.payment.deliveriesFailed}</p> :
+            !deliveries.data?.content.length ? <p className="text-xs text-slate-400">{t.payment.noDeliveries}</p> :
               <ul className="space-y-2 text-xs">
                 {deliveries.data.content.map((delivery) => (
                   <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/50 pb-2">
                     <span className="font-mono text-slate-200">{delivery.type}</span>
                     <span className="font-mono text-slate-300">{delivery.state}</span>
-                    <span className="text-slate-400">{delivery.attempts} attempt{delivery.attempts === 1 ? '' : 's'}</span>
+                    <span className="text-slate-400">{t.payment.attempts(delivery.attempts)}</span>
                     <span className="text-slate-400">{formatDate(delivery.occurredAt)}</span>
                   </li>
                 ))}
               </ul>}
-        <p className="mt-3 text-xs text-slate-400"><Link to="/webhooks" className="text-emerald-300 underline">All webhook deliveries</Link></p>
+        <p className="mt-3 text-xs text-slate-400"><Link to="/webhooks" className="text-emerald-300 underline">{t.payment.allDeliveries}</Link></p>
       </Card>
 
       {/* JSON Metadata Card */}
       <Card
-        title="Custom Metadata (JSONB)"
-        subtitle="Unstructured payload stored in PostgreSQL jsonb column"
+        title={t.payment.metadata}
+        subtitle={t.payment.metadataHelp}
         action={<FileJson className="w-4 h-4 text-slate-400" />}
       >
         <pre className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-slate-300 overflow-x-auto border border-slate-800">
@@ -710,20 +701,20 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
       {/* Capture Confirmation Modal */}
       {isCaptureModalOpen && (
-        <Modal label="Capture Payment Funds" onClose={() => { if (!captureMutation.isPending) setIsCaptureModalOpen(false); }} className="max-w-lg">
+        <Modal label={t.payment.captureTitle} onClose={() => { if (!captureMutation.isPending) setIsCaptureModalOpen(false); }} className="max-w-lg">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                   <Coins className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100">Capture Payment Funds</h3>
-                  <p className="text-xs text-slate-400">Record a simulated capture in the ledger</p>
+                  <h3 className="text-base font-bold text-slate-100">{t.payment.captureTitle}</h3>
+                  <p className="text-xs text-slate-400">{t.payment.captureHelp}</p>
                 </div>
               </div>
               <button
                 type="button"
-                aria-label="Close capture dialog"
+                aria-label={t.payment.closeCapture}
                 disabled={captureMutation.isPending}
                 onClick={() => setIsCaptureModalOpen(false)}
                 className="text-slate-400 hover:text-slate-200"
@@ -736,43 +727,43 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               {actionErrorMessage && (
                 <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
-                  <span>{actionErrorMessage}</span>
+                  <span>{actionErrorMessage.text(language)}</span>
                 </div>
               )}
 
               <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-2 font-mono">
                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                  <span className="text-slate-400">Payment ID:</span>
+                  <span className="text-slate-400">{t.payment.paymentIdLabel}</span>
                   <span className="text-slate-200">{payment.id}</span>
                 </div>
                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                  <span className="text-slate-400">Capture Amount:</span>
+                  <span className="text-slate-400">{t.payment.captureAmount}</span>
                   <span className="text-emerald-400 font-bold text-sm">
                     {formatCentsToCurrency(payment.amountCents, payment.currency)}
                   </span>
                 </div>
                 <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                  <span className="text-slate-400">Customer ID:</span>
+                  <span className="text-slate-400">{t.payment.customerIdLabel}</span>
                   <span className="text-slate-300">{payment.customerId}</span>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Input
-                  label="Idempotency Key (Generated Header)"
+                  label={t.payment.captureKey}
                   value={captureIdempotencyKey}
                   onChange={(e) => setCaptureIdempotencyKey(e.target.value)}
                   className="font-mono text-xs"
                 />
                 <p className="text-xs text-slate-400">
-                  Guarantees at-most-once capture execution across transient network retries.
+                  {t.payment.captureKeyHelp}
                 </p>
               </div>
 
               <div className="p-3 rounded-lg bg-slate-800/60 border border-slate-700/60 text-xs text-slate-400 flex items-start gap-2.5">
                 <Scale className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <strong>Financial Mechanics:</strong> Capturing posts balancing journals to customer receivable, merchant liability and platform fee accounts. This is simulated accounting, with no bank settlement.
+                  <strong>{t.payment.mechanics}</strong> {t.payment.mechanicsHelp}
                 </div>
               </div>
             </div>
@@ -784,7 +775,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 onClick={() => setIsCaptureModalOpen(false)}
                 disabled={captureMutation.isPending}
               >
-                Cancel
+                {t.common.cancel}
               </Button>
               <Button
                 variant="primary"
@@ -794,7 +785,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 className="gap-1.5"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                Confirm & Capture
+                {t.payment.confirmCapture}
               </Button>
             </div>
         </Modal>
@@ -802,20 +793,20 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
       {/* Issue Refund Modal */}
       {isRefundModalOpen && (
-        <Modal label="Issue Payment Refund" onClose={() => { if (!refundMutation.isPending) setIsRefundModalOpen(false); }} className="max-w-lg">
+        <Modal label={t.payment.refundTitle} onClose={() => { if (!refundMutation.isPending) setIsRefundModalOpen(false); }} className="max-w-lg">
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-lg bg-purple-500/15 text-purple-400 border border-purple-500/30">
                   <RotateCcw className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100">Issue Payment Refund</h3>
-                  <p className="text-xs text-slate-400">Reverse captured funds with double-entry journal reversal</p>
+                  <h3 className="text-base font-bold text-slate-100">{t.payment.refundTitle}</h3>
+                  <p className="text-xs text-slate-400">{t.payment.refundHelp}</p>
                 </div>
               </div>
               <button
                 type="button"
-                aria-label="Close refund dialog"
+                aria-label={t.payment.closeRefund}
                 disabled={refundMutation.isPending}
                 onClick={() => setIsRefundModalOpen(false)}
                 className="text-slate-400 hover:text-slate-200"
@@ -829,31 +820,31 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 {actionErrorMessage && (
                   <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>{actionErrorMessage}</span>
+                    <span>{actionErrorMessage.text(language)}</span>
                   </div>
                 )}
 
                 <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-2 font-mono">
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <span className="text-slate-400">Payment ID:</span>
+                    <span className="text-slate-400">{t.payment.paymentIdLabel}</span>
                     <span className="text-slate-200">{payment.id}</span>
                   </div>
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <span className="text-slate-400">Original Amount:</span>
+                    <span className="text-slate-400">{t.payment.originalAmount}</span>
                     <span className="text-slate-200">
                       {formatCentsToCurrency(payment.amountCents, payment.currency)}
                     </span>
                   </div>
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-                    <span className="text-slate-400">Already Refunded:</span>
+                    <span className="text-slate-400">{t.payment.alreadyRefunded}</span>
                     <span className="text-purple-400">
-                      {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                      {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
                     </span>
                   </div>
                   <div className="flex justify-between border-t border-slate-800 pt-1.5 font-bold">
-                    <span className="text-slate-400">Max Refundable:</span>
+                    <span className="text-slate-400">{t.payment.maxRefundable}</span>
                     <span className="text-emerald-400">
-                      {hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                      {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
                     </span>
                   </div>
                 </div>
@@ -861,14 +852,14 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <label htmlFor="refund-amount" className="block text-xs font-medium text-slate-300">
-                      Refund Amount ({payment.currency})
+                      {t.payment.refundAmount(payment.currency)}
                     </label>
                     <button
                       type="button"
                       onClick={() => setRefundAmountMyr((remainingRefundableCents / 100).toFixed(2))}
                       className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold"
                     >
-                      Full Remaining ({hasMismatchedRefundCurrency ? 'Unavailable: currency mismatch' : formatCentsToCurrency(remainingRefundableCents, payment.currency)})
+                      {t.payment.fullRemaining(hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency))}
                     </button>
                   </div>
                   <Input
@@ -887,8 +878,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
                 <div className="space-y-1.5">
                   <Input
-                    label="Refund Reason (Optional)"
-                    placeholder="e.g., Customer requested return, Order cancelled"
+                    label={t.payment.refundReason}
+                    placeholder={t.payment.refundReasonExample}
                     value={refundReason}
                     onChange={(e) => setRefundReason(e.target.value)}
                   />
@@ -896,7 +887,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
                 <div className="space-y-1.5">
                   <Input
-                    label="Idempotency Key"
+                    label={t.payment.idempotencyKey}
                     value={refundIdempotencyKey}
                     onChange={(e) => setRefundIdempotencyKey(e.target.value)}
                     className="font-mono text-xs"
@@ -912,7 +903,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   onClick={() => setIsRefundModalOpen(false)}
                   disabled={refundMutation.isPending}
                 >
-                  Cancel
+                  {t.common.cancel}
                 </Button>
                 <Button
                   type="submit"
@@ -922,7 +913,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   className="gap-1.5 bg-purple-700 hover:bg-purple-800 text-white"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  Process Refund
+                  {t.payment.processRefund}
                 </Button>
               </div>
             </form>
