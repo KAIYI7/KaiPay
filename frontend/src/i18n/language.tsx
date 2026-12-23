@@ -59,8 +59,11 @@ export type TextLookup = Pick<LanguageState, 't' | 'errorText'>;
 
 const LanguageContext = createContext<LanguageState>({ ...texts('en'), setLanguage: null });
 
-/** @param onlyEnglish for administrators, whose pages are not translated */
-export function LanguageProvider({ onlyEnglish = false, children }: { onlyEnglish?: boolean; children: ReactNode }) {
+/**
+ * @param onlyEnglish for administrators, whose pages are not translated
+ * @param payer for the payer's page, which has its own title
+ */
+export function LanguageProvider({ onlyEnglish = false, payer = false, children }: { onlyEnglish?: boolean; payer?: boolean; children: ReactNode }) {
   const [chosen, setChosen] = useState(storedLanguage);
   const language = onlyEnglish ? 'en' : chosen;
   const state = useMemo((): LanguageState => ({ ...texts(language), setLanguage: onlyEnglish ? null : (next) => {
@@ -70,8 +73,9 @@ export function LanguageProvider({ onlyEnglish = false, children }: { onlyEnglis
   } }), [language, onlyEnglish]);
   useEffect(() => {
     document.documentElement.lang = language;
-    document.title = languages[language].messages.documentTitle;
-  }, [language]);
+    const { messages } = languages[language];
+    document.title = payer ? messages.pay.documentTitle : messages.documentTitle;
+  }, [language, payer]);
   return <LanguageContext.Provider value={state}>{children}</LanguageContext.Provider>;
 }
 export const useLanguage = () => useContext(LanguageContext);

@@ -26,6 +26,7 @@ import { clearDraft } from './pages/Onboarding/ApplicationForm';
 import { ReviewPage, ReviewQueuePage } from './pages/Onboarding/ReviewPage';
 import { InvitationsPage } from './pages/Invitations/InvitationsPage';
 import { SetupPage } from './pages/Setup/SetupPage';
+import { PayPage } from './pages/Pay/PayPage';
 
 // A new QueryClient is allocated for every authenticated lifetime, even when
 // another account shares the same merchant. Unmounted mutation callbacks cannot
@@ -110,4 +111,7 @@ function Languages({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   return <LanguageProvider onlyEnglish={!!user && !user.roles.includes('MERCHANT')}>{children}</LanguageProvider>;
 }
-export const App: React.FC = () => <AuthProvider><Languages><BrowserRouter><SessionApp /></BrowserRouter></Languages></AuthProvider>;
+const Portal = () => <AuthProvider><Languages><BrowserRouter><SessionApp /></BrowserRouter></Languages></AuthProvider>;
+/** Decided before any sign-in code runs: a payer has no session, and a merchant's in the same browser is left alone. */
+export const App: React.FC = () => /^\/pay\/?$/.test(window.location.pathname)
+  ? <LanguageProvider payer><PayPage /></LanguageProvider> : <Portal />;
