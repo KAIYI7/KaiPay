@@ -5,29 +5,37 @@ import com.lky.kaipay.common.event.EventEnvelope;
 import com.lky.kaipay.common.exception.GatewayTimeoutException;
 import com.lky.kaipay.common.exception.GatewayUnavailableException;
 import com.lky.kaipay.common.exception.NonRetryableGatewayException;
+import com.lky.kaipay.common.observability.AuthorizationMetrics;
 import com.lky.kaipay.dlt.domain.DeadLetterEvent;
 import com.lky.kaipay.dlt.repository.DeadLetterEventRepository;
+import com.lky.kaipay.payment.domain.PaymentStatus;
 import com.lky.kaipay.payment.domain.event.PaymentCapturedEvent;
 import com.lky.kaipay.payment.service.AuthorizationDelivery;
 import com.lky.kaipay.payment.service.AuthorizationRecoveryService;
+import com.lky.kaipay.payment.service.AuthorizationRecoveryService.CompletedAuthorization;
 import com.lky.kaipay.payment.service.acquirer.AcquirerAuthorizationResult;
 import com.lky.kaipay.payment.service.acquirer.AuthorizationRequest;
 import com.lky.kaipay.payment.service.acquirer.MockBankAcquirerClient;
 import com.lky.kaipay.refund.domain.event.PaymentRefundedEvent;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.support.Acknowledgment;
 
+import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,11 +56,12 @@ class PaymentProcessingConsumerUnitTest {
     @Mock private DeadLetterEventRepository deadLetters;
     @Mock private Acknowledgment ack;
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private PaymentProcessingConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        consumer = new PaymentProcessingConsumer(recovery, acquirer, deadLetters, mapper);
+        consumer = new PaymentProcessingConsumer(recovery, acquirer, deadLetters, mapper, new AuthorizationMetrics(metrics));
     }
 
     @Test
@@ -81,6 +90,37 @@ class PaymentProcessingConsumerUnitTest {
         order.verify(acquirer).authorize(request);
         order.verify(recovery).completeAuthorization(delivery, GROUP, result);
         order.verify(ack).acknowledge();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = PaymentStatus.class, names = {"AUTHORIZED", "DECLINED", "FAILED"})
+    void onlyTheDeliveryThatFinishedThePaymentIsTimed(PaymentStatus outcome) {
+        var record = initiated();
+        var request = new AuthorizationRequest(UUID.fromString(record.key()), UUID.randomUUID(), 5000, "MYR");
+        var result = AcquirerAuthorizationResult.approved("AUTH");
+        when(recovery.prepareAuthorization(any(), eq(GROUP))).thenReturn(Optional.of(request));
+        when(acquirer.authorize(request)).thenReturn(result);
+        when(recovery.completeAuthorization(any(), eq(GROUP), eq(result)))
+                .thenReturn(Optional.of(new CompletedAuthorization(outcome, Instant.now().minusSeconds(3))))
+                .thenReturn(Optional.empty());
+        consumer.processPaymentRequest(record, ack);
+        consumer.processPaymentRequest(record, ack);
+        var timer = metrics.get("kaipay.authorization.duration").tag("outcome", outcome.name().toLowerCase(Locale.ROOT)).timer();
+        assertThat(timer.count()).isEqualTo(1);
+        assertThat(timer.totalTime(TimeUnit.SECONDS)).isBetween(3.0, 30.0);
+    }
+
+    @Test
+    void aFailureToTimeACommittedPaymentIsNotAProcessingFailure() {
+        var record = initiated();
+        var request = new AuthorizationRequest(UUID.fromString(record.key()), UUID.randomUUID(), 5000, "MYR");
+        var result = AcquirerAuthorizationResult.approved("AUTH");
+        when(recovery.prepareAuthorization(any(), eq(GROUP))).thenReturn(Optional.of(request));
+        when(acquirer.authorize(request)).thenReturn(result);
+        when(recovery.completeAuthorization(any(), eq(GROUP), eq(result)))
+                .thenReturn(Optional.of(new CompletedAuthorization(PaymentStatus.AUTHORIZED, null)));
+        consumer.processPaymentRequest(record, ack);
+        verify(ack).acknowledge();
     }
 
     @ParameterizedTest

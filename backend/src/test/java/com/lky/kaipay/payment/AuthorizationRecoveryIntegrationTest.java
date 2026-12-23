@@ -234,18 +234,19 @@ class AuthorizationRecoveryIntegrationTest extends AbstractPostgresIntegrationTe
         var requestA = recovery.prepareAuthorization(a, GROUP).orElseThrow();
         var requestB = recovery.prepareAuthorization(b, groupB).orElseThrow();
         assertThat(status(payment)).isEqualTo("PROCESSING");
+        var completions = new java.util.concurrent.atomic.AtomicInteger();
         var afterAcceptance = new CyclicBarrier(2);
         try (var workers = Executors.newFixedThreadPool(2)) {
             var first = workers.submit(() -> {
                 var accepted = simulator.authorize(requestA);
                 afterAcceptance.await(10, TimeUnit.SECONDS);
-                recovery.completeAuthorization(a, GROUP, accepted);
+                if (recovery.completeAuthorization(a, GROUP, accepted).isPresent()) completions.incrementAndGet();
                 return accepted;
             });
             var second = workers.submit(() -> {
                 var accepted = simulator.authorize(requestB);
                 afterAcceptance.await(10, TimeUnit.SECONDS);
-                recovery.completeAuthorization(b, groupB, accepted);
+                if (recovery.completeAuthorization(b, groupB, accepted).isPresent()) completions.incrementAndGet();
                 return accepted;
             });
             var resultA = first.get(15, TimeUnit.SECONDS);
@@ -254,6 +255,7 @@ class AuthorizationRecoveryIntegrationTest extends AbstractPostgresIntegrationTe
             assertThat(simulator.inquire(requestA)).contains(resultA);
         }
         assertThat(status(payment)).isEqualTo("AUTHORIZED");
+        assertThat(completions).hasValue(1);
         assertThat(simulator.getEvaluationCount(payment)).isEqualTo(1);
         assertThat(markers.findByPaymentIdOrderByProcessedAtAsc(payment)).hasSize(sameEvent && sameGroup ? 1 : 2);
     }

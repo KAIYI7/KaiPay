@@ -1,6 +1,8 @@
 package com.lky.kaipay.security;
 
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
@@ -10,9 +12,10 @@ import java.net.URI;
 import java.util.Set;
 import org.springframework.boot.convert.DurationStyle;
 
-/** Fail closed on browser-session and unreviewed proxy configuration. */
+/** Fail closed on browser-session, unreviewed proxy and management endpoint configuration. */
 @Component
 public class SecurityConfigurationGuard implements InitializingBean {
+    private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "::1", "localhost");
     private final Environment environment;
     public SecurityConfigurationGuard(Environment environment) { this.environment = environment; }
     @Override public void afterPropertiesSet() {
@@ -33,7 +36,7 @@ public class SecurityConfigurationGuard implements InitializingBean {
         if (local && environment.acceptsProfiles(Profiles.of("prod", "production", "public", "public-demo"))) {
             throw new IllegalStateException("Local HTTP cannot be combined with deployment profiles");
         }
-        if (local && !Set.of("127.0.0.1", "::1", "localhost").contains(environment.getProperty("server.address", ""))) {
+        if (local && !LOOPBACK.contains(environment.getProperty("server.address", ""))) {
             throw new IllegalStateException("Local HTTP profile requires a loopback bind address");
         }
         if (!local && !Boolean.parseBoolean(environment.getProperty("server.servlet.session.cookie.secure", "true"))) {
@@ -67,6 +70,25 @@ public class SecurityConfigurationGuard implements InitializingBean {
                     || !("https".equals(uri.getScheme()) || local && "http".equals(uri.getScheme()))) {
                 throw new IllegalStateException("CORS requires exact HTTPS origins outside local development");
             }
+        }
+        checkManagementEndpoints();
+    }
+    /** Metrics have no password: they may only be read on this computer, on a port that serves nothing else. */
+    private void checkManagementEndpoints() {
+        int port = environment.getProperty("management.server.port", Integer.class, -1);
+        if (port == -1) return;
+        if (!environment.getProperty("kaipay.metrics.enabled", Boolean.class, false)) {
+            throw new IllegalStateException("A management port requires the metrics profile, which owns its access rules");
+        }
+        if (!LOOPBACK.contains(environment.getProperty("management.server.address", ""))) {
+            throw new IllegalStateException("Management endpoints require a loopback bind address");
+        }
+        if (port != 0 && port == environment.getProperty("server.port", Integer.class, 8080)) {
+            throw new IllegalStateException("Management endpoints require their own port");
+        }
+        if (!Set.of("prometheus").equals(Binder.get(environment)
+                .bind("management.endpoints.web.exposure.include", Bindable.setOf(String.class)).orElse(Set.of()))) {
+            throw new IllegalStateException("Only the metrics endpoint may be exposed");
         }
     }
 }

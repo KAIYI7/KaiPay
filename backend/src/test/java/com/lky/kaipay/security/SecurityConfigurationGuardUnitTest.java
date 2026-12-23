@@ -75,6 +75,30 @@ class SecurityConfigurationGuardUnitTest {
             assertThatCode(() -> new SecurityConfigurationGuard(environment).afterPropertiesSet()).doesNotThrowAnyException();
         }
     }
+    @Test void managementEndpointsAreRefusedUnlessTheyAreOnlyMetricsOnTheirOwnLoopbackPort() {
+        String port = "management.server.port", address = "management.server.address", exposed = "management.endpoints.web.exposure.include";
+        for (String[] change : new String[][]{{address, "0.0.0.0"}, {address, ""}, {address, "192.0.2.1"}, {port, "28080"},
+                {exposed, "*"}, {exposed, "prometheus,health"}, {exposed, "health"}, {exposed, ""},
+                {"kaipay.metrics.enabled", "false"}, {"kaipay.metrics.enabled", ""}}) {
+            var environment = metrics();
+            environment.setProperty(change[0], change[1]);
+            assertThatThrownBy(() -> new SecurityConfigurationGuard(environment).afterPropertiesSet())
+                    .as(String.join("=", change)).isInstanceOf(IllegalStateException.class);
+        }
+        var indexed = new MockEnvironment().withProperty("kaipay.metrics.enabled", "true")
+                .withProperty(port, "28090").withProperty(address, "127.0.0.1")
+                .withProperty(exposed + "[0]", "prometheus").withProperty(exposed + "[1]", "env");
+        assertThatThrownBy(() -> new SecurityConfigurationGuard(indexed).afterPropertiesSet()).isInstanceOf(IllegalStateException.class);
+        assertThatCode(() -> new SecurityConfigurationGuard(metrics()).afterPropertiesSet()).doesNotThrowAnyException();
+        var off = new MockEnvironment().withProperty(port, "-1");
+        assertThatCode(() -> new SecurityConfigurationGuard(off).afterPropertiesSet()).doesNotThrowAnyException();
+    }
+    private static MockEnvironment metrics() {
+        return new MockEnvironment().withProperty("kaipay.metrics.enabled", "true")
+                .withProperty("server.port", "28080").withProperty("management.server.port", "28090")
+                .withProperty("management.server.address", "127.0.0.1")
+                .withProperty("management.endpoints.web.exposure.include", "prometheus");
+    }
     @Test void formParameterParsingCannotBeUnboundedOrExceedLoginResourceCap() {
         for (String size : new String[]{"0B", "-1B", "9KB", "2097152B"}) {
             var environment = new MockEnvironment().withProperty("server.tomcat.max-http-form-post-size", size);
