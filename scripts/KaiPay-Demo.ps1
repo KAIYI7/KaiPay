@@ -715,8 +715,12 @@ function Initialize-PortalKey {
     # KaiPay calculates every callback secret from this file, so an existing one is never replaced.
     $directory = Join-Path $runtime 'webhook-secrets'
     $file = Join-Path $directory 'portal-master.key'
-    if (Test-Path -LiteralPath $file) { return }
-    # KaiPay refuses a folder or file that anyone but its owner can read.
+    if (Test-Path -LiteralPath $file) {
+        if ((Get-Item -LiteralPath $file -Force).Length -ne 32) { throw "$file is damaged. Restore it, or delete it and create every callback secret again." }
+        return
+    }
+    # KaiPay refuses a folder or file that anyone but its owner can read. In an elevated
+    # shell the owner would be the Administrators group, so it is set explicitly.
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
     if (!(Test-Path -LiteralPath $directory)) {
         $security = [Security.AccessControl.DirectorySecurity]::new()

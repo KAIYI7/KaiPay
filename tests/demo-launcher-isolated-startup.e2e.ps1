@@ -323,7 +323,8 @@ try {
     $null = Invoke-Launcher 'Stop'
     Write-Host 'PASS restart of the retained, fully migrated database without opt-in'
 
-    # With -IntegrationPort the real backend starts only if it accepts the generated key file and its permissions.
+    # The real backend must accept the generated key file, and refuse it once others may read it: that also
+    # proves that the option reaches the backend.
     $null = Invoke-Launcher 'Status' -IntegrationPort 45999 -ExpectFailure -ExpectedError '-IntegrationPort requires -Action Start'
     Assert-True ($start -match 'Merchant API keys and callbacks: off\.' -and !(Test-Path -LiteralPath (Join-Path $runtimeDir 'webhook-secrets'))) 'An ordinary Start switched merchant integrations on.'
     $start = Invoke-Launcher 'Start' -IntegrationPort 45999
@@ -335,7 +336,16 @@ try {
     Assert-True ($start -match 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45998 only\.' -and
         (Get-FileHash -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')).Hash -ceq $keyHash) 'A restart with another port failed or replaced the signing key.'
     $null = Invoke-Launcher 'Stop'
-    Write-Host 'PASS merchant API keys and callbacks on request, signing key kept across restarts'
+    $keyFile = Get-Item -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')
+    $acl = [IO.FileSystemAclExtensions]::GetAccessControl($keyFile)
+    $everyone = [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'), 'Read', 'Allow')
+    $acl.AddAccessRule($everyone); [IO.FileSystemAclExtensions]::SetAccessControl($keyFile, $acl)
+    $null = Invoke-Launcher 'Start' -IntegrationPort 45998 -ExpectFailure -ExpectedError 'backend exited during startup'
+    Assert-True ((Read-CopyState).apps.Count -eq 0) 'A Start that the backend refused left an app recorded.'
+    $start = Invoke-Launcher 'Start'
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'Merchant API keys and callbacks: off\.') 'An ordinary Start depends on the signing key.'
+    $null = Invoke-Launcher 'Stop'
+    Write-Host 'PASS merchant API keys and callbacks on request, signing key kept and checked by the backend'
 
     # A checkout older than the database must not start against it.
     Remove-Item -LiteralPath $pendingScript

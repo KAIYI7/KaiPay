@@ -513,6 +513,11 @@ try {
     Assert-True ($key.Length -eq 64 -and $key -cne ('0' * 64)) 'The signing key is not 32 random bytes.'
     $null = Invoke-StartCase @($none, $none, $none) @() $false
     Assert-True ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -ceq $key) 'A second Start replaced the signing key.'
+    # A damaged key is reported, not replaced and not left for the backend to refuse.
+    [IO.File]::WriteAllBytes($keyFile, [byte[]]::new(31))
+    $result = Invoke-StartCase @($none, $none, $none) @() $false
+    Assert-True ($result -cmatch '\Aprompt,build\|.*portal-master\.key is damaged' -and [IO.File]::ReadAllBytes($keyFile).Length -eq 31) "Start with a damaged key gave: $result"
+    Assert-Throws { & $launcher -Action Status -IntegrationPort 80 } 'system port' 'minimum allowed range'
     # Fresh keys differ.
     [IO.File]::Delete($keyFile); Initialize-PortalKey
     Assert-True ([Convert]::ToHexString([IO.File]::ReadAllBytes($keyFile)) -cne $key) 'Two new signing keys are equal.'
