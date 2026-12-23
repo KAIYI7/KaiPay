@@ -50,12 +50,13 @@ function unexpectedCall(call: Call): Response {
 const creates = (calls: Call[]) => calls.filter((call) => call.method === 'POST' && call.path === '/v1/payments');
 const captures = (calls: Call[]) => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/capture'));
 
-function mount() {
+/** The cap is long, so that a slow machine does not reach it. The test of the cap itself passes a short one. */
+function mount(readCapMs = 2000) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}>
     <MerchantProvider memberships={DEV_MERCHANTS}>
       <MemoryRouter>
-        <CheckoutSimulatorPage pollMs={5} readCapMs={60} />
+        <CheckoutSimulatorPage pollMs={5} readCapMs={readCapMs} />
       </MemoryRouter>
     </MerchantProvider>
   </QueryClientProvider>);
@@ -171,7 +172,7 @@ describe('simulated payment flow', () => {
 
   it('stops reading after the cap and says the payment is still processing', async () => {
     const calls = stubHttp(() => json(payment('PROCESSING', 777700)));
-    mount();
+    mount(60);
     fireEvent.click(screen.getByRole('radio', { name: /Never answers/ }));
     fireEvent.click(payButton());
     await within(statusRegion()).findByText('Still processing (simulated)');
