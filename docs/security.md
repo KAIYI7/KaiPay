@@ -71,7 +71,7 @@ Use `maxmemory` with `noeviction`: a full Redis then refuses new sessions, while
 | | Result |
 | --- | --- |
 | Browser request, sign-in or sign-out | 503 `TEMPORARILY_UNAVAILABLE` with `Retry-After`. Never a 401, which would look like an expired session |
-| API key | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances |
+| API key | Works. Each instance's own count still applies, so the limits are at most multiplied by the number of instances. While Redis hangs instead of refusing, some requests that arrive at the same time can get a 429 with `Retry-After`, because each holds one of the instance's four places while it waits |
 | Payment that was already committed | Its answer is delivered. Only the time of the session's last use is lost |
 | Events, authorization, webhooks | Not affected |
 | Redis restarts | Everyone signs in again |
