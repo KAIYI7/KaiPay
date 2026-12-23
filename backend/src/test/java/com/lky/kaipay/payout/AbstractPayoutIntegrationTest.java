@@ -18,12 +18,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Connection;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -95,6 +99,13 @@ public abstract class AbstractPayoutIntegrationTest extends AbstractPostgresInte
     }
 
     protected UUID captureUndated(Merchant merchant, long amountCents) {
+        UUID payment = authorized(merchant, amountCents);
+        paymentService.capturePayment(merchant.getId(), payment, "cap-payout-" + UUID.randomUUID());
+        return payment;
+    }
+
+    /** A new AUTHORIZED payment, ready to capture. Returns the payment id. */
+    protected UUID authorized(Merchant merchant, long amountCents) {
         Customer customer = customerRepository.save(Customer.builder()
                 .merchant(merchant)
                 .email("payout_" + UUID.randomUUID() + "@example.com")
@@ -109,7 +120,6 @@ public abstract class AbstractPayoutIntegrationTest extends AbstractPostgresInte
                 .gatewayReference("AUTH-PAYOUT-" + UUID.randomUUID().toString().substring(0, 8))
                 .idempotencyKey("pay_payout_" + UUID.randomUUID())
                 .build());
-        paymentService.capturePayment(merchant.getId(), payment.getId(), "cap-payout-" + UUID.randomUUID());
         return payment.getId();
     }
 
@@ -169,6 +179,37 @@ public abstract class AbstractPayoutIntegrationTest extends AbstractPostgresInte
 
     protected long payoutCount() {
         return jdbc.queryForObject("SELECT count(*) FROM payouts", Long.class);
+    }
+
+    protected static int backendPid(Connection connection) throws Exception {
+        try (var statement = connection.createStatement(); var result = statement.executeQuery("SELECT pg_backend_pid()")) {
+            result.next();
+            return result.getInt(1);
+        }
+    }
+
+    /** Backends waiting on this one, directly or behind another waiter (row-lock waiters queue on each other). */
+    protected long blockedBy(int pid) {
+        return jdbc.queryForObject("WITH RECURSIVE waiting(pid) AS ("
+                + " SELECT a.pid FROM pg_stat_activity a WHERE ? = ANY (pg_blocking_pids(a.pid))"
+                + " UNION SELECT a.pid FROM pg_stat_activity a JOIN waiting w ON w.pid = ANY (pg_blocking_pids(a.pid))"
+                + ") SELECT count(*) FROM waiting", Long.class, pid);
+    }
+
+    /** Waits, bounded, until the given number of backends are blocked by the holder's connection. */
+    protected void awaitLockWaiters(int expected, Connection holder, List<? extends Future<?>> competitors) throws Exception {
+        int holderPid = backendPid(holder);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < deadline) {
+            if (blockedBy(holderPid) >= expected) {
+                return;
+            }
+            for (Future<?> competitor : competitors) {
+                assertThat(competitor.isDone()).as("a competitor finished without waiting for the held lock").isFalse();
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+        throw new AssertionError("Competitors never blocked on the held lock");
     }
 
     /**

@@ -82,6 +82,8 @@ Crediting the receivable represents the simulated acquirer paying the merchant's
 
 Refunds lock the owned parent payment with `PESSIMISTIC_WRITE` before checking its refundable state and completed refund total. Competing refund operations on that payment serialize, so a later request reassesses the remaining amount after the earlier transaction. Idempotency and database constraints provide additional duplicate-request protection. See [RefundService](../backend/src/main/java/com/lky/kaipay/refund/service/RefundService.java) and [PaymentRepository](../backend/src/main/java/com/lky/kaipay/payment/repository/PaymentRepository.java).
 
+An account is created on its first use. If two transactions need the same missing account at the same time, the later one waits for the first to finish. It then uses the account the first one created, or creates it if the first one rolled back, so neither posting fails because of the other. The order in which postings take locks and accounts keeps these waits free of deadlocks. [FirstAccountUseIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/FirstAccountUseIntegrationTest.java) runs competing captures, refunds and payouts against PostgreSQL.
+
 Balances are derived through [LedgerEntryRepository](../backend/src/main/java/com/lky/kaipay/ledger/repository/LedgerEntryRepository.java) aggregate queries using the account's normal balance. The service rejects conflicting stored account/entry currency. This is a current projection from retained entries, not a settlement statement, cached balance guarantee or large-history performance benchmark.
 
 ## Two distinct assessment capabilities

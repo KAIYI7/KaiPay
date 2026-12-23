@@ -5,6 +5,7 @@ import com.lky.kaipay.ledger.domain.AccountType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -21,6 +22,18 @@ public interface AccountRepository extends JpaRepository<Account, UUID> {
     Optional<Account> findByMerchantIdAndAccountType(UUID merchantId, AccountType accountType);
 
     List<Account> findByMerchantId(UUID merchantId);
+
+    /**
+     * Adds the account unless its number is taken; returns the number of rows added. While another transaction is
+     * adding the same number, this waits for it to end instead of failing.
+     */
+    @Modifying
+    @Query(value = "INSERT INTO accounts (merchant_id, account_number, account_name, account_type, currency) "
+            + "VALUES (:merchantId, :accountNumber, :accountName, :accountType, :currency) "
+            + "ON CONFLICT (account_number) DO NOTHING", nativeQuery = true)
+    int insertIfAbsent(@Param("merchantId") UUID merchantId, @Param("accountNumber") String accountNumber,
+                       @Param("accountName") String accountName, @Param("accountType") String accountType,
+                       @Param("currency") String currency);
 
     /**
      * Serializes payout runs for one merchant. On PostgreSQL this is FOR NO KEY UPDATE, which does not conflict with
