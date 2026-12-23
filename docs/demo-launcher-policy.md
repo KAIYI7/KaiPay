@@ -94,7 +94,8 @@ its folder the backend doesn't start. KaiPay calculates every callback secret fr
 this file, so the launcher never replaces it. Keep it private. A missing file is
 created again, but the old secrets then stop working: every merchant has to create
 a new one, and events that come due before that are lost. The same happens if you
-start another checkout with this database, unless you copy the file there.
+start another checkout with this database, unless you first copy the folder there
+with its permissions, for example with `robocopy <old> <new> /SEC`.
 
 ## Isolated instance (optional)
 
