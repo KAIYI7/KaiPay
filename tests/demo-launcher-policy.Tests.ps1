@@ -28,7 +28,7 @@ foreach ($name in @('Read-ProtectedIdentities', 'Assert-UnprotectedIdentity', 'A
     'Assert-Generation', 'Assert-EstablishedGeneration', 'Get-GenerationTopics',
     'Get-GenerationTopicIds', 'Test-RecordedTarget', 'Stop-Runtime', 'Show-Status', 'Start-Runtime',
     'Get-MigrationScripts', 'Get-MigrationVersions', 'Get-PendingMigrations', 'Assert-UpgradeAllowed', 'Test-BackendArtifact',
-    'Initialize-PortalKey')) {
+    'Initialize-PortalKey', 'Find-Jdk25', 'Get-Jdk')) {
     Import-Function $name
 }
 $migrationPath = Join-Path $root 'backend/src/main/resources/db/migration'
@@ -59,6 +59,53 @@ try {
     Assert-UnprotectedIdentity '123456789012' '43' $policy
     Assert-Throws { Assert-UnprotectedIdentity '123456789012' '00042' $policy } 'alternate numeric spelling' 'protected PostgreSQL identity'
     Write-Host 'PASS policy refusal and same-cluster permitted database'
+
+    # Empty files stand in for the executables; the fake reports the version named by each folder, or java_javac if they differ.
+    function New-FixtureJdk([string]$Name, [string[]]$Tools = @('java', 'javac'), [string]$Parent = 'jdks') {
+        $bin = New-Item -ItemType Directory -Path (Join-Path $tmp "$Parent/$Name/bin")
+        foreach ($tool in $Tools) { $null = New-Item -ItemType File -Path (Join-Path $bin.FullName "$tool.exe") }
+        return $bin.Parent.FullName
+    }
+    function Invoke-Native([string]$Executable, [string[]]$Arguments) {
+        $java, $javac = (Split-Path -Leaf (Split-Path -Parent (Split-Path -Parent $Executable))) -split '_'
+        $vendor = $Executable -match 'Adoptium' ? 'openjdk' : 'java'
+        if ((Split-Path -Leaf $Executable) -ceq 'java.exe') { return "$vendor $java 2026-10-25 LTS" }
+        return "javac $($javac ? $javac : $java)"
+    }
+    $jdk25 = New-FixtureJdk '25.0.5.0.3'
+    $otherJdks = @(@('21.0.12', '26', '21.0.12_25.0.1', '25.0.1_21.0.12', '250.0.1_25.0.1', '25.0.1_250.0.1') | ForEach-Object { New-FixtureJdk $_ }) +
+        @((New-FixtureJdk '25.0.2' @('java')), (New-FixtureJdk '25.0.3' @('javac')), (Join-Path $tmp 'jdks/absent'))
+    foreach ($other in $otherJdks) {
+        Assert-True (!(Find-Jdk25 @($other))) "A folder without a complete JDK 25 was accepted: $other"
+        $JdkHome = $other
+        Assert-Throws { Get-Jdk } "-JdkHome $other" 'must point to a working JDK 25 installation'
+    }
+    Assert-True ((Find-Jdk25 ($otherJdks + $jdk25)) -ceq $jdk25) 'JDK 25 was not found after other versions.'
+    $JdkHome = $jdk25
+    Assert-True ((Get-Jdk) -ceq $jdk25) '-JdkHome with JDK 25 was refused.'
+    # Without -JdkHome: JAVA_HOME first, then PATH, then the vendor folders under Program Files.
+    $JdkHome = ''
+    $jdk21 = $otherJdks[0]
+    $installed = New-FixtureJdk '25' -Parent 'installed/Eclipse Adoptium'
+    $null = New-FixtureJdk '21.0.12' -Parent 'installed/Java'
+    $previous = @{ JAVA_HOME = $env:JAVA_HOME; PATH = $env:PATH; ProgramFiles = $env:ProgramFiles }
+    try {
+        $env:PATH = "$jdk21/bin"; $env:ProgramFiles = Join-Path $tmp 'installed'
+        $env:JAVA_HOME = $jdk25
+        Assert-True ((Get-Jdk) -ceq $jdk25) 'JDK 25 in JAVA_HOME was not selected.'
+        $env:JAVA_HOME = $jdk21; $env:PATH = "$jdk25/bin"
+        Assert-True ((Get-Jdk) -ceq $jdk25) 'JDK 25 on PATH was not selected before the installed one.'
+        $env:PATH = "$jdk21/bin"
+        Assert-True ((Get-Jdk) -ceq $installed) 'An installed JDK 25 was not found behind JDK 21 in JAVA_HOME and PATH.'
+        $env:ProgramFiles = Join-Path $tmp 'absent'
+        Assert-Throws { Get-Jdk } 'only JDK 21 available' 'JDK 25 was not found'
+    } finally {
+        foreach ($name in $previous.Keys) {
+            if ($null -eq $previous[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+            else { Set-Item -LiteralPath "Env:$name" -Value $previous[$name] }
+        }
+    }
+    Write-Host 'PASS only a complete JDK 25 is accepted'
 
     # Exercise actual Start entrypoint with fakes that fail if execution reaches any
     # tool, build, reservation or process launch before policy denial.

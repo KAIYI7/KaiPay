@@ -637,7 +637,7 @@ function Wait-Ready([string]$Name, [scriptblock]$Probe, [string]$Hint) {
     throw "$Name did not become ready within ${ReadyTimeoutSeconds}s. $Hint"
 }
 
-function Find-Jdk21([string[]]$Candidates) {
+function Find-Jdk25([string[]]$Candidates) {
     foreach ($candidate in $Candidates | Where-Object { $_ } | Select-Object -Unique) {
         $directory = Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
         if ($directory -isnot [IO.DirectoryInfo]) { continue }
@@ -645,16 +645,16 @@ function Find-Jdk21([string[]]$Candidates) {
         $javac = Join-Path $directory.FullName 'bin/javac.exe'
         if (!(Test-Path -LiteralPath $java -PathType Leaf) -or !(Test-Path -LiteralPath $javac -PathType Leaf)) { continue }
         try {
-            if ((Invoke-Native $java @('--version')) -match '^(?:openjdk|java) 21(?:[.\s+\-]|$)' -and
-                (Invoke-Native $javac @('-version')) -match '^javac 21(?:[.\s+\-]|$)') { return $directory.FullName }
+            if ((Invoke-Native $java @('--version')) -match '^(?:openjdk|java) 25(?:[.\s+\-]|$)' -and
+                (Invoke-Native $javac @('-version')) -match '^javac 25(?:[.\s+\-]|$)') { return $directory.FullName }
         } catch { Write-Verbose "Could not probe Java at $($directory.FullName)." }
     }
 }
 
 function Get-Jdk {
     if ($JdkHome) {
-        $selected = Find-Jdk21 @($JdkHome)
-        if (!$selected) { throw "-JdkHome '$JdkHome' must point to a working JDK 21 installation with bin\java.exe and bin\javac.exe." }
+        $selected = Find-Jdk25 @($JdkHome)
+        if (!$selected) { throw "-JdkHome '$JdkHome' must point to a working JDK 25 installation with bin\java.exe and bin\javac.exe." }
         return $selected
     }
 
@@ -667,8 +667,8 @@ function Get-Jdk {
                 ForEach-Object FullName)
         }
     }
-    $selected = Find-Jdk21 $candidates
-    if (!$selected) { throw 'JDK 21 was not found. Install JDK 21 or pass -JdkHome with the directory containing bin\java.exe and bin\javac.exe.' }
+    $selected = Find-Jdk25 $candidates
+    if (!$selected) { throw 'JDK 25 was not found. Install JDK 25 or pass -JdkHome with the directory containing bin\java.exe and bin\javac.exe.' }
     return $selected
 }
 
@@ -874,7 +874,7 @@ function Start-Runtime {
     Assert-UnprotectedIdentity $target.postgresSystemId $target.postgresDatabaseOid $policy
     $jdk = Get-Jdk
     $java = Join-Path $jdk 'bin/java.exe'
-    Write-Host "Selected JDK 21 at $jdk"
+    Write-Host "Selected JDK 25 at $jdk"
     $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
     $npm = (Get-Command npm.cmd -CommandType Application | Select-Object -First 1).Source
     $nodeVersion = Invoke-Native $node @('--version')

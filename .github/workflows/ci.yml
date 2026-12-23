@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend tests (JDK 21, PostgreSQL 16 and Kafka via Testcontainers)
+    name: Backend tests (JDK 25, PostgreSQL 16 and Kafka via Testcontainers)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     defaults:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
           cache: maven
           cache-dependency-path: backend/pom.xml
       - name: Runtime versions
