@@ -1,7 +1,10 @@
 package com.lky.kaipay.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.security.ClientAddress;
 import com.lky.kaipay.security.LoginAdmission;
+import com.lky.kaipay.sharedstate.SharedLimits;
+import com.lky.kaipay.sharedstate.SharedStateUnavailableException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,23 +28,31 @@ import java.util.Optional;
 import java.util.UUID;
 
 final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
+    private static final Duration WINDOW = Duration.ofMinutes(1);
     /** Looks up a key made in the merchant portal by its ID and the SHA-256 of its secret. */
     interface MerchantKeys { Optional<IntegrationBinding> find(String keyId, byte[] digest); }
 
     private final IntegrationProperties properties;
     private final MerchantKeys merchantKeys;
     private final ObjectMapper mapper;
-    private final LoginAdmission admission = new LoginAdmission(240, 2000, 4, 4096, Duration.ofMinutes(1));
+    private final ClientAddress address;
+    private final SharedLimits shared;
+    private final LoginAdmission admission;
     private final Map<UUID, Budget> budgets = new HashMap<>();
 
-    IntegrationAuthenticationFilter(IntegrationProperties properties, MerchantKeys merchantKeys, ObjectMapper mapper) {
+    /** Without the shared count each instance's own count decides: keys cannot be guessed, and payments must go on. */
+    IntegrationAuthenticationFilter(IntegrationProperties properties, MerchantKeys merchantKeys, ObjectMapper mapper,
+                                    ClientAddress address, SharedLimits shared) {
         this.properties = properties;
         this.merchantKeys = merchantKeys;
         this.mapper = mapper;
+        this.address = address;
+        this.shared = shared;
+        this.admission = new LoginAdmission(240, 2000, 4, 4096, WINDOW, shared, "api", false);
     }
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                FilterChain chain) throws ServletException, IOException {
-        var decision = admission.acquire(request.getRemoteAddr());
+        var decision = admission.acquire(address.of(request));
         if (decision.permit() == null) {
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
             IntegrationErrors.write(mapper, response, 429, "RATE_LIMITED");
@@ -110,12 +121,23 @@ final class IntegrationAuthenticationFilter extends OncePerRequestFilter {
         }
         throw new IntegrationFailure(401, "UNAUTHORIZED");
     }
-    private synchronized boolean takeBudget(UUID id, String method) {
+    private boolean takeBudget(UUID id, String method) {
+        boolean put = "PUT".equals(method);
+        int limit = put ? 30 : 120;
+        if (count(id, put, 1) > limit) return false;
+        try {
+            if (shared.take(WINDOW, List.of(new SharedLimits.Budget("integration:" + id + ":" + method, limit))).isZero()) return true;
+        } catch (SharedStateUnavailableException unknown) {
+            return true;
+        }
+        count(id, put, -1);
+        return false;
+    }
+    private synchronized int count(UUID id, boolean put, int change) {
         long now = System.nanoTime();
         Budget b = budgets.computeIfAbsent(id, ignored -> new Budget(now));
-        if (now - b.started >= Duration.ofMinutes(1).toNanos()) { b = new Budget(now); budgets.put(id, b); }
-        if ("PUT".equals(method)) return ++b.puts <= 30;
-        return ++b.gets <= 120;
+        if (now - b.started >= WINDOW.toNanos()) { b = new Budget(now); budgets.put(id, b); }
+        return put ? (b.puts = Math.max(0, b.puts + change)) : (b.gets = Math.max(0, b.gets + change));
     }
     private static final class Budget {
         final long started;

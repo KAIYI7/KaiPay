@@ -1,7 +1,9 @@
 package com.lky.kaipay.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.security.ClientAddress;
 import com.lky.kaipay.security.LoginAdmission;
+import com.lky.kaipay.sharedstate.SharedLimits;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,16 +28,20 @@ final class PayerFilter extends OncePerRequestFilter {
     private final ObjectMapper mapper;
     private final boolean enabled;
     // Payers behind the development server share one address. At one read every two seconds this serves eight of them.
-    private final LoginAdmission admission = new LoginAdmission(240, 2000, 4, 4096, Duration.ofMinutes(1));
+    private final LoginAdmission admission;
+    private final ClientAddress address;
 
-    PayerFilter(CheckoutPage page, ObjectMapper mapper) {
+    /** Without the shared count each instance's own count decides, as for API keys: a link can't be guessed either. */
+    PayerFilter(CheckoutPage page, ObjectMapper mapper, ClientAddress address, SharedLimits shared) {
         this.enabled = page.enabled();
         this.mapper = mapper;
+        this.address = address;
+        this.admission = new LoginAdmission(240, 2000, 4, 4096, Duration.ofMinutes(1), shared, "payer", false);
     }
 
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                               FilterChain chain) throws ServletException, IOException {
-        var decision = admission.acquire(request.getRemoteAddr());
+        var decision = admission.acquire(address.of(request));
         if (decision.permit() == null) {
             response.setHeader("Retry-After", Long.toString(decision.retryAfterSeconds()));
             IntegrationErrors.write(mapper, response, 429, "RATE_LIMITED");

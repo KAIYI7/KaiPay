@@ -35,7 +35,8 @@ class ErrorCodeContractUnitTest {
             Map.entry(ErrorCode.VALIDATION_FAILED, 400), Map.entry(ErrorCode.MALFORMED_REQUEST_BODY, 400),
             Map.entry(ErrorCode.INVALID_PARAMETER, 400), Map.entry(ErrorCode.MISSING_HEADER, 400),
             Map.entry(ErrorCode.UNAUTHORIZED, 401), Map.entry(ErrorCode.FORBIDDEN, 403), Map.entry(ErrorCode.RATE_LIMITED, 429),
-            Map.entry(ErrorCode.INTERNAL_ERROR, 500), Map.entry(ErrorCode.INVALID_FORM, 400),
+            Map.entry(ErrorCode.INTERNAL_ERROR, 500), Map.entry(ErrorCode.TEMPORARILY_UNAVAILABLE, 503),
+            Map.entry(ErrorCode.INVALID_FORM, 400),
             Map.entry(ErrorCode.UNSUPPORTED_FORM_TYPE, 415), Map.entry(ErrorCode.CONCURRENT_REQUEST, 409),
             Map.entry(ErrorCode.INVALID_JOURNAL, 400), Map.entry(ErrorCode.UNBALANCED_JOURNAL, 422));
 

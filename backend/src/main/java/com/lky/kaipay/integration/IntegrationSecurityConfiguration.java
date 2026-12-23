@@ -1,6 +1,9 @@
 package com.lky.kaipay.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.security.ClientAddress;
+import com.lky.kaipay.sharedstate.SharedLimits;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +20,8 @@ import org.springframework.security.web.context.NullSecurityContextRepository;
 public class IntegrationSecurityConfiguration {
     @Bean @Order(1)
     SecurityFilterChain integrationSecurity(HttpSecurity http, IntegrationProperties properties, IntegrationKeyStore keys,
-                                             ObjectMapper mapper) throws Exception {
+                                             ObjectMapper mapper, ClientAddress address,
+                                             ObjectProvider<SharedLimits> shared) throws Exception {
         stateless(http.securityMatcher("/v1/integrations/**"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.PUT, "/v1/integrations/checkouts/*").hasAuthority("INTEGRATION_SIMULATION")
@@ -27,13 +31,15 @@ public class IntegrationSecurityConfiguration {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, failure) -> IntegrationErrors.write(mapper, response, 401, "UNAUTHORIZED"))
                         .accessDeniedHandler((request, response, failure) -> IntegrationErrors.write(mapper, response, 403, "FORBIDDEN")))
-                .addFilterBefore(new IntegrationAuthenticationFilter(properties, keys::find, mapper), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new IntegrationAuthenticationFilter(properties, keys::find, mapper, address,
+                        shared.getIfAvailable(() -> SharedLimits.NONE)), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 
     /** The payer's page. The token of one link is all it accepts, and it opens nothing else. */
     @Bean @Order(2)
-    SecurityFilterChain payerSecurity(HttpSecurity http, CheckoutPage page, ObjectMapper mapper) throws Exception {
+    SecurityFilterChain payerSecurity(HttpSecurity http, CheckoutPage page, ObjectMapper mapper, ClientAddress address,
+                                      ObjectProvider<SharedLimits> shared) throws Exception {
         stateless(http.securityMatcher("/v1/checkout", "/v1/checkout/**"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/v1/checkout").hasAuthority(PayerFilter.AUTHORITY)
@@ -41,7 +47,7 @@ public class IntegrationSecurityConfiguration {
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .accessDeniedHandler((request, response, failure) -> IntegrationErrors.write(mapper, response, 404, "CHECKOUT_NOT_FOUND")))
-                .addFilterBefore(new PayerFilter(page, mapper), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new PayerFilter(page, mapper, address, shared.getIfAvailable(() -> SharedLimits.NONE)), UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

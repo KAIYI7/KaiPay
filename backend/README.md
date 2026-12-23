@@ -50,6 +50,7 @@ A second port, `127.0.0.1:28090` (`MANAGEMENT_PORT` changes it), then answers `G
 | `kaipay_outbox_pending`, `kaipay_outbox_oldest_age_seconds` | Events that wait to be published, and the age of the oldest |
 | `kaipay_outbox_quarantined`, `kaipay_dead_letters` | Events that were given up before and after Kafka |
 | `kafka_consumer_fetch_manager_records_lag` | Events that wait to be consumed, by partition. Appears up to a minute after startup or after a partition moves. |
+| `kaipay_shared_state_failures_total` | Redis calls that failed, or were skipped just after a timeout. Only with [shared state](../docs/security.md#several-instances) |
 | `hikaricp_connections…` | Database connection pool use |
 | `process_cpu_usage`, `jvm_memory_used_bytes`, `jvm_gc_pause_seconds` | Process load |
 

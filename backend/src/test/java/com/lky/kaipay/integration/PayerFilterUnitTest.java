@@ -1,17 +1,23 @@
 package com.lky.kaipay.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.security.ClientAddress;
+import com.lky.kaipay.sharedstate.SharedLimits;
+import com.lky.kaipay.sharedstate.SharedStateFixtures;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
@@ -19,12 +25,14 @@ import static org.assertj.core.api.Assertions.fail;
 class PayerFilterUnitTest {
     private final CheckoutToken token = CheckoutToken.create();
 
-    private static PayerFilter filter(boolean enabled) {
+    private static PayerFilter filter(boolean enabled) { return filter(enabled, "", SharedLimits.NONE); }
+    private static PayerFilter filter(boolean enabled, String trustedProxy, SharedLimits shared) {
         var environment = new MockEnvironment().withProperty("server.address", "127.0.0.1")
                 .withProperty("kaipay.checkout.page-origin", enabled ? "http://localhost:1" : "")
                 .withProperty("kaipay.security.allowed-origins", "http://localhost:1");
         environment.setActiveProfiles("local");
-        return new PayerFilter(new CheckoutPage(environment, new IntegrationProperties(false, true, List.of())), new ObjectMapper());
+        return new PayerFilter(new CheckoutPage(environment, new IntegrationProperties(false, true, List.of())), new ObjectMapper(),
+                new ClientAddress(trustedProxy), shared);
     }
     private MockHttpServletRequest request(String address) {
         var request = new MockHttpServletRequest("GET", "/v1/checkout");
@@ -63,6 +71,32 @@ class PayerFilterUnitTest {
         var elsewhere = new MockHttpServletResponse();
         filter.doFilter(request("127.0.0.2"), elsewhere, (req, res) -> { });
         assertThat(elsewhere.getStatus()).isEqualTo(200);
+    }
+
+    @Test void severalInstancesCountTogetherByTheAddressThatTheProxySaw() throws Exception {
+        var budgets = new ArrayList<SharedLimits.Budget>();
+        var answer = new AtomicReference<>(Duration.ofSeconds(7));
+        var filter = filter(true, "127.0.0.1", (window, taken) -> {
+            assertThat(window).isEqualTo(Duration.ofMinutes(1));
+            budgets.addAll(taken);
+            if (answer.get() == null) throw SharedStateFixtures.outage();
+            return answer.get();
+        });
+        var request = request("127.0.0.1");
+        request.addHeader("X-KaiPay-Client-Address", "192.0.2.7");
+        var refused = new MockHttpServletResponse();
+        filter.doFilter(request, refused, (req, res) -> fail("used up on another instance"));
+        assertThat(refused.getStatus()).isEqualTo(429);
+        assertThat(refused.getHeader("Retry-After")).isEqualTo("7");
+        assertThat(budgets).containsExactly(new SharedLimits.Budget("payer:total", 2000), new SharedLimits.Budget("payer:peer:192.0.2.7", 240));
+
+        // Nobody knows the shared count: the count of this instance decides, so a payer can still pay.
+        answer.set(null);
+        var other = request("127.0.0.1");
+        other.addHeader("X-KaiPay-Client-Address", "192.0.2.8");
+        var admitted = new MockHttpServletResponse();
+        filter.doFilter(other, admitted, (req, res) -> { });
+        assertThat(admitted.getStatus()).isEqualTo(200);
     }
 
     @Test void fourRequestsRunAtATime() throws Exception {
