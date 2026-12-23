@@ -61,7 +61,7 @@ if ($Fail -ne 'none' -and $Instances -ne 2) { throw 'A failure is tried only wit
 # ones would be sent, as if everything had stopped.
 $limit = ($Fail -eq 'none') ? 80 : 160
 # What the stack may use beyond this is watched during the run.
-if (-not $MinimumFreeMBToStart) { $MinimumFreeMBToStart = if ($Instances -eq 2) { 2000 } else { 1700 } }
+if (-not $MinimumFreeMBToStart) { $MinimumFreeMBToStart = if ($Instances -eq 2) { 2200 } else { 1700 } }
 class Aborted : Exception { Aborted([string] $reason) : base($reason) {} }
 
 function Invoke-Compose { docker compose -p $project -f $composeFile @profiles @args }
@@ -389,8 +389,8 @@ function Start-Run([int] $Number) {
         $result.status = 'failed'; $result.reason = "$($_.Exception.Message) ($(($_.ScriptStackTrace -split '\r?\n')[0]))"
     } finally {
         Remove-Item (Join-Path $output 'sessions.json') -ErrorAction SilentlyContinue
-        foreach ($backend in $backends) {
-            try { Invoke-Compose logs --no-color $backend *> (Join-Path $output "$backend.txt") } catch { Write-Warning "The log of $backend could not be saved" }
+        foreach ($service in $backends + 'postgres') {
+            try { Invoke-Compose logs --no-color $service *> (Join-Path $output "$service.txt") } catch { Write-Warning "The log of $service could not be saved" }
         }
         try { Remove-Stack } catch { Write-Warning "The stack could not be removed. Remove it with -Clean." }
         $env:LOAD_DB_PASSWORD = $env:LOAD_REDIS_PASSWORD = $null

@@ -2,7 +2,7 @@
 
 Sends new payments to a disposable copy of KaiPay at a fixed rate, then checks that every payment it was promised is correct. [Results and their limits](../docs/load-testing.md) are in the documentation.
 
-It needs Windows, PowerShell 7.4 or newer, Docker with about 2 GB of free memory, and the packaged backend. From the repository root:
+It needs Windows, PowerShell 7.4 or newer, Docker with 2.2 GB of free memory, and the packaged backend. From the repository root:
 
 ```powershell
 ./load-test/run.ps1 -Jar backend/target/KaiPay-0.0.1-SNAPSHOT.jar -Rates 1 -WarmupSeconds 10

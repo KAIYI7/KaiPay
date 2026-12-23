@@ -6,12 +6,13 @@ name: kaipay-load
 x-backend: &backend
   image: &java eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
   network_mode: service:edge
-  command: ["java", "-XX:MaxRAMPercentage=50", "-jar", "/app/kaipay.jar"]
+  # After 20 minutes of load a backend needs about 550 MB, of which the heap has 170. A full heap would add 90.
+  command: ["java", "-Xmx256m", "-jar", "/app/kaipay.jar"]
   volumes:
     - ${KAIPAY_JAR:?run load-test/run.ps1}:/app/kaipay.jar:ro
   cpus: 1.5
-  mem_limit: 512m
-  memswap_limit: 512m
+  mem_limit: 768m
+  memswap_limit: 768m
   depends_on:
     edge: {condition: service_started}
     postgres: {condition: service_healthy}
@@ -54,8 +55,8 @@ services:
       timeout: 3s
       retries: 60
     cpus: 1.5
-    mem_limit: 256m
-    memswap_limit: 256m
+    mem_limit: 384m
+    memswap_limit: 384m
 
   kafka:
     image: apache/kafka:3.8.0
