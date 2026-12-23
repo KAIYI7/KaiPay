@@ -56,9 +56,14 @@ class ReconciliationContractUnitTest {
         };
         DriverManager.registerDriver(driver);
         try{
-            long start=System.nanoTime();
-            assertThatThrownBy(()->ReconciliationCli.open("jdbc:reconciliation-delayed:test",new Properties(),System.nanoTime()-TimeUnit.MILLISECONDS.toNanos(14700))).isInstanceOf(SQLTimeoutException.class);
-            assertThat(entered.await(1,TimeUnit.SECONDS)).isTrue();assertThat(Duration.ofNanos(System.nanoTime()-start)).isLessThan(Duration.ofSeconds(2));
+            // If the connecting thread has not started by the deadline, open() cancels it and the driver is never entered.
+            // Leave 3 of the 15 seconds for a slow start on a busy machine, and discover the installed drivers beforehand
+            // so that loading them does not use up that time. Time open() alone, without the assertions around it.
+            DriverManager.getDrivers();var elapsed=new AtomicLong();
+            assertThatThrownBy(()->{long start=System.nanoTime();
+                try{ReconciliationCli.open("jdbc:reconciliation-delayed:test",new Properties(),start-TimeUnit.SECONDS.toNanos(12));}finally{elapsed.set(System.nanoTime()-start);}
+            }).isInstanceOf(SQLTimeoutException.class);
+            assertThat(entered.await(1,TimeUnit.SECONDS)).isTrue();assertThat(Duration.ofNanos(elapsed.get())).isBetween(Duration.ofSeconds(3),Duration.ofMillis(4700));
             release.countDown();assertThat(aborted.await(2,TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(()->ReconciliationCli.open("jdbc:postgresql://localhost/test?socketTimeout=0",new Properties(),System.nanoTime())).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(()->ReconciliationCli.open("jdbc:postgresql://localhost/test?x=1&connectTimeout=0",new Properties(),System.nanoTime())).isInstanceOf(IllegalArgumentException.class);
