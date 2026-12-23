@@ -336,6 +336,7 @@ export const en = {
     ledger: 'Ledger & Accounts',
     developer: 'Developer details',
     request: 'Request',
+    captureKey: 'Capture Idempotency-Key',
     body: 'Body',
     lastResponse: 'Last response',
     captureIncomplete: 'The simulated capture did not complete.',

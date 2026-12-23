@@ -75,6 +75,16 @@ describe('the dictionaries', () => {
     expect(Object.keys(serverZhCN.errors).sort()).toEqual([...enumNames(merchants, '\\('), ...client].sort());
     expect(Object.keys(serverZhCN.fields).sort()).toEqual(enumNames(backend('common/api/FieldErrorCode.java'), '[,;]').sort());
   });
+  it('explain a reconciliation result as the server does, and say each time that nothing was changed', () => {
+    const source = backend('reconciliation/service/ReconciliationQueryService.java');
+    const explanations = new Map(Array.from(source.matchAll(/Map\.entry\("([A-Z_]+)", "([^"]+)"\)/g), (match) => [match[1], match[2]]));
+    expect(source).toContain('EXPLANATIONS.get(type) + " Reconciliation made no financial changes."');
+    expect(Object.keys(serverZhCN.reconciliation).sort()).toEqual([...explanations.keys()].sort());
+    for (const [type, text] of Object.entries(serverZhCN.reconciliation)) {
+      expect(text, type).toMatch(/。对账没有更改任何财务数据。$/);
+      expect(text.match(/[A-Z]{3,}/g), type).toEqual(explanations.get(type)!.match(/\b[A-Z]{3,}\b/g));
+    }
+  });
 });
 
 function Probe({ failure }: { failure?: unknown }) {
@@ -129,11 +139,11 @@ describe('the language choice', () => {
     localStorage.clear();
     expect(text(error('MERCHANT_NOT_ACTIVE'))).toBe('The merchant is not active');
   });
-  it('writes dates in the language, with the same clock', () => {
+  it('writes dates and times in the language', () => {
     const at = new Date(2026, 11, 3, 13, 5, 9);
     expect(formatDate(at.toISOString())).toBe('Dec 3, 2026, 13:05:09');
     expect(formatDate(at.toISOString(), 'zh-CN')).toBe('2026年12月3日 13:05:09');
-    expect([formatTime(at), formatTime(at, 'zh-CN')]).toEqual(['13:05:09', '13:05:09']);
+    expect([formatTime(at), formatTime(at, 'zh-CN')]).toEqual([at.toLocaleTimeString(), '13:05:09']);
     expect(formatTime(new Date(2026, 11, 3, 0, 5, 9), 'zh-CN')).toBe('00:05:09');
   });
 });

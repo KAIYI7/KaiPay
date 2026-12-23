@@ -39,7 +39,9 @@ export function formatDate(isoString: string, language: keyof typeof locales = '
   }
 }
 
+/** The time of day. In English it follows the browser's own format. */
 export function formatTime(date: Date, language: keyof typeof locales = 'en'): string {
+  if (language === 'en') return date.toLocaleTimeString();
   const { locale, clock } = locales[language];
   return new Intl.DateTimeFormat(locale, { ...time, ...clock }).format(date);
 }

@@ -346,7 +346,7 @@ const MerchantCheckoutSimulator: React.FC<{ merchantId: string; merchantName: st
           <dl className="mt-3 space-y-3 font-mono text-xs">
             <div><dt className="text-slate-400">{t.checkout.request}</dt><dd>POST /v1/payments</dd></div>
             <div><dt className="text-slate-400">Idempotency-Key</dt><dd className="break-all">{intent.key}</dd></div>
-            {captureKey && <div><dt className="text-slate-400">Capture Idempotency-Key</dt><dd className="break-all">{captureKey}</dd></div>}
+            {captureKey && <div><dt className="text-slate-400">{t.checkout.captureKey}</dt><dd className="break-all">{captureKey}</dd></div>}
             <div><dt className="text-slate-400">{t.checkout.body}</dt><dd><pre className="overflow-x-auto rounded bg-slate-950 p-3">{JSON.stringify(intent.body, null, 2)}</pre></dd></div>
             <div><dt className="text-slate-400">{t.checkout.lastResponse}</dt><dd><pre className="overflow-x-auto rounded bg-slate-950 p-3">{JSON.stringify(lastResponse, null, 2)}</pre></dd></div>
           </dl>

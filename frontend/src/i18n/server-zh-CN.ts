@@ -7,7 +7,8 @@ import { ReconciliationClass } from '../models/reconciliation';
 export const serverZhCN = {
   errors: {
     // Written by this browser, not by the server
-    NETWORK_ERROR: '无法连接 KaiPay。请检查网络后重试。',
+    // No readable answer. The server may still have done what was asked.
+    NETWORK_ERROR: '没有收到 KaiPay 的有效答复，因此无法确认请求的结果。',
     SESSION_NOT_READY: '请先刷新会话，再提交此请求。',
     REQUEST_FAILED: '请求失败，服务器没有说明原因。',
 
@@ -19,7 +20,7 @@ export const serverZhCN = {
     PAGE_OUT_OF_RANGE: '页码或每页数量超出允许范围。',
     UNAUTHORIZED: '请登录后继续。',
     FORBIDDEN: '您没有权限执行此操作。',
-    RATE_LIMITED: '尝试次数过多。请稍后再试。',
+    RATE_LIMITED: '暂时无法使用。请稍后再试。',
     INTERNAL_ERROR: '服务器发生意外错误。',
 
     INVALID_FORM: '无法读取此表单。',
@@ -65,15 +66,15 @@ export const serverZhCN = {
     CALLBACKS_SWITCHED_OFF: '此 KaiPay 部署已关闭回调功能。',
     CALLBACK_OPERATOR_MANAGED: '此商户的回调由运维人员管理。',
     CALLBACK_ADDRESS_NOT_ALLOWED: '不允许此地址。请使用列出的服务器地址，后面加上普通路径。',
-    CALLBACK_ADDRESS_WITHDRAWN: '运维人员已不再允许此地址。',
+    CALLBACK_ADDRESS_WITHDRAWN: '运维人员已不再允许此地址。请申请另一个地址。',
     CALLBACK_ALREADY_OPEN: '已有一个未完成的回调请求。请先撤回它。',
     CALLBACK_ALREADY_ACTIVE: '此地址已在使用中。如有需要，请为它更换签名密钥。',
-    CALLBACK_NOTHING_TO_ROTATE: '没有可以继续使用的已批准地址。',
+    CALLBACK_NOTHING_TO_ROTATE: '没有可以继续使用的已批准地址。请申请一个地址。',
     CALLBACK_NONE_OPEN: '没有未完成的回调请求。',
     CALLBACK_NONE_APPROVED: '没有已批准的回调请求。',
     CALLBACK_NONE_ACTIVE: '没有已启用的回调。',
     CALLBACK_SECRET_MISSING: '请先创建签名密钥。',
-    CALLBACK_SECRET_UNUSABLE: '现有的签名密钥已无法使用。请创建新的签名密钥。',
+    CALLBACK_SECRET_UNUSABLE: '签名密钥已无法使用，因为运维人员更换了主密钥。请创建新的签名密钥。',
     CALLBACK_TEST_TOO_SOON: '两次测试之间请等待十秒。',
 
     APPLICATION_ALREADY_OPEN: '您已有一份未完成的申请。',
@@ -93,19 +94,20 @@ export const serverZhCN = {
     INSUFFICIENT_FUNDS: '模拟银行卡拒绝：余额不足',
     SIMULATED_NO_ACCEPTANCE: '模拟收单机构致命错误，不可重试',
   },
+  // ReconciliationQueryService writes these, and ends each with the same sentence.
   reconciliation: {
-    OWNERSHIP_CONFLICT: '已保存的授权证据没有绑定到此支付的商户。请检查受保护的记录。没有更改任何财务数据。',
-    EVIDENCE_INVALID: '保留的授权约定或结果的格式不受支持或无效。无法推断财务结果。没有更改任何财务数据。',
-    REQUEST_MISMATCH: '观察时，模拟器请求与支付的金额或币种不一致。没有更改任何财务数据。',
-    AUTHORIZATION_MISMATCH: '观察时，保留的模拟器结果与支付当前的授权状态、参考号或失败字段不一致。没有更改任何财务数据。',
-    INTENT_STATE_CONFLICT: '授权意图已存在，但支付仍为 CREATED；正常情况下，授权意图与 PROCESSING 状态会一起提交。没有更改任何财务数据。',
-    PENDING_FINALIZATION: '模拟器已有确定结果；支付仍为 PROCESSING，处于允许的或时间不确定的收尾窗口内。没有更改任何财务数据。',
-    FINALIZATION_OUTSTANDING: '模拟器已有确定结果；但没有观察到本地收尾。正常保留的重新投递可能会完成它；对账没有采取任何行动。',
-    UNRESOLVED: '多次评估后，仍没有保存确定的模拟器结果。超时和重试用尽都不能证明已受理或被拒绝。',
-    INTENT_PENDING: '尚未进行评估，因此没有保存确定的模拟器结果。超时和重试用尽都不能证明已受理或被拒绝。',
-    QUEUED: '没有持久保存的授权尝试证据；支付仍在排队。这并不能证明服务方失败。',
-    EVIDENCE_UNAVAILABLE: '无法获得独立的模拟器证据。历史上已完结的支付可能本来就没有这类证据；仅凭内部支付证据无法证明授权一致。',
-    AMBIGUOUS_PROCESSING: 'PROCESSING 状态没有保留独立的模拟器操作。由于历史数据不明确或证据无法获得，无法得出财务结论。',
-    MATCHED: '保留的模拟器结果与支付当前的授权证据一致。没有评估请款和退款的账务。',
+    OWNERSHIP_CONFLICT: '已保存的授权证据没有绑定到此支付的商户。请检查受保护的记录。对账没有更改任何财务数据。',
+    EVIDENCE_INVALID: '已保存的证据不符合受支持的授权约定。不据此推断发生了财务损失。对账没有更改任何财务数据。',
+    REQUEST_MISMATCH: '支付的金额或币种与已保存的模拟器授权请求不一致。对账没有更改任何财务数据。',
+    AUTHORIZATION_MISMATCH: '支付当前的授权状态或结果字段与持久保存的模拟器结果不一致。对账没有更改任何财务数据。',
+    INTENT_STATE_CONFLICT: '已存在授权操作，但支付仍为 CREATED。对账没有更改任何财务数据。',
+    PENDING_FINALIZATION: '模拟器已有确定结果；支付仍为 PROCESSING，处于允许的收尾时间窗口内。对账没有更改任何财务数据。',
+    FINALIZATION_OUTSTANDING: '模拟器已有确定结果；但没有观察到本地收尾。按正常保留机制进行的重新投递可能会完成收尾。对账没有更改任何财务数据。',
+    UNRESOLVED: '没有保存确定的模拟器结果。超时或重试用尽都不能证明已受理或被拒绝。对账没有更改任何财务数据。',
+    INTENT_PENDING: '已存在授权意图，但没有观察到模拟器评估。对账没有更改任何财务数据。',
+    QUEUED: '没有观察到这笔 CREATED 支付的授权尝试证据。对账没有更改任何财务数据。',
+    EVIDENCE_UNAVAILABLE: '无法获得独立的授权证据。兼容历史数据，并不能证实缺失的服务方证据。对账没有更改任何财务数据。',
+    AMBIGUOUS_PROCESSING: '这笔 PROCESSING 支付没有持久保存的授权操作。无法确定其结果。对账没有更改任何财务数据。',
+    MATCHED: '仅就授权而言，当前支付与持久保存的模拟器结果一致。没有评估请款和退款的账务。对账没有更改任何财务数据。',
   } satisfies Record<ReconciliationClass, string>,
 };

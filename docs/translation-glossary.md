@@ -38,9 +38,10 @@ Use one Chinese term for each English one.
 | simulated | 模拟 | Never left out |
 | synthetic | 虚构 | Made-up test data |
 | decline | 拒绝 | Not 拒付, which means a chargeback |
+| reject (by the gateway) | 不受理 | The simulated gateway never accepted the payment |
 | gateway | 网关 | |
 | acquirer | 收单机构 | |
-| checkout | 收银台 | The page. One use of it is 结账 |
+| checkout | 收银台 | The page. One run through it is 结账 |
 | sandbox | 沙箱 | |
 | dashboard | 仪表盘 | |
 | idempotency key | 幂等键 | |
@@ -52,6 +53,7 @@ Use one Chinese term for each English one.
 | signing secret | 签名密钥 | |
 | credential | 凭据 | |
 | revoke (a key) | 吊销 | |
+| revoke (a callback) | 撤销 | |
 | withdraw (a request) | 撤回 | |
 | reject (a request) | 驳回 | |
 | approve | 批准 | |
