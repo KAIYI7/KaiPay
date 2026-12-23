@@ -49,6 +49,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Merchant payouts | Simulated, itemized payouts run by an operator command; merchant/admin read-only views, no bank transfer | [Payout contract](docs/payouts.md) |
 | Signed webhooks | Durable signed notifications, callbacks that merchants set up and administrators approve, and merchant history; delivery is off by default and possible only to servers on the same computer | [Webhook contract](docs/webhooks.md) |
 | Authorization reconciliation | Manual operator-created, stored reports; merchant/admin read-only views | [Reconciliation contract](docs/reconciliation.md) |
+| Languages | Merchant pages in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
 For a first visit, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).

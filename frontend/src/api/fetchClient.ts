@@ -41,7 +41,8 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
   const method = (rest.method || 'GET').toUpperCase();
   try {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-      if (!csrf) throw new Error('Refresh the session before submitting this request.');
+      if (!csrf) throw new ApiError({ status: 0, error: 'NetworkError', code: 'SESSION_NOT_READY',
+        message: 'Refresh the session before submitting this request.', path: endpoint, timestamp: new Date().toISOString() });
       requestHeaders.set(csrf.headerName, csrf.token);
     }
     const response = await fetch(endpoint, {
@@ -54,16 +55,18 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
       const message = response.status === 401 ? 'Please sign in to continue.' :
         response.status === 403 ? 'You do not have permission to perform this operation.' :
           body?.message || `Request failed with status ${response.status}`;
+      const code = response.status === 401 ? 'UNAUTHORIZED' : response.status === 403 ? 'FORBIDDEN' :
+        body?.message ? body.code : 'REQUEST_FAILED';
       if (response.status === 401 && !authRequest) unauthorizedListeners.forEach((listener) => listener());
       throw new ApiError({ status: response.status, error: response.statusText || 'HttpError',
-        message, path: endpoint, timestamp: new Date().toISOString() });
+        code, message, path: endpoint, timestamp: new Date().toISOString(), validationErrors: body?.validationErrors });
     }
     return response.status === 204 ? undefined as T : (body as ApiResponse<T>).data;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (originGeneration !== generation) throw new StaleSessionError();
     if (error instanceof StaleSessionError) throw error;
-    throw new ApiError({ status: 0, error: 'NetworkError', message: (error as Error).message,
+    throw new ApiError({ status: 0, error: 'NetworkError', code: 'NETWORK_ERROR', message: (error as Error).message,
       path: endpoint, timestamp: new Date().toISOString() });
   } finally {
     pending.delete(controller);

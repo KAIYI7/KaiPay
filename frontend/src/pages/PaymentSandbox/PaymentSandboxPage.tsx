@@ -11,19 +11,21 @@ import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { IdempotencyConflictBanner } from '../../components/payment/IdempotencyConflictBanner';
 import { Spinner } from '../../components/common/Spinner';
+import { useLanguage } from '../../i18n/language';
 import { generateIdempotencyKey, parseMyrToSen } from '../../utils/formatters';
 import { FlaskConical, Send, RefreshCw, AlertTriangle, CheckCircle2, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const PaymentSandboxPage: React.FC = () => {
   const { activeMerchant } = useMerchant();
+  const { t, errorText, fieldText } = useLanguage();
   const queryClient = useQueryClient();
   // Synthetic choices are hints for known seed data, never authorization.
   const customers = DEV_MERCHANTS.find((merchant) => merchant.id === activeMerchant.id)?.defaultCustomers || [];
 
   // Form State
   const [ringgit, setRinggit] = useState<string>('50.00');
-  const [amountError, setAmountError] = useState<string | undefined>();
+  const [amountInvalid, setAmountInvalid] = useState(false);
   const [customerId, setCustomerId] = useState<string>(
     customers[0]?.id || ''
   );
@@ -68,10 +70,10 @@ export const PaymentSandboxPage: React.FC = () => {
   const submitPayment = (amountDelta = 0) => {
     const amountCents = parseMyrToSen(ringgit);
     if (amountCents === null || !Number.isSafeInteger(amountCents + amountDelta)) {
-      setAmountError('Enter a positive MYR amount with at most two decimal places within the safe integer range.');
+      setAmountInvalid(true);
       return;
     }
-    setAmountError(undefined);
+    setAmountInvalid(false);
     createPaymentMutation.mutate({
       key: idempotencyKey,
       amountCents: amountCents + amountDelta,
@@ -108,52 +110,51 @@ export const PaymentSandboxPage: React.FC = () => {
       <div>
         <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400 uppercase tracking-wider">
           <FlaskConical className="w-4 h-4" />
-          Interactive Testing Studio
+          {t.sandbox.kicker}
         </div>
         <h1 className="text-2xl font-bold text-slate-100 tracking-tight mt-1">
-          Payment Creation & Idempotency Sandbox
+          {t.sandbox.title}
         </h1>
         <p className="text-sm text-slate-400 mt-1">
-          Test real-time payment ingestion, deterministic state assignment, and duplicate request conflict scenarios
-          against the Spring Boot backend.
+          {t.sandbox.intro}
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Interactive Form & 1-Click Test Actions */}
         <div className="lg:col-span-7 space-y-6">
-          <Card title="Payment Intent Parameters" subtitle="Configure request payload and client idempotency key">
+          <Card title={t.sandbox.parameters} subtitle={t.sandbox.parametersHelp}>
             <form onSubmit={handleStandardSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
-                  label="Amount (MYR)"
+                  label={t.sandbox.amount}
                   type="number"
                   step="0.01"
                   min="0.01"
                   value={ringgit}
                   onChange={(e) => setRinggit(e.target.value)}
-                  error={amountError}
-                  helperText={parseMyrToSen(ringgit) === null ? '100 sen = RM1.00' : `${parseMyrToSen(ringgit)} sen (amountCents)`}
+                  error={amountInvalid ? t.sandbox.amountInvalid : undefined}
+                  helperText={parseMyrToSen(ringgit) === null ? t.sandbox.senRule : t.sandbox.sen(parseMyrToSen(ringgit)!)}
                   required
                 />
 
-                <Input label="Currency" value="MYR - Malaysian Ringgit" readOnly />
+                <Input label={t.sandbox.currency} value={t.sandbox.ringgit} readOnly />
               </div>
 
-              {customers.length > 0 ? <Select label="Customer (Tenant Scoped)" options={customerOptions} value={customerId} onChange={(e) => setCustomerId(e.target.value)} helperText="Synthetic seed customer; backend validates merchant ownership" /> :
-                <Input label="Customer ID" value={customerId} onChange={(e) => setCustomerId(e.target.value)} required helperText="Enter a provisioned synthetic customer UUID belonging to this merchant" />}
+              {customers.length > 0 ? <Select label={t.sandbox.customer} options={customerOptions} value={customerId} onChange={(e) => setCustomerId(e.target.value)} helperText={t.sandbox.customerHelp} /> :
+                <Input label={t.sandbox.customerId} value={customerId} onChange={(e) => setCustomerId(e.target.value)} required helperText={t.sandbox.customerIdHelp} />}
 
               <Input
-                label="Order Reference (Metadata)"
+                label={t.sandbox.order}
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
-                helperText="Stored in PostgreSQL JSONB metadata column"
+                helperText={t.sandbox.orderHelp}
               />
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-medium text-slate-300">
-                    Idempotency-Key Header
+                    {t.sandbox.key}
                   </label>
                   <button
                     type="button"
@@ -161,7 +162,7 @@ export const PaymentSandboxPage: React.FC = () => {
                     className="text-[11px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    Generate New Key
+                    {t.sandbox.newKey}
                   </button>
                 </div>
                 <input
@@ -181,7 +182,7 @@ export const PaymentSandboxPage: React.FC = () => {
                   className="gap-2 flex-1"
                 >
                   <Send className="w-4 h-4" />
-                  Submit Payment (HTTP POST)
+                  {t.sandbox.submit}
                 </Button>
 
                 <Button
@@ -190,7 +191,7 @@ export const PaymentSandboxPage: React.FC = () => {
                   onClick={handleGenerateNewKey}
                   className="text-xs"
                 >
-                  Reset Form
+                  {t.sandbox.reset}
                 </Button>
               </div>
             </form>
@@ -198,8 +199,8 @@ export const PaymentSandboxPage: React.FC = () => {
 
           {/* Quick Idempotency Test Harness Buttons */}
           <Card
-            title="1-Click Idempotency Scenarios"
-            subtitle="Demonstrate distributed consistency and conflict detection to recruiters"
+            title={t.sandbox.scenarios}
+            subtitle={t.sandbox.scenariosHelp}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Button
@@ -212,9 +213,9 @@ export const PaymentSandboxPage: React.FC = () => {
               >
                 <RefreshCw className="w-4 h-4 text-sky-400 shrink-0" />
                 <div>
-                  <div className="font-semibold text-xs text-sky-300">1. Test Idempotent Replay</div>
+                  <div className="font-semibold text-xs text-sky-300">{t.sandbox.replay}</div>
                   <div className="text-[10px] text-slate-400 font-normal">
-                    Re-send exact same key & payload ➔ Expect 201 Cached Replay
+                    {t.sandbox.replayHelp}
                   </div>
                 </div>
               </Button>
@@ -229,9 +230,9 @@ export const PaymentSandboxPage: React.FC = () => {
               >
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                 <div>
-                  <div className="font-semibold text-xs text-amber-300">2. Test Payload Conflict</div>
+                  <div className="font-semibold text-xs text-amber-300">{t.sandbox.conflict}</div>
                   <div className="text-[10px] text-slate-400 font-normal">
-                    Re-send key with mutated amount ➔ Expect 409 Conflict
+                    {t.sandbox.conflictHelp}
                   </div>
                 </div>
               </Button>
@@ -245,7 +246,7 @@ export const PaymentSandboxPage: React.FC = () => {
           {idempotencyMode === 'replay' && lastPayment && (
             <IdempotencyConflictBanner
               type="replay"
-              message={`Subsequent request with key "${idempotencyKey}" safely replayed the original payment.`}
+              message={t.sandbox.replayed(idempotencyKey)}
               idempotencyKey={idempotencyKey}
             />
           )}
@@ -253,7 +254,7 @@ export const PaymentSandboxPage: React.FC = () => {
           {idempotencyMode === 'conflict' && lastError && (
             <IdempotencyConflictBanner
               type="conflict"
-              message={lastError.message}
+              message={errorText(lastError)}
               idempotencyKey={idempotencyKey}
             />
           )}
@@ -263,11 +264,10 @@ export const PaymentSandboxPage: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div>
                 <h4 className="text-sm font-semibold text-emerald-300">
-                  Payment Created Successfully (HTTP 201)
+                  {t.sandbox.created}
                 </h4>
                 <p className="text-xs text-emerald-200/80 mt-1">
-                  New payment aggregate inserted with status <code className="font-mono font-bold">CREATED</code> and
-                  idempotency snapshot saved.
+                  {t.sandbox.createdHelp(<code className="font-mono font-bold">CREATED</code>)}
                 </p>
               </div>
             </div>
@@ -280,12 +280,12 @@ export const PaymentSandboxPage: React.FC = () => {
                 <h4 className="text-sm font-semibold text-rose-300">
                   HTTP {lastError.status} {lastError.errorName}
                 </h4>
-                <p className="text-xs text-rose-200/90 mt-1">{lastError.message}</p>
+                <p className="text-xs text-rose-200/90 mt-1">{errorText(lastError)}</p>
                 {lastError.validationErrors && (
                   <ul className="text-xs mt-2 list-disc list-inside space-y-0.5 text-rose-300">
                     {lastError.validationErrors.map((v, i) => (
                       <li key={i}>
-                        <span className="font-semibold font-mono">{v.field}:</span> {v.message}
+                        <span className="font-semibold font-mono">{v.field}:</span> {fieldText(v)}
                       </li>
                     ))}
                   </ul>
@@ -296,13 +296,13 @@ export const PaymentSandboxPage: React.FC = () => {
 
           {/* Response Payload Inspector */}
           <Card
-            title="Live API Response Inspector"
-            subtitle="Raw payload received from Spring Boot"
+            title={t.sandbox.response}
+            subtitle={t.sandbox.responseHelp}
             action={
               lastPayment && (
                 <Link to={`/payments/${lastPayment.id}`}>
                   <Button variant="ghost" size="sm" className="text-xs gap-1 text-emerald-400">
-                    <span>Inspect Payment</span>
+                    <span>{t.sandbox.inspect}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Button>
                 </Link>
@@ -312,7 +312,7 @@ export const PaymentSandboxPage: React.FC = () => {
             {createPaymentMutation.isPending && (
               <div className="py-16 flex flex-col items-center justify-center gap-2">
                 <Spinner />
-                <span className="text-xs text-slate-400">Executing transaction in PostgreSQL...</span>
+                <span className="text-xs text-slate-400">{t.sandbox.executing}</span>
               </div>
             )}
 
@@ -324,7 +324,7 @@ export const PaymentSandboxPage: React.FC = () => {
 
             {!createPaymentMutation.isPending && !lastPayment && !lastError && (
               <div className="py-16 text-center text-xs text-slate-500">
-                Submit a payment request above to inspect the real-time response payload and state machine behavior.
+                {t.sandbox.empty}
               </div>
             )}
 
@@ -334,6 +334,7 @@ export const PaymentSandboxPage: React.FC = () => {
                   {
                     status: lastError.status,
                     error: lastError.errorName,
+                    code: lastError.code,
                     message: lastError.message,
                     path: lastError.path,
                     validationErrors: lastError.validationErrors,

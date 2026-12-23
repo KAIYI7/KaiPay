@@ -7,8 +7,10 @@ import { AdminCallback, CallbackReason, CallbackState } from '../../models/callb
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { Select } from '../../components/common/Select';
-import { CallbackBadge, callbackReasons, callbackStates } from '../../components/integration/CallbackParts';
+import { CallbackBadge } from '../../components/integration/CallbackParts';
 import { actionError, Outdated, Pager } from '../../components/onboarding/ApplicationParts';
+import { en } from '../../i18n/en';
+import { useLanguage } from '../../i18n/language';
 import { formatDate } from '../../utils/formatters';
 
 type Action = 'approve' | 'reject' | 'revoke';
@@ -19,11 +21,12 @@ const actions: Record<Action, { label: string; from: CallbackState[]; effect: st
   revoke: { label: 'Revoke', from: ['APPROVED', 'ACTIVATED', 'DISABLED'],
     effect: 'KaiPay stops using this address at once. The merchant sees this reason and needs a new approval, even for the same address.' },
 };
-const states = Object.keys(callbackStates) as CallbackState[];
-const reasonCodes = Object.keys(callbackReasons) as CallbackReason[];
+const states = Object.keys(en.callback.states) as CallbackState[];
+const reasonCodes = Object.keys(en.callback.reasons) as CallbackReason[];
 
 /** Where KaiPay may send a merchant's events. An administrator never sees a signing secret. */
 export function CallbacksPage() {
+  const language = useLanguage();
   const client = useQueryClient();
   const [search, setSearch] = useSearchParams();
   const state = states.find((code) => code === search.get('state')) ?? null;
@@ -38,7 +41,7 @@ export function CallbacksPage() {
   const decide = async (id: string, action: Action, reason?: CallbackReason) => {
     setBusy(id); setError('');
     try { await callbackApi.decide(id, action, reason); setAsking(null); }
-    catch (failure) { setError(actionError(failure)); }
+    catch (failure) { setError(actionError(failure, language)); }
     finally { setBusy(''); void client.invalidateQueries({ queryKey: ['admin-callbacks'] }); }
   };
 
@@ -48,11 +51,11 @@ export function CallbacksPage() {
         address. Only addresses on this computer that the operator has listed can be asked for.</p></div>
     <Card title="Callbacks" action={<Button size="sm" variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>Refresh</Button>}>
       <div className="sm:max-w-xs"><Select label="Status" value={state ?? ''} options={[{ value: '', label: 'All' },
-        ...states.map((code) => ({ value: code, label: callbackStates[code].label }))]} onChange={(event) => { setAsking(null); show(event.target.value, 0); }} /></div>
+        ...states.map((code) => ({ value: code, label: en.callback.states[code] }))]} onChange={(event) => { setAsking(null); show(event.target.value, 0); }} /></div>
       {error && <p role="alert" className="text-rose-300 text-sm mt-5">{error}</p>}
       {!list.data ? list.isError ? <p role="alert" className="text-rose-300 mt-5">Callbacks could not be loaded.</p> :
         <p role="status" className="text-slate-400 mt-5">Loading callbacks…</p> : <>
-          {list.isError && <div className="mt-5"><Outdated retry="Choose Refresh" /></div>}
+          {list.isError && <div className="mt-5"><Outdated /></div>}
           {!list.data.content.length ? <p className="text-slate-400 mt-5">{page ? 'There is nothing on this page.' : state ? 'No callbacks have this status.' : 'No callbacks yet.'}</p> :
             <div className="data-scroll mt-5" tabIndex={0} role="region" aria-label="Callbacks table">
               {/* Narrower than other tables, so that no button is out of sight in a small window. */}
@@ -65,7 +68,7 @@ export function CallbacksPage() {
                   <Confirm key={asking.action} item={item} action={asking.action} pending={busy === item.id} cancel={() => setAsking(null)}
                     confirm={(reason) => void decide(item.id, asking.action, reason)} /></td></tr>}
               </Fragment>)}</tbody></table></div>}
-          <Pager total={list.data.totalElements} page={page} last={list.data.last} noun={['callback', 'callbacks']} setPage={(next) => { setAsking(null); show(state, next); }} />
+          <Pager total={`${list.data.totalElements} ${list.data.totalElements === 1 ? 'callback' : 'callbacks'}`} page={page} last={list.data.last} setPage={(next) => { setAsking(null); show(state, next); }} />
         </>}
     </Card>
   </div>;
@@ -76,7 +79,7 @@ function Row({ item, busy, asking, ask }: { item: AdminCallback; busy: boolean; 
   return <tr className="border-t border-slate-700 text-slate-300 align-top">
     <td className="py-3 pr-4">{item.merchantName}<span className={`${by} font-mono`}>{item.merchantId}</span></td>
     <td className="py-3 pr-4"><span className="font-mono break-all">{item.url}</span>{item.rotation && <span className={by}>New signing secret for an approved address</span>}</td>
-    <td className="py-3 pr-4"><CallbackBadge state={item.state} />{item.reasonCode && <span className={by}>{callbackReasons[item.reasonCode] ?? item.reasonCode}</span>}
+    <td className="py-3 pr-4"><CallbackBadge state={item.state} />{item.reasonCode && <span className={by}>{en.callback.reasons[item.reasonCode] ?? item.reasonCode}</span>}
       {item.decidedBy && <span className={by}>decided by {item.decidedBy.username}, {formatDate(item.decidedAt ?? '')}</span>}
       {item.endedBy && <span className={by}>ended by {item.endedBy.username}, {formatDate(item.endedAt ?? '')}</span>}
       <div className="flex flex-wrap gap-2 mt-2 empty:hidden">{(Object.keys(actions) as Action[]).filter((action) => actions[action].from.includes(item.state)).map((action) =>
@@ -97,7 +100,7 @@ function Confirm({ item, action, pending, confirm, cancel }:
     {action === 'approve' && item.requesterInvitedBy && item.requesterInvitedBy.userId === user?.id &&
       <p className="text-amber-300">You invited {item.requestedBy.username} and saw the setup code, so you could control that account. It is better if another administrator decides.</p>}
     {needsReason && <Select label="Reason" id="callback-reason" value={reason} options={[{ value: '', label: 'Choose a reason' },
-      ...reasonCodes.map((code) => ({ value: code, label: callbackReasons[code] }))]} onChange={(event) => setReason(event.target.value as CallbackReason | '')} />}
+      ...reasonCodes.map((code) => ({ value: code, label: en.callback.reasons[code] }))]} onChange={(event) => setReason(event.target.value as CallbackReason | '')} />}
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant={needsReason ? 'danger' : 'primary'} isLoading={pending} disabled={pending || (needsReason && !reason)}
         onClick={() => confirm(reason || undefined)}>{actions[action].label} now</Button>

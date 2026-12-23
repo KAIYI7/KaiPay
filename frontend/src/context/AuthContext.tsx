@@ -1,16 +1,19 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { apiRequest, onUnauthorized, resetSessionTransport, setCsrfToken, StaleSessionError } from '../api/fetchClient';
+import { Messages } from '../i18n/en';
 import { ApiError } from '../models/api';
 
 export interface MerchantMembership { id: string; name: string }
 export interface SessionUser { id: string; username: string; roles: string[]; merchants: MerchantMembership[] }
+/** Which text of the dictionary to show on the sign-in page, if any. */
+type Notice = keyof Messages['session']['notices'] | '';
 interface AuthState {
   user: SessionUser | null;
   initializing: boolean;
   revision: number;
   /** Grows when the window regains focus and nothing about the signed-in user has changed. Pages stay, and read fresh data. */
   checks: number;
-  notice: string;
+  notice: Notice;
   transitioning: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -21,7 +24,9 @@ interface AuthState {
 }
 const AuthContext = createContext<AuthState | undefined>(undefined);
 /** Accepting stopped before the form was sent, so nothing can have been created. */
-export class InvitationNotSentError extends Error {}
+export class InvitationNotSentError extends Error {
+  constructor(public readonly reason: 'busy' | 'unreachable') { super(reason); }
+}
 async function readCsrf(signal?: AbortSignal) {
   return apiRequest<{ token: string; headerName: string }>('/v1/auth/csrf', { authRequest: true, signal });
 }
@@ -33,7 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [revision, setRevision] = useState(0);
   const [checks, setChecks] = useState(0);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState<Notice>('');
   const [transitioning, setTransitioning] = useState(false);
   const currentUser = useRef<SessionUser | null>(null);
   const lifetime = useRef(0);
@@ -41,13 +46,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const transition = useRef(false);
   const remoteTransition = useRef(false);
   const channel = useRef<BroadcastChannel | null>(null);
-  const clearIdentity = (message = '') => {
+  const clearIdentity = (next: Notice = '') => {
     lifetime.current++;
     resetSessionTransport();
     currentUser.current = null;
     setUser(null);
     setRevision((value) => value + 1);
-    setNotice(message);
+    setNotice(next);
   };
   const restoreIdentity = (identity: SessionUser) => {
     currentUser.current = identity;
@@ -72,8 +77,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       if (requestLifetime !== lifetime.current || !mounted.current) return;
       setNotice(error instanceof ApiError && error.status === 401 ?
-        (bootstrap ? '' : 'Your session expired. Please sign in again.') :
-        'Unable to verify session. Private data was cleared. Reload to retry.');
+        (bootstrap ? '' : 'expired') :
+        'unverified');
     } finally {
       if (requestLifetime === lifetime.current && mounted.current) setInitializing(false);
     }
@@ -109,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const phase = (event.data as { phase?: unknown } | null)?.phase;
         if (phase === 'begin') {
           remoteTransition.current = true;
-          clearIdentity('Session changed in another tab. Waiting for the operation to finish.');
+          clearIdentity('changedElsewhere');
           setInitializing(false);
           setTransitioning(true);
         } else if (phase === 'complete') {
@@ -120,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
     void revalidate(true);
-    const unsubscribe = onUnauthorized(() => clearIdentity('Your session expired. Please sign in again.'));
+    const unsubscribe = onUnauthorized(() => clearIdentity('expired'));
     const focused = () => { if (currentUser.current) void recheck(); };
     const visible = () => { if (document.visibilityState === 'visible' && currentUser.current) void revalidate(); };
     window.addEventListener('focus', focused);
@@ -161,19 +166,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
   const acceptInvitation = async (username: string, code: string, password: string) => {
     if (transition.current || remoteTransition.current) {
-      throw new InvitationNotSentError('Another tab is signing in or out. Nothing was sent; try again when it has finished.');
+      throw new InvitationNotSentError('busy');
     }
     // A fresh token, as for signing in: the form may have waited while the code was copied.
     try { await refreshCsrf(); }
     catch (failure) {
-      throw new InvitationNotSentError(failure instanceof StaleSessionError ?
-        'Another tab is signing in or out. Nothing was sent; try again when it has finished.' :
-        'KaiPay could not be reached, so nothing was sent. Try again.');
+      throw new InvitationNotSentError(failure instanceof StaleSessionError ? 'busy' : 'unreachable');
     }
     await apiRequest<void>('/v1/auth/accept-invitation', { authRequest: true, method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ username, code, password }).toString() });
-    if (mounted.current) setNotice('Your password is set. Sign in with your username and new password.');
+    if (mounted.current) setNotice('passwordSet');
   };
   const logout = async () => {
     if (transition.current || remoteTransition.current) return;
@@ -190,7 +193,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearIdentity();
       await refreshCsrf();
     } catch {
-      if (mounted.current) clearIdentity('Unable to confirm server logout. Reload and retry logout before sharing this browser.');
+      if (mounted.current) clearIdentity('logoutUnconfirmed');
     } finally {
       transition.current = false;
       if (mounted.current) setTransitioning(remoteTransition.current);

@@ -9,7 +9,8 @@ import { Button } from '../../components/common/Button';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { Spinner } from '../../components/common/Spinner';
 import { MerchantBalanceFigure } from '../../components/ledger/MerchantBalanceFigure';
-import { formatCentsToCurrency, formatDate, truncateId } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/language';
+import { formatCentsToCurrency, truncateId } from '../../utils/formatters';
 import {
   Wallet,
   TrendingUp,
@@ -24,6 +25,7 @@ import {
 
 export const DashboardPage: React.FC = () => {
   const { activeMerchant } = useMerchant();
+  const { t, formatDate, errorText } = useLanguage();
 
   // 1. Fetch real-time merchant balance projection from Double-Entry Ledger Core
   const {
@@ -72,14 +74,13 @@ export const DashboardPage: React.FC = () => {
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Merchant Financial Dashboard</h1>
+            <h1 className="text-2xl font-bold text-slate-100 tracking-tight">{t.dashboard.title}</h1>
             <span className="text-xs font-mono uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-700/60 px-2 py-0.5 rounded-full font-semibold">
-              Merchant view
+              {t.dashboard.merchantView}
             </span>
           </div>
           <p className="text-sm text-slate-400 mt-1">
-            Simulated MYR ledger projections and recent payment records for{' '}
-            <span className="text-emerald-400 font-semibold">{activeMerchant.name}</span>
+            {t.dashboard.subtitle(<span className="text-emerald-400 font-semibold">{activeMerchant.name}</span>)}
           </p>
         </div>
 
@@ -92,25 +93,25 @@ export const DashboardPage: React.FC = () => {
             className="gap-1.5 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh
+            {t.common.refresh}
           </Button>
 
           <Link to="/sandbox">
             <Button variant="primary" size="sm" className="gap-2">
               <PlusCircle className="w-4 h-4" />
-              Testing Sandbox
+              {t.dashboard.sandbox}
             </Button>
           </Link>
         </div>
       </div>
 
       <details className="text-sm text-slate-400 border-b border-slate-800 pb-4">
-        <summary className="text-slate-300">Simulation &amp; merchant context</summary>
+        <summary className="text-slate-300">{t.dashboard.context}</summary>
         <div className="mt-3 space-y-2 max-w-prose">
-          <p>Simulated payments and payouts only; no real money movement.</p>
-          <p>Authenticated merchant membership: <span className="text-slate-200">{activeMerchant.name}</span>.</p>
-          <p>Tenant UUID: <code className="text-slate-300 select-all">{activeMerchant.id}</code></p>
-          <p>Server-checked membership scopes <code className="text-emerald-300">X-Merchant-Id</code>.</p>
+          <p>{t.dashboard.noRealMoney}</p>
+          <p>{t.dashboard.membership(<span className="text-slate-200">{activeMerchant.name}</span>)}</p>
+          <p>{t.dashboard.tenant(<code className="text-slate-300 select-all">{activeMerchant.id}</code>)}</p>
+          <p>{t.dashboard.scope(<code className="text-emerald-300">X-Merchant-Id</code>)}</p>
         </div>
       </details>
 
@@ -119,7 +120,7 @@ export const DashboardPage: React.FC = () => {
         {/* 1. Merchant Balance */}
         <Card className="relative overflow-hidden border-emerald-500/30 bg-gradient-to-b from-emerald-950/25 via-slate-800/90 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Merchant Balance (MYR only)</span>
+            <span>{t.dashboard.balance}</span>
             <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
               <Wallet className="w-4 h-4" />
             </div>
@@ -130,7 +131,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           ) : isBalanceError ? (
             <div className="text-xs text-rose-400 mt-2">
-              Error: {(balanceError as Error)?.message || 'Failed to load'}
+              {t.dashboard.error(errorText(balanceError, t.dashboard.failed))}
             </div>
           ) : (
             <MerchantBalanceFigure balance={balance} className="text-3xl font-bold tabular-nums tracking-tight" />
@@ -140,7 +141,7 @@ export const DashboardPage: React.FC = () => {
         {/* 2. Gross Volume */}
         <Card className="relative overflow-hidden border-slate-700/80 bg-gradient-to-b from-sky-950/20 via-slate-800/90 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Gross Volume (MYR only)</span>
+            <span>{t.dashboard.volume}</span>
             <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400 border border-sky-500/30">
               <TrendingUp className="w-4 h-4" />
             </div>
@@ -151,7 +152,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           ) : isBalanceError ? (
             <div className="text-xs text-rose-400 mt-2">
-              Error: {(balanceError as Error)?.message || 'Failed to load'}
+              {t.dashboard.error(errorText(balanceError, t.dashboard.failed))}
             </div>
           ) : (
             <div className="mt-2">
@@ -159,7 +160,7 @@ export const DashboardPage: React.FC = () => {
                 {formatCentsToCurrency(balance?.totalVolumeCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Total gross payment volume successfully captured
+                {t.dashboard.volumeHelp}
               </p>
             </div>
           )}
@@ -168,7 +169,7 @@ export const DashboardPage: React.FC = () => {
         {/* 3. Platform Fees */}
         <Card className="relative overflow-hidden border-slate-700/80 bg-gradient-to-b from-indigo-950/20 via-slate-800/90 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Platform Fees (MYR only)</span>
+            <span>{t.dashboard.fees}</span>
             <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
               <Receipt className="w-4 h-4" />
             </div>
@@ -179,7 +180,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           ) : isBalanceError ? (
             <div className="text-xs text-rose-400 mt-2">
-              Error: {(balanceError as Error)?.message || 'Failed to load'}
+              {t.dashboard.error(errorText(balanceError, t.dashboard.failed))}
             </div>
           ) : (
             <div className="mt-2">
@@ -187,7 +188,7 @@ export const DashboardPage: React.FC = () => {
                 {formatCentsToCurrency(balance?.totalFeesCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Automated platform revenue cut (Account 4000)
+                {t.dashboard.feesHelp}
               </p>
             </div>
           )}
@@ -196,7 +197,7 @@ export const DashboardPage: React.FC = () => {
         {/* 4. Total Refunds */}
         <Card className="relative overflow-hidden border-slate-700/80 bg-gradient-to-b from-purple-950/20 via-slate-800/90 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Total Refunds (MYR only)</span>
+            <span>{t.dashboard.refunds}</span>
             <div className="p-2 rounded-lg bg-purple-500/20 text-purple-400 border border-purple-500/30">
               <RotateCcw className="w-4 h-4" />
             </div>
@@ -207,7 +208,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           ) : isBalanceError ? (
             <div className="text-xs text-rose-400 mt-2">
-              Error: {(balanceError as Error)?.message || 'Failed to load'}
+              {t.dashboard.error(errorText(balanceError, t.dashboard.failed))}
             </div>
           ) : (
             <div className="mt-2">
@@ -215,7 +216,7 @@ export const DashboardPage: React.FC = () => {
                 {formatCentsToCurrency(balance?.totalRefundsCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Reversed customer volume debited from payable
+                {t.dashboard.refundsHelp}
               </p>
             </div>
           )}
@@ -226,17 +227,17 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card>
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Recent Payments Recorded
+            {t.dashboard.recentRecorded}
           </div>
           <div className="text-2xl font-bold text-slate-100 mt-2 font-mono">{recentPayments.length}</div>
           <div className="text-xs text-slate-400 mt-1">
-            Total in database: <span className="text-slate-300 font-semibold">{paymentsPage?.totalElements || 0}</span>
+            {t.dashboard.inDatabase(<span className="text-slate-300 font-semibold">{paymentsPage?.totalElements || 0}</span>)}
           </div>
         </Card>
 
         <Card>
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Status Breakdown (Page 1)
+            {t.dashboard.breakdown}
           </div>
           <div className="flex items-center gap-2 mt-3 flex-wrap">
             {Object.entries(statusCounts).map(([status, count]) => (
@@ -248,27 +249,27 @@ export const DashboardPage: React.FC = () => {
                 <span className="text-emerald-400 font-bold font-mono">{count}</span>
               </div>
             ))}
-            {recentPayments.length === 0 && <span className="text-xs text-slate-400">No recent records</span>}
+            {recentPayments.length === 0 && <span className="text-xs text-slate-400">{t.dashboard.noRecent}</span>}
           </div>
         </Card>
 
         <Card>
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-            Quick Sandbox Scenarios
+            {t.dashboard.scenarios}
           </div>
           <div className="mt-2 space-y-1.5">
             <Link
               to="/sandbox"
               className="text-xs text-emerald-400 hover:text-emerald-300 flex items-center justify-between group"
             >
-              <span>• Test Idempotency Key Replay</span>
+              <span>{t.dashboard.testReplay}</span>
               <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </Link>
             <Link
               to="/sandbox"
               className="text-xs text-amber-400 hover:text-amber-300 flex items-center justify-between group"
             >
-              <span>• Test 409 Conflict Simulation</span>
+              <span>{t.dashboard.testConflict}</span>
               <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
@@ -277,12 +278,12 @@ export const DashboardPage: React.FC = () => {
 
       {/* Recent Payments Table */}
       <Card
-        title="Recent Transactions Stream"
-        subtitle="Live payment records fetched directly from PostgreSQL via Spring Boot REST API"
+        title={t.dashboard.recent}
+        subtitle={t.dashboard.recentHelp}
         action={
           <Link to="/payments">
             <Button variant="outline" size="sm" className="gap-1 text-xs">
-              <span>View All</span>
+              <span>{t.dashboard.viewAll}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Button>
           </Link>
@@ -296,19 +297,19 @@ export const DashboardPage: React.FC = () => {
 
         {isPaymentsError && (
           <div className="py-8 text-center text-xs text-rose-400">
-            Failed to load payments: {(paymentsError as Error)?.message || 'Network error'}
+            {t.dashboard.paymentsFailed(errorText(paymentsError, t.dashboard.networkError))}
           </div>
         )}
 
         {!isPaymentsLoading && !isPaymentsError && recentPayments.length === 0 && (
           <div className="py-12 text-center">
             <Activity className="w-8 h-8 text-slate-600 mx-auto mb-2" />
-            <p className="text-sm text-slate-400 font-medium">No payments created yet for this merchant</p>
-            <p className="text-xs text-slate-400 mt-1">Use the Testing Sandbox to generate test transactions</p>
+            <p className="text-sm text-slate-400 font-medium">{t.dashboard.none}</p>
+            <p className="text-xs text-slate-400 mt-1">{t.dashboard.noneHelp}</p>
             <div className="mt-4">
               <Link to="/sandbox">
                 <Button size="sm" variant="primary">
-                  Go to Sandbox
+                  {t.dashboard.goToSandbox}
                 </Button>
               </Link>
             </div>
@@ -316,16 +317,16 @@ export const DashboardPage: React.FC = () => {
         )}
 
         {!isPaymentsLoading && !isPaymentsError && recentPayments.length > 0 && (
-          <div className="data-scroll" tabIndex={0} role="region" aria-label="Recent payments table">
+          <div className="data-scroll" tabIndex={0} role="region" aria-label={t.dashboard.table}>
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-slate-400 uppercase bg-slate-900/60 border-b border-slate-700/60">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Payment ID</th>
-                  <th className="px-4 py-3 font-semibold">Amount</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 font-semibold">Idempotency Key</th>
-                  <th className="px-4 py-3 font-semibold">Created At</th>
-                  <th className="px-4 py-3 font-semibold text-right">Action</th>
+                  <th className="px-4 py-3 font-semibold">{t.dashboard.paymentId}</th>
+                  <th className="px-4 py-3 font-semibold">{t.dashboard.amount}</th>
+                  <th className="px-4 py-3 font-semibold">{t.dashboard.status}</th>
+                  <th className="px-4 py-3 font-semibold">{t.dashboard.idempotencyKey}</th>
+                  <th className="px-4 py-3 font-semibold">{t.dashboard.createdAt}</th>
+                  <th className="px-4 py-3 font-semibold text-right">{t.dashboard.action}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/40 font-mono">
@@ -354,7 +355,7 @@ export const DashboardPage: React.FC = () => {
                     <td className="px-4 py-3 text-right">
                       <Link to={`/payments/${payment.id}`}>
                         <Button variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans whitespace-nowrap">
-                          Details
+                          {t.dashboard.details}
                         </Button>
                       </Link>
                     </td>

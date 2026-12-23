@@ -12,7 +12,8 @@ import { Badge } from '../../components/common/Badge';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
 import { MerchantBalanceFigure } from '../../components/ledger/MerchantBalanceFigure';
-import { formatCentsToCurrency, formatDate, truncateId } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/language';
+import { formatCentsToCurrency, truncateId } from '../../utils/formatters';
 import { formatJournalTotal, isJournalBalanced } from '../../utils/ledger';
 import {
   BookOpen,
@@ -38,6 +39,7 @@ export const LedgerPage: React.FC = () => {
 const LedgerExplorer: React.FC = () => {
   const { user } = useAuth();
   const { activeMerchant } = useMerchant();
+  const { t, formatDate, errorText } = useLanguage();
   const isAdmin = !!user?.roles.includes('ADMIN');
   const merchantId = isAdmin ? undefined : activeMerchant.id;
   const [page, setPage] = useState<number>(0);
@@ -175,15 +177,14 @@ const LedgerExplorer: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold text-slate-100 tracking-tight flex items-center gap-2.5">
               <BookOpen className="w-6 h-6 text-emerald-400" />
-              Double-Entry Ledger & Accounts Explorer
+              {t.ledger.title}
             </h1>
             <span className="text-xs font-mono uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-700/60 px-2 py-0.5 rounded-full font-semibold whitespace-nowrap shrink-0">
-              Simulated accounting
+              {t.ledger.simulated}
             </span>
           </div>
           <p className="text-sm text-slate-400 mt-1">
-            Balance projections and stored double-entry journals for{' '}
-            <span className="text-emerald-400 font-semibold">{isAdmin ? 'All merchants (operator diagnostics)' : activeMerchant.name}</span>
+            {t.ledger.subtitle(<span className="text-emerald-400 font-semibold">{isAdmin ? 'All merchants (operator diagnostics)' : activeMerchant.name}</span>)}
           </p>
         </div>
 
@@ -196,7 +197,7 @@ const LedgerExplorer: React.FC = () => {
             className="gap-1.5 text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh Balances & Journals
+            {t.ledger.refresh}
           </Button>
         </div>
       </div>
@@ -210,20 +211,20 @@ const LedgerExplorer: React.FC = () => {
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-100">Financial Invariant: Zero-Sum Double-Entry</span>
+                <span className="font-semibold text-slate-100">{t.ledger.invariant}</span>
                 <Badge variant="success" className="text-xs py-0 px-2">
-                  Σ Debits == Σ Credits
+                  {t.ledger.invariantRule}
                 </Badge>
               </div>
               <p className="text-slate-400 text-xs mt-0.5">
-                Capture and refund operations post balanced journals across Asset (1000 Customer Receivable), Liability (2000 Merchant Liability), and Revenue (4000 Platform Fee) accounts. Simulated payouts move the merchant liability through 2100 Payouts In Transit. Authorization alone posts no journal.
+                {t.ledger.invariantHelp}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap max-w-full items-center gap-2 text-xs font-mono bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800 shrink-0 self-start lg:self-auto">
             <Building className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-400 whitespace-nowrap">Tenant:</span>
+            <span className="text-slate-400 whitespace-nowrap">{t.ledger.tenant}</span>
             <span className="text-slate-200">{isAdmin ? 'All merchants (operator diagnostics)' : activeMerchant.name}</span>
             {!isAdmin && <span className="text-slate-400">({truncateId(activeMerchant.id, 8)})</span>}
           </div>
@@ -235,7 +236,7 @@ const LedgerExplorer: React.FC = () => {
         {/* Merchant Balance */}
         <Card className="relative overflow-hidden border-emerald-500/30 bg-gradient-to-b from-emerald-950/20 to-slate-800/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Merchant Balance (MYR only)</span>
+            <span>{t.ledger.balance}</span>
             <div className="p-2 rounded-lg bg-emerald-500/20 text-emerald-400">
               <Coins className="w-4 h-4" />
             </div>
@@ -245,7 +246,7 @@ const LedgerExplorer: React.FC = () => {
               <Spinner size="sm" />
             </div>
           ) : isBalanceError ? (
-            <div className="text-xs text-rose-400 mt-2">Error loading balance</div>
+            <div className="text-xs text-rose-400 mt-2">{t.ledger.balanceFailed}</div>
           ) : (
             <MerchantBalanceFigure balance={balance} className="text-2xl font-bold font-mono" />
           )}
@@ -254,7 +255,7 @@ const LedgerExplorer: React.FC = () => {
         {/* Total Processed Volume */}
         <Card className="relative overflow-hidden border-slate-700/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Total Captured Volume (MYR only)</span>
+            <span>{t.ledger.volume}</span>
             <div className="p-2 rounded-lg bg-sky-500/20 text-sky-400">
               <TrendingUp className="w-4 h-4" />
             </div>
@@ -264,14 +265,14 @@ const LedgerExplorer: React.FC = () => {
               <Spinner size="sm" />
             </div>
           ) : isBalanceError ? (
-            <div className="text-xs text-rose-400 mt-2">Error loading volume</div>
+            <div className="text-xs text-rose-400 mt-2">{t.ledger.volumeFailed}</div>
           ) : (
             <div className="mt-2">
               <div className="text-2xl font-bold font-mono text-slate-100">
                 {formatCentsToCurrency(balance?.totalVolumeCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Gross payment volume successfully captured
+                {t.ledger.volumeHelp}
               </p>
             </div>
           )}
@@ -280,7 +281,7 @@ const LedgerExplorer: React.FC = () => {
         {/* Platform Processing Fees */}
         <Card className="relative overflow-hidden border-slate-700/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Platform Processing Fees (MYR only)</span>
+            <span>{t.ledger.fees}</span>
             <div className="p-2 rounded-lg bg-indigo-500/20 text-indigo-400">
               <Receipt className="w-4 h-4" />
             </div>
@@ -290,14 +291,14 @@ const LedgerExplorer: React.FC = () => {
               <Spinner size="sm" />
             </div>
           ) : isBalanceError ? (
-            <div className="text-xs text-rose-400 mt-2">Error loading fees</div>
+            <div className="text-xs text-rose-400 mt-2">{t.ledger.feesFailed}</div>
           ) : (
             <div className="mt-2">
               <div className="text-2xl font-bold font-mono text-slate-200">
                 {formatCentsToCurrency(balance?.totalFeesCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Platform revenue deducted (Account 4000)
+                {t.ledger.feesHelp}
               </p>
             </div>
           )}
@@ -306,7 +307,7 @@ const LedgerExplorer: React.FC = () => {
         {/* Total Refunds */}
         <Card className="relative overflow-hidden border-slate-700/80">
           <div className="flex items-center justify-between text-slate-400 text-xs font-semibold uppercase tracking-wider">
-            <span>Total Refunds (MYR only)</span>
+            <span>{t.ledger.refunds}</span>
             <div className="p-2 rounded-lg bg-purple-500/20 text-purple-400">
               <RotateCcw className="w-4 h-4" />
             </div>
@@ -316,14 +317,14 @@ const LedgerExplorer: React.FC = () => {
               <Spinner size="sm" />
             </div>
           ) : isBalanceError ? (
-            <div className="text-xs text-rose-400 mt-2">Error loading refunds</div>
+            <div className="text-xs text-rose-400 mt-2">{t.ledger.refundsFailed}</div>
           ) : (
             <div className="mt-2">
               <div className="text-2xl font-bold font-mono text-purple-300">
                 {formatCentsToCurrency(balance?.totalRefundsCents ?? 0, balance?.currency || 'MYR')}
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Reversed volume debiting merchant payable
+                {t.ledger.refundsHelp}
               </p>
             </div>
           )}
@@ -332,11 +333,11 @@ const LedgerExplorer: React.FC = () => {
 
       {/* Financial Journals Table */}
       <Card
-        title="Double-Entry Financial Journals"
-        subtitle="Immutable accounting records verified by Debits = Credits invariant"
+        title={t.ledger.journals}
+        subtitle={t.ledger.journalsHelp}
         action={
           <div className="text-xs text-slate-400">
-            Total Journals: <span className="font-semibold text-slate-200">{totalElements}</span>
+            {t.ledger.total(<span className="font-semibold text-slate-200">{totalElements}</span>)}
           </div>
         }
         className="p-0 overflow-hidden"
@@ -349,9 +350,9 @@ const LedgerExplorer: React.FC = () => {
 
         {isJournalsError && (
           <div className="py-12 text-center text-xs text-rose-400 space-y-2">
-            <p>Failed to load financial journals: {(journalsError as Error).message}</p>
+            <p>{t.ledger.failed(errorText(journalsError))}</p>
             <Button variant="outline" size="sm" onClick={() => refetchJournals()} className="text-xs">
-              Retry
+              {t.common.retry}
             </Button>
           </div>
         )}
@@ -359,14 +360,14 @@ const LedgerExplorer: React.FC = () => {
         {!isJournalsLoading && !isJournalsError && journals.length === 0 && (
           <div className="py-16 text-center">
             <BookOpen className="w-10 h-10 text-slate-600 mx-auto mb-2.5 opacity-50" />
-            <p className="text-sm font-medium text-slate-300">No financial journals found</p>
+            <p className="text-sm font-medium text-slate-300">{t.ledger.none}</p>
             <p className="text-xs text-slate-400 mt-1">
-              Journals are automatically created when authorized payments are captured, refunds are executed or simulated payouts run.
+              {t.ledger.noneHelp}
             </p>
             {!isAdmin && <div className="mt-4">
               <Link to="/payments">
                 <Button size="sm" variant="primary">
-                  Go to Payments Explorer
+                  {t.ledger.goToPayments}
                 </Button>
               </Link>
             </div>}
@@ -374,19 +375,19 @@ const LedgerExplorer: React.FC = () => {
         )}
 
         {!isJournalsLoading && !isJournalsError && journals.length > 0 && (
-          <div className="overflow-x-auto" role="region" aria-label="Ledger journals" tabIndex={0}>
+          <div className="overflow-x-auto" role="region" aria-label={t.ledger.table} tabIndex={0}>
             <table className="w-full min-w-[42rem] text-left text-sm">
               <thead className="text-xs text-slate-400 uppercase bg-slate-900/80 border-b border-slate-700/60">
                 <tr>
-                  <th className="px-4 py-3.5 font-semibold">Journal Number</th>
-                  <th className="px-4 py-3.5 font-semibold">Source Type</th>
-                  <th className="px-4 py-3.5 font-semibold">Source ID</th>
-                  <th className="px-4 py-3.5 font-semibold">Description</th>
-                  <th className="px-4 py-3.5 font-semibold text-right">Total Debits</th>
-                  <th className="px-4 py-3.5 font-semibold text-right">Total Credits</th>
-                  <th className="px-4 py-3.5 font-semibold text-center">Invariant</th>
-                  <th className="px-4 py-3.5 font-semibold">Posted At</th>
-                  <th className="px-4 py-3.5 font-semibold text-right">Action</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.ledger.number}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.ledger.sourceType}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.ledger.sourceId}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.ledger.description}</th>
+                  <th className="px-4 py-3.5 font-semibold text-right">{t.ledger.debits}</th>
+                  <th className="px-4 py-3.5 font-semibold text-right">{t.ledger.credits}</th>
+                  <th className="px-4 py-3.5 font-semibold text-center">{t.ledger.invariantColumn}</th>
+                  <th className="px-4 py-3.5 font-semibold">{t.ledger.postedAt}</th>
+                  <th className="px-4 py-3.5 font-semibold text-right">{t.ledger.action}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/40 font-mono">
@@ -412,7 +413,7 @@ const LedgerExplorer: React.FC = () => {
                           {!isAdmin && journal.sourceType === 'PAYMENT_CAPTURE' ? (<Link
                             to={`/payments/${journal.sourceId}`}
                             className="hover:text-emerald-400 transition-colors flex items-center gap-1 text-slate-300 font-semibold"
-                            title="View Payment Details"
+                            title={t.ledger.viewPayment}
                           >
                             <span>{truncateId(journal.sourceId, 8)}</span>
                             <ExternalLink className="w-3 h-3 text-slate-400 hover:text-emerald-400" />
@@ -424,21 +425,21 @@ const LedgerExplorer: React.FC = () => {
                         {journal.description}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-semibold text-sky-400">
-                        {formatJournalTotal(journal, journal.totalDebitCents)}
+                        {formatJournalTotal(journal, journal.totalDebitCents, t.ledger.unavailable)}
                       </td>
                       <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-400">
-                        {formatJournalTotal(journal, journal.totalCreditCents)}
+                        {formatJournalTotal(journal, journal.totalCreditCents, t.ledger.unavailable)}
                       </td>
                       <td className="px-4 py-3 text-center font-sans">
                         {isBalanced ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                             <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                            Balanced
+                            {t.ledger.balanced}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-400 border border-rose-500/30">
                             <AlertTriangle className="w-3 h-3 text-rose-400" />
-                            Imbalanced
+                            {t.ledger.imbalanced}
                           </span>
                         )}
                       </td>
@@ -452,7 +453,7 @@ const LedgerExplorer: React.FC = () => {
                           className="text-xs h-7 px-2.5"
                           onClick={() => setSelectedJournal(journal)}
                         >
-                          Inspect
+                          {t.ledger.inspect}
                         </Button>
                       </td>
                     </tr>
@@ -467,15 +468,14 @@ const LedgerExplorer: React.FC = () => {
         {!isJournalsLoading && !isJournalsError && totalPages > 1 && (
           <div className="px-4 py-3 bg-slate-900/60 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
             <div>
-              Page <span className="font-semibold text-slate-200">{page + 1}</span> of{' '}
-              <span className="font-semibold text-slate-200">{totalPages}</span> ({totalElements} total journals)
+              {t.ledger.pageOf(<span className="font-semibold text-slate-200">{page + 1}</span>, <span className="font-semibold text-slate-200">{totalPages}</span>, totalElements)}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                aria-label="Previous page"
+                aria-label={t.common.previousPage}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0}
                 className="p-1.5 h-8 w-8"
@@ -486,7 +486,7 @@ const LedgerExplorer: React.FC = () => {
               <Button
                 variant="outline"
                 size="sm"
-                aria-label="Next page"
+                aria-label={t.common.nextPage}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 disabled={page >= totalPages - 1}
                 className="p-1.5 h-8 w-8"
@@ -500,7 +500,7 @@ const LedgerExplorer: React.FC = () => {
 
       {/* Expandable Ledger Entry Detail Modal */}
       {selectedJournal && (
-        <Modal label="Journal details" onClose={() => setSelectedJournal(null)} className="max-w-4xl">
+        <Modal label={t.ledger.details} onClose={() => setSelectedJournal(null)} className="max-w-4xl">
             {/* Modal Header */}
             <div className="flex items-center justify-between shrink-0 px-4 sm:px-6 py-4 border-b border-slate-800 bg-slate-900/80">
               <div className="flex flex-wrap items-center gap-3">
@@ -510,12 +510,12 @@ const LedgerExplorer: React.FC = () => {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-bold text-slate-100 font-mono">
-                      Journal {selectedJournal.journalNumber}
+                      {t.ledger.journal(selectedJournal.journalNumber)}
                     </h2>
                     {getSourceTypeBadge(selectedJournal.sourceType)}
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Immutable double-entry ledger lines posted on {formatDate(selectedJournal.postedAt)}
+                    {t.ledger.postedOn(formatDate(selectedJournal.postedAt))}
                   </p>
                 </div>
               </div>
@@ -523,7 +523,7 @@ const LedgerExplorer: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedJournal(null)}
-                aria-label="Close journal details"
+                aria-label={t.ledger.closeDetails}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -535,7 +535,7 @@ const LedgerExplorer: React.FC = () => {
               {/* Journal Metadata Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/60 p-4 rounded-lg border border-slate-800 text-xs">
                 <div>
-                  <span className="text-slate-400 font-medium">Journal ID:</span>
+                  <span className="text-slate-400 font-medium">{t.ledger.journalId}</span>
                   <div className="flex items-center gap-1 font-mono text-slate-200 mt-0.5 min-w-0 break-all">
                     <span>{selectedJournal.id}</span>
                     <CopyButton text={selectedJournal.id} />
@@ -543,7 +543,7 @@ const LedgerExplorer: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="text-slate-400 font-medium">Source Reference ID:</span>
+                  <span className="text-slate-400 font-medium">{t.ledger.sourceReference}</span>
                   <div className="flex items-center gap-1 font-mono text-slate-200 mt-0.5 min-w-0 break-all">
                     {!isAdmin && selectedJournal.sourceType === 'PAYMENT_CAPTURE' ? (<Link
                       to={`/payments/${selectedJournal.sourceId}`}
@@ -558,7 +558,7 @@ const LedgerExplorer: React.FC = () => {
 
                 {selectedJournal.eventId && (
                   <div>
-                    <span className="text-slate-400 font-medium">Associated Event ID:</span>
+                    <span className="text-slate-400 font-medium">{t.ledger.eventId}</span>
                     <div className="flex items-center gap-1 font-mono text-slate-300 mt-0.5 min-w-0 break-all">
                       <span>{selectedJournal.eventId}</span>
                       <CopyButton text={selectedJournal.eventId} />
@@ -567,7 +567,7 @@ const LedgerExplorer: React.FC = () => {
                 )}
 
                 <div>
-                  <span className="text-slate-400 font-medium">Description:</span>
+                  <span className="text-slate-400 font-medium">{t.ledger.descriptionLabel}</span>
                   <div className="text-slate-200 mt-0.5 break-words">{selectedJournal.description}</div>
                 </div>
               </div>
@@ -576,23 +576,23 @@ const LedgerExplorer: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Ledger Entries ({selectedJournal.entries?.length || 0} Lines)
+                    {t.ledger.entries(selectedJournal.entries?.length || 0)}
                   </h4>
                   <span className="text-xs text-slate-400 font-mono">
-                    Standard Chart of Accounts (COA)
+                    {t.ledger.chart}
                   </span>
                 </div>
 
-                <div className="border border-slate-800 rounded-lg overflow-x-auto bg-slate-950/40" role="region" aria-label="Journal ledger entries" tabIndex={0}>
+                <div className="border border-slate-800 rounded-lg overflow-x-auto bg-slate-950/40" role="region" aria-label={t.ledger.entriesTable} tabIndex={0}>
                   <table className="w-full min-w-[42rem] text-left text-sm">
                     <thead className="text-xs text-slate-400 uppercase bg-slate-900/90 border-b border-slate-800">
                       <tr>
-                        <th className="px-3.5 py-2.5 font-semibold">Account #</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Account Name</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Account Type</th>
-                        <th className="px-3.5 py-2.5 font-semibold">Entry Type</th>
-                        <th className="px-3.5 py-2.5 font-semibold text-right">Debit</th>
-                        <th className="px-3.5 py-2.5 font-semibold text-right">Credit</th>
+                        <th className="px-3.5 py-2.5 font-semibold">{t.ledger.accountNumber}</th>
+                        <th className="px-3.5 py-2.5 font-semibold">{t.ledger.accountName}</th>
+                        <th className="px-3.5 py-2.5 font-semibold">{t.ledger.accountType}</th>
+                        <th className="px-3.5 py-2.5 font-semibold">{t.ledger.entryType}</th>
+                        <th className="px-3.5 py-2.5 font-semibold text-right">{t.ledger.debit}</th>
+                        <th className="px-3.5 py-2.5 font-semibold text-right">{t.ledger.credit}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800 font-mono">
@@ -627,13 +627,13 @@ const LedgerExplorer: React.FC = () => {
                     <tfoot className="bg-slate-900 font-mono font-bold text-xs border-t-2 border-slate-700">
                       <tr>
                         <td colSpan={4} className="px-3.5 py-3 text-slate-300 uppercase tracking-wider font-sans">
-                          Total Balancing Sums
+                          {t.ledger.sums}
                         </td>
                         <td className="px-3.5 py-3 text-right text-sky-400 whitespace-nowrap">
-                          {formatJournalTotal(selectedJournal, selectedJournal.totalDebitCents)}
+                          {formatJournalTotal(selectedJournal, selectedJournal.totalDebitCents, t.ledger.unavailable)}
                         </td>
                         <td className="px-3.5 py-3 text-right text-emerald-400 whitespace-nowrap">
-                          {formatJournalTotal(selectedJournal, selectedJournal.totalCreditCents)}
+                          {formatJournalTotal(selectedJournal, selectedJournal.totalCreditCents, t.ledger.unavailable)}
                         </td>
                       </tr>
                     </tfoot>
@@ -646,11 +646,11 @@ const LedgerExplorer: React.FC = () => {
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>
-                    {isJournalBalanced(selectedJournal) ? <><strong>Double-Entry Invariant Satisfied:</strong> Total Debits equal Total Credits (Net Difference: {formatJournalTotal(selectedJournal, 0)}).</> : <strong>Journal invariant unavailable or violated. Inspect entry currencies and amounts.</strong>}
+                    {isJournalBalanced(selectedJournal) ? <><strong>{t.ledger.satisfied}</strong> {t.ledger.satisfiedHelp(formatJournalTotal(selectedJournal, 0, t.ledger.unavailable))}</> : <strong>{t.ledger.violated}</strong>}
                   </span>
                 </div>
                 <Badge variant={isJournalBalanced(selectedJournal) ? 'success' : 'danger'} className="font-mono text-xs">
-                  {isJournalBalanced(selectedJournal) ? 'Balanced' : 'Check journal'}
+                  {isJournalBalanced(selectedJournal) ? t.ledger.balanced : t.ledger.check}
                 </Badge>
               </div>
             </div>
@@ -658,7 +658,7 @@ const LedgerExplorer: React.FC = () => {
             {/* Modal Footer */}
             <div className="shrink-0 px-4 sm:px-6 py-3 bg-slate-900/80 border-t border-slate-800 flex justify-end">
               <Button variant="secondary" size="sm" onClick={() => setSelectedJournal(null)}>
-                Close
+                {t.common.close}
               </Button>
             </div>
         </Modal>

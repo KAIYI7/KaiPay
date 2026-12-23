@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Copy, Check, X } from 'lucide-react';
+import { useLanguage } from '../../i18n/language';
 
 interface CopyButtonProps {
   text: string;
@@ -11,7 +12,9 @@ interface CopyButtonProps {
 }
 
 /** Shows success only after the browser confirms the copy; copying can be refused. */
-export const CopyButton: React.FC<CopyButtonProps> = ({ text, className = '', label = 'Copy to clipboard', onResult }) => {
+export const CopyButton: React.FC<CopyButtonProps> = ({ text, className = '', label: name, onResult }) => {
+  const { t } = useLanguage();
+  const label = name ?? t.common.copy;
   const [result, setResult] = useState<'copied' | 'failed' | null>(null);
 
   const handleCopy = async (e: React.MouseEvent) => {
@@ -32,7 +35,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({ text, className = '', la
     <button
       type="button"
       onClick={(e) => void handleCopy(e)}
-      title={result === 'copied' ? 'Copied!' : result === 'failed' ? 'Copying failed' : label}
+      title={result === 'copied' ? t.common.copied : result === 'failed' ? t.common.copyFailed : label}
       aria-label={label}
       className={`inline-flex items-center text-slate-400 hover:text-slate-200 transition-colors p-1 rounded hover:bg-slate-700/50 ${className}`}
     >

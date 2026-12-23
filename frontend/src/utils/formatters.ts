@@ -20,25 +20,28 @@ export function parseMyrToSen(value: string): number | null {
   return Number.isSafeInteger(sen) && sen > 0 ? sen : null;
 }
 
+const locales = {
+  en: { locale: 'en-US', clock: { hour12: false } },
+  'zh-CN': { locale: 'zh-CN', clock: { hourCycle: 'h23' } },
+} as const;
+const time = { hour: '2-digit', minute: '2-digit', second: '2-digit' } as const;
+
 /**
  * Formats ISO date string into readable date-time.
  */
-export function formatDate(isoString: string): string {
+export function formatDate(isoString: string, language: keyof typeof locales = 'en'): string {
   if (!isoString) return '—';
   try {
-    const date = new Date(isoString);
-    return new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).format(date);
+    const { locale, clock } = locales[language];
+    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', ...time, ...clock }).format(new Date(isoString));
   } catch {
     return isoString;
   }
+}
+
+export function formatTime(date: Date, language: keyof typeof locales = 'en'): string {
+  const { locale, clock } = locales[language];
+  return new Intl.DateTimeFormat(locale, { ...time, ...clock }).format(date);
 }
 
 /**

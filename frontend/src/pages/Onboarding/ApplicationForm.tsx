@@ -3,7 +3,8 @@ import { ApplicationDetails, BusinessType } from '../../models/onboarding';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
-import { businessTypes } from '../../components/onboarding/ApplicationParts';
+import { Messages } from '../../i18n/en';
+import { useLanguage } from '../../i18n/language';
 
 interface Values {
   legalName: string;
@@ -17,7 +18,7 @@ interface Values {
 }
 const empty: Values = { legalName: '', businessType: '', registrationNumber: '', contactEmail: '', website: '', description: '',
   synthetic: false, complete: false };
-type Errors = Partial<Record<keyof Values, string>>;
+type Errors = Partial<Record<keyof Values, keyof Messages['application']['problems']>>;
 
 // The app hides every page while it rechecks the session of a tab that was hidden, which would empty a half-filled form
 // each time the user looks something up elsewhere. The draft stays in memory, is only given back to its own form, and is dropped
@@ -34,24 +35,24 @@ const controlCharacter = /\p{Cc}/u;
 
 export function validate(values: Values): Errors {
   const errors: Errors = {};
-  const text = (field: 'legalName' | 'description', name: string, max: number) => {
+  const text = (field: 'legalName' | 'description', max: number) => {
     const value = values[field].trim();
-    if (!value) errors[field] = `Enter ${name}.`;
-    else if (value.length > max) errors[field] = `Use at most ${max} characters.`;
-    else if (controlCharacter.test(value)) errors[field] = 'Remove tabs and other control characters.';
+    if (!value) errors[field] = `${field}Missing`;
+    else if (value.length > max) errors[field] = `${field}Long`;
+    else if (controlCharacter.test(value)) errors[field] = 'controlCharacter';
   };
-  text('legalName', 'a legal name', 100);
-  if (!values.businessType) errors.businessType = 'Choose a business type.';
-  if (!/^SIM-[0-9]{8}$/.test(values.registrationNumber.trim())) errors.registrationNumber = 'Enter SIM- followed by 8 digits.';
+  text('legalName', 100);
+  if (!values.businessType) errors.businessType = 'businessType';
+  if (!/^SIM-[0-9]{8}$/.test(values.registrationNumber.trim())) errors.registrationNumber = 'registrationNumber';
   if (values.contactEmail.trim().length > 150 || !email.test(values.contactEmail.trim())) {
-    errors.contactEmail = 'Use a made-up address at example.com, such as owner@example.com.';
+    errors.contactEmail = 'contactEmail';
   }
   if (values.website.trim() && (values.website.trim().length > 200 || !website.test(values.website.trim()))) {
-    errors.website = 'Use a made-up https address at example.com, such as https://example.com/shop, or leave this empty.';
+    errors.website = 'website';
   }
-  text('description', 'a short description', 200);
-  if (!values.synthetic) errors.synthetic = 'Confirm that the details are made up.';
-  if (!values.complete) errors.complete = 'Confirm that the details are complete.';
+  text('description', 200);
+  if (!values.synthetic) errors.synthetic = 'synthetic';
+  if (!values.complete) errors.complete = 'complete';
   return errors;
 }
 
@@ -64,6 +65,7 @@ interface ApplicationFormProps {
   onSubmit: (details: ApplicationDetails) => void;
 }
 export function ApplicationForm({ draftKey, initial, submitLabel, pending, onSubmit }: ApplicationFormProps) {
+  const { t } = useLanguage();
   const form = useRef<HTMLFormElement>(null);
   const [values, setValues] = useState<Values>(() => draft?.key === draftKey ? draft.values
     : { ...empty, ...initial, website: initial?.website ?? '' });
@@ -89,31 +91,32 @@ export function ApplicationForm({ draftKey, initial, submitLabel, pending, onSub
       registrationNumber: values.registrationNumber.trim(), contactEmail: values.contactEmail.trim(),
       website: values.website.trim() || null, description: values.description.trim() });
   };
+  const problem = (name: keyof Values) => errors[name] && t.application.problems[errors[name]];
   const field = (name: 'legalName' | 'registrationNumber' | 'contactEmail' | 'website' | 'description') => ({
-    id: `application-${name}`, name, value: values[name], error: errors[name], autoComplete: 'off',
+    id: `application-${name}`, name, value: values[name], error: problem(name), autoComplete: 'off',
     onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }),
   });
   const tick = (name: 'synthetic' | 'complete', label: string) => <div>
     <label className="flex items-start gap-3 text-sm text-slate-200"><input type="checkbox" name={name} checked={values[name]}
       aria-invalid={!!errors[name]} aria-describedby={errors[name] ? `application-${name}-message` : undefined}
       onChange={(event) => change({ [name]: event.target.checked })} className="mt-0.5 h-4 w-4 accent-emerald-600" />{label}</label>
-    {errors[name] && <p id={`application-${name}-message`} className="text-xs text-rose-400 mt-1">{errors[name]}</p>}
+    {errors[name] && <p id={`application-${name}-message`} className="text-xs text-rose-400 mt-1">{problem(name)}</p>}
   </div>;
 
   return <form ref={form} noValidate onSubmit={submit} className="space-y-4 max-w-2xl">
-    <Input label="Legal name" {...field('legalName')} maxLength={100} helperText="Becomes the merchant's name." />
+    <Input label={t.application.form.legalName} {...field('legalName')} maxLength={100} helperText={t.application.form.legalNameHelp} />
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <Select label="Business type" id="application-businessType" name="businessType" value={values.businessType} error={errors.businessType}
+      <Select label={t.application.form.businessType} id="application-businessType" name="businessType" value={values.businessType} error={problem('businessType')}
         onChange={(event) => change({ businessType: event.target.value as BusinessType | '' })}
-        options={[{ value: '', label: 'Choose one' }, ...Object.entries(businessTypes).map(([value, label]) => ({ value, label }))]} />
-      <Input label="Registration number" {...field('registrationNumber')} spellCheck={false}
-        helperText="Simulated: SIM- and 8 digits, such as SIM-12345678." />
-      <Input label="Contact email" {...field('contactEmail')} type="email" maxLength={150} helperText="Made up, such as owner@example.com." />
-      <Input label="Website (optional)" {...field('website')} type="url" maxLength={200} helperText="Made up, such as https://example.com/shop. Never opened." />
+        options={[{ value: '', label: t.application.form.chooseOne }, ...Object.entries(t.application.businessTypes).map(([value, label]) => ({ value, label }))]} />
+      <Input label={t.application.form.registrationNumber} {...field('registrationNumber')} spellCheck={false}
+        helperText={t.application.form.registrationNumberHelp} />
+      <Input label={t.application.form.contactEmail} {...field('contactEmail')} type="email" maxLength={150} helperText={t.application.form.contactEmailHelp} />
+      <Input label={t.application.form.website} {...field('website')} type="url" maxLength={200} helperText={t.application.form.websiteHelp} />
     </div>
-    <Input label="What the business does" {...field('description')} maxLength={200} helperText="At most 200 characters." />
-    {tick('synthetic', 'These details are made up. They describe no real business or person.')}
-    {tick('complete', 'The details are complete and ready for review.')}
+    <Input label={t.application.form.description} {...field('description')} maxLength={200} helperText={t.application.form.descriptionHelp} />
+    {tick('synthetic', t.application.form.synthetic)}
+    {tick('complete', t.application.form.complete)}
     <Button type="submit" isLoading={pending}>{submitLabel}</Button>
   </form>;
 }
