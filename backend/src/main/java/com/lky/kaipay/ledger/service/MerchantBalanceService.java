@@ -1,6 +1,7 @@
 package com.lky.kaipay.ledger.service;
 
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.ledger.api.dto.MerchantBalanceResponse;
 import com.lky.kaipay.ledger.domain.Account;
 import com.lky.kaipay.ledger.domain.AccountType;
@@ -37,7 +38,7 @@ public class MerchantBalanceService {
         log.info("Calculating merchant balance projection for merchant: {}", merchantId);
 
         Merchant merchant = merchantRepository.findById(merchantId)
-                .orElseThrow(() -> new EntityNotFoundException("Merchant not found with ID: " + merchantId));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.MERCHANT_NOT_FOUND, "Merchant not found with ID: " + merchantId));
 
         Account payableAccount = accountRepository.findByMerchantIdAndAccountType(merchantId, AccountType.LIABILITY)
                 .orElse(null);

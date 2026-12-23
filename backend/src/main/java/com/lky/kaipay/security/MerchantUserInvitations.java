@@ -3,6 +3,7 @@ package com.lky.kaipay.security;
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.ConflictException;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.common.exception.InvalidStateTransitionException;
 import org.springframework.data.domain.Page;
@@ -88,7 +89,7 @@ public class MerchantUserInvitations {
     public Page<Invitation> invitations(int page, int size) {
         admin();
         if (page > 100) {
-            throw new InvalidRequestException("Page must not exceed 100");
+            throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must not exceed 100");
         }
         Pageable pageable = BoundedPageRequest.of(page, size);
         Long total = jdbc.queryForObject("SELECT count(*) FROM merchant_user_invitations", Long.class);
@@ -102,7 +103,7 @@ public class MerchantUserInvitations {
     public CreatedInvitation invite(String username) {
         UUID admin = admin();
         if (username == null || !USERNAME.matcher(username).matches()) {
-            throw new InvalidRequestException("username must be 3 to 50 characters of a-z, 0-9, '.', '_' and '-'");
+            throw new InvalidRequestException(ErrorCode.INVALID_USERNAME, "username must be 3 to 50 characters of a-z, 0-9, '.', '_' and '-'");
         }
         // An expired invitation must not block its username. The statement's own time keeps closed_at >= expires_at.
         jdbc.update("""
@@ -118,13 +119,13 @@ public class MerchantUserInvitations {
                 ON CONFLICT (username) WHERE status = 'OPEN' DO NOTHING
                 """, id, username, sha256(code), admin);
         if (inserted == 0) {
-            throw new ConflictException("There is already an open invitation for " + username
+            throw new ConflictException(ErrorCode.INVITATION_ALREADY_OPEN, "There is already an open invitation for " + username
                     + ". Cancel it first to make a new code");
         }
         // Checked after the insert: that waited for any acceptance of this name still running, so its account is
         // visible now, and this transaction rolls back instead of leaving an invitation nobody can accept.
         if (accountExists(username)) {
-            throw new ConflictException("An account named " + username + " already exists");
+            throw new ConflictException(ErrorCode.USERNAME_TAKEN, "An account named " + username + " already exists");
         }
         return new CreatedInvitation(get(id), format(code));
     }
@@ -133,16 +134,16 @@ public class MerchantUserInvitations {
     public Invitation cancel(UUID id) {
         UUID admin = admin();
         String status = jdbc.queryForList("SELECT status FROM merchant_user_invitations WHERE id = ? FOR UPDATE",
-                String.class, id).stream().findFirst().orElseThrow(() -> new EntityNotFoundException("Invitation not found"));
+                String.class, id).stream().findFirst().orElseThrow(() -> new EntityNotFoundException(ErrorCode.INVITATION_NOT_FOUND, "Invitation not found"));
         if (!"OPEN".equals(status)) {
-            throw new ConflictException("The invitation is already " + status);
+            throw new ConflictException(ErrorCode.INVITATION_CLOSED, "The invitation is already " + status);
         }
         int cancelled = jdbc.update("""
                 UPDATE merchant_user_invitations SET status = 'CANCELLED', cancelled_by = ?, closed_at = statement_timestamp()
                  WHERE id = ? AND status = 'OPEN' AND expires_at > statement_timestamp()
                 """, admin, id);
         if (cancelled == 0) {
-            throw new ConflictException("The invitation has expired");
+            throw new ConflictException(ErrorCode.INVITATION_EXPIRED, "The invitation has expired");
         }
         return get(id);
     }
@@ -155,7 +156,7 @@ public class MerchantUserInvitations {
     public void accept(String username, String code, String password) {
         try {
             if (!PasswordRules.acceptable(password)) {
-                throw new InvalidRequestException("The password must have " + PasswordRules.DESCRIPTION);
+                throw new InvalidRequestException(ErrorCode.PASSWORD_NOT_ACCEPTED, "The password must have " + PasswordRules.DESCRIPTION);
             }
             byte[] hash = codeHash(code);
             if (hash == null || username == null || !USERNAME.matcher(username).matches()) {
@@ -182,7 +183,7 @@ public class MerchantUserInvitations {
             throw refused();
         }
         if (accountExists(username)) {
-            throw new ConflictException(TAKEN);
+            throw new ConflictException(ErrorCode.USERNAME_UNAVAILABLE, TAKEN);
         }
         UUID user = UUID.randomUUID();
         // R1: always a merchant user, enabled, without a merchant. The role is not taken from the request.
@@ -191,7 +192,7 @@ public class MerchantUserInvitations {
                 ON CONFLICT (username) DO NOTHING
                 """, user, username, passwordHash);
         if (inserted == 0) {
-            throw new ConflictException(TAKEN);
+            throw new ConflictException(ErrorCode.USERNAME_UNAVAILABLE, TAKEN);
         }
         int closed = jdbc.update("""
                 UPDATE merchant_user_invitations SET status = 'ACCEPTED', user_id = ?, closed_at = statement_timestamp()
@@ -210,7 +211,7 @@ public class MerchantUserInvitations {
 
     private Invitation get(UUID id) {
         return jdbc.query(SELECT + " WHERE i.id = ?", MerchantUserInvitations::invitation, id).stream().findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Invitation not found"));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.INVITATION_NOT_FOUND, "Invitation not found"));
     }
 
     private UUID admin() {
@@ -219,7 +220,7 @@ public class MerchantUserInvitations {
     }
 
     private static InvalidStateTransitionException refused() {
-        return new InvalidStateTransitionException(REFUSED);
+        return new InvalidStateTransitionException(ErrorCode.INVITATION_REFUSED, REFUSED);
     }
 
     /** Spaces, hyphens and capitals don't matter. Null for anything that cannot be a code. */

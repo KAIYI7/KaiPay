@@ -1,5 +1,6 @@
 package com.lky.kaipay.onboarding.api;
 
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.onboarding.domain.ApplicationDetails;
 import com.lky.kaipay.onboarding.domain.ReviewReason;
@@ -20,7 +21,7 @@ final class OnboardingRequests {
     /** A mistyped or empty filter must not quietly list everything. */
     static void onlyParameters(Map<String, String> parameters, Set<String> allowed) {
         if (!allowed.containsAll(parameters.keySet()) || parameters.values().stream().anyMatch(String::isBlank)) {
-            throw new InvalidRequestException("Unsupported or empty application query parameter");
+            throw new InvalidRequestException(ErrorCode.UNSUPPORTED_QUERY_PARAMETER, "Unsupported or empty application query parameter");
         }
     }
 

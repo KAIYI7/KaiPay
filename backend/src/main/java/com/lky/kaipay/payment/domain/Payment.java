@@ -1,5 +1,6 @@
 package com.lky.kaipay.payment.domain;
 
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidStateTransitionException;
 import com.lky.kaipay.customer.domain.Customer;
 import com.lky.kaipay.merchant.domain.Merchant;
@@ -106,7 +107,7 @@ public class Payment {
     public void transitionTo(PaymentStatus newStatus) {
         if (!this.status.canTransitionTo(newStatus)) {
             throw new InvalidStateTransitionException(
-                String.format("Invalid state transition from %s to %s for payment %s", this.status, newStatus, this.id)
+                ErrorCode.INVALID_PAYMENT_TRANSITION, String.format("Invalid state transition from %s to %s for payment %s", this.status, newStatus, this.id)
             );
         }
         this.status = newStatus;

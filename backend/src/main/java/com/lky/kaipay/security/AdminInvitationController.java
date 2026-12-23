@@ -1,6 +1,7 @@
 package com.lky.kaipay.security;
 
 import com.lky.kaipay.common.api.ApiResponse;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.security.MerchantUserInvitations.CreatedInvitation;
 import com.lky.kaipay.security.MerchantUserInvitations.Invitation;
@@ -35,7 +36,7 @@ public class AdminInvitationController {
                                                      @RequestParam Map<String, String> parameters) {
         // A mistyped parameter must not quietly list everything.
         if (!Set.of("page", "size").containsAll(parameters.keySet()) || parameters.values().stream().anyMatch(String::isBlank)) {
-            throw new InvalidRequestException("Unsupported or empty invitation query parameter");
+            throw new InvalidRequestException(ErrorCode.UNSUPPORTED_QUERY_PARAMETER, "Unsupported or empty invitation query parameter");
         }
         return ApiResponse.success(invitations.invitations(page, size));
     }

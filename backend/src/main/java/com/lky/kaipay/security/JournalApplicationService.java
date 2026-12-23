@@ -1,6 +1,7 @@
 package com.lky.kaipay.security;
 
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.ledger.api.dto.JournalResponse;
 import com.lky.kaipay.ledger.domain.Journal;
 import com.lky.kaipay.ledger.service.LedgerService;
@@ -31,7 +32,7 @@ public class JournalApplicationService {
     @Transactional(readOnly = true)
     public JournalResponse get(UUID journalId, UUID merchantId) {
         if (access.isAdmin()) globalOnly(merchantId); else access.merchant(merchantId);
-        Journal journal = ledger.getJournal(journalId).orElseThrow(() -> new EntityNotFoundException("Journal not found"));
+        Journal journal = ledger.getJournal(journalId).orElseThrow(() -> new EntityNotFoundException(ErrorCode.JOURNAL_NOT_FOUND, "Journal not found"));
         return access.isAdmin() ? JournalResponse.fromEntity(journal) : merchantProjection(journal, merchantId);
     }
     private void globalOnly(UUID merchantId) {
@@ -42,7 +43,7 @@ public class JournalApplicationService {
         if (journal.getMerchant() == null || !merchantId.equals(journal.getMerchant().getId())
                 || journal.getEntries().stream().anyMatch(entry -> entry.getAccount().getMerchant() != null
                     && !merchantId.equals(entry.getAccount().getMerchant().getId()))) {
-            throw new EntityNotFoundException("Journal not found");
+            throw new EntityNotFoundException(ErrorCode.JOURNAL_NOT_FOUND, "Journal not found");
         }
         // System balancing lines in this merchant's journal preserve the established journal contract.
         return JournalResponse.fromEntity(journal);

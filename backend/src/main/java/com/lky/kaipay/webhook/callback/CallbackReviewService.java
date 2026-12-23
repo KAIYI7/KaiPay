@@ -2,6 +2,7 @@ package com.lky.kaipay.webhook.callback;
 
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.ConflictException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.security.ResourceAccess;
@@ -53,7 +54,7 @@ public class CallbackReviewService {
     @Transactional(readOnly = true)
     public Page<AdminCallback> callbacks(CallbackState state, int page, int size) {
         access.admin();
-        if (page > 100) throw new InvalidRequestException("Page must not exceed 100");
+        if (page > 100) throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must not exceed 100");
         var pageable = BoundedPageRequest.of(page, size);
         return new PageImpl<>(store.page(state, size, pageable.getOffset()).stream().map(AdminCallback::of).toList(), pageable, store.count(state));
     }
@@ -62,7 +63,7 @@ public class CallbackReviewService {
         UUID administrator = administrator();
         Callback callback = locked(id, Set.of(CallbackState.REQUESTED), true);
         try { origins.endpoint(callback.url()); }
-        catch (IllegalArgumentException refused) { throw new ConflictException("The operator does not allow this address"); }
+        catch (IllegalArgumentException refused) { throw new ConflictException(ErrorCode.CALLBACK_ADDRESS_WITHDRAWN, "The operator does not allow this address"); }
         store.decide(callback, CallbackState.APPROVED, administrator, null);
         return changed(callback, administrator);
     }
@@ -96,8 +97,8 @@ public class CallbackReviewService {
         // Which merchant it belongs to never changes; everything else is read again under the lock.
         MerchantStatus status = store.lockMerchant(store.get(id).merchantId());
         Callback callback = store.get(id);
-        if (!expected.contains(callback.state())) throw new ConflictException("The callback is already " + callback.state());
-        if (activeMerchantOnly && status != MerchantStatus.ACTIVE) throw new ConflictException("The merchant is not active");
+        if (!expected.contains(callback.state())) throw new ConflictException(ErrorCode.CALLBACK_STATE_CHANGED, "The callback is already " + callback.state());
+        if (activeMerchantOnly && status != MerchantStatus.ACTIVE) throw new ConflictException(ErrorCode.MERCHANT_NOT_ACTIVE, "The merchant is not active");
         return callback;
     }
 
@@ -108,7 +109,7 @@ public class CallbackReviewService {
     }
 
     private static void requireReason(CallbackReason reason) {
-        if (reason == null) throw new InvalidRequestException("reasonCode must be one of " + Arrays.toString(CallbackReason.values()));
+        if (reason == null) throw new InvalidRequestException(ErrorCode.INVALID_REVIEW_REASON, "reasonCode must be one of " + Arrays.toString(CallbackReason.values()));
     }
 
     private UUID administrator() {

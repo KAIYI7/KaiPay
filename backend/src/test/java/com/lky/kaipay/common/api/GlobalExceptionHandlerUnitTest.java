@@ -1,5 +1,6 @@
 package com.lky.kaipay.common.api;
 
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.IdempotencyConflictException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class GlobalExceptionHandlerUnitTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.code").value("CONCURRENT_REQUEST"))
                 .andExpect(jsonPath("$.message").value(CONFLICT_MESSAGE))
                 .andExpect(jsonPath("$.path").value("/failure"))
                 .andReturn().getResponse().getContentAsString();
@@ -65,9 +67,10 @@ class GlobalExceptionHandlerUnitTest {
 
     @Test
     void preservesExplicitApplicationIdempotencyConflict() throws Exception {
-        mvcFor(new IdempotencyConflictException("Idempotency key reused with different request parameters"))
+        mvcFor(new IdempotencyConflictException(ErrorCode.IDEMPOTENCY_CONFLICT, "Idempotency key reused with different request parameters"))
                 .perform(get("/failure"))
                 .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"))
                 .andExpect(jsonPath("$.message").value("Idempotency key reused with different request parameters"));
     }
 
@@ -76,6 +79,7 @@ class GlobalExceptionHandlerUnitTest {
         String body = mvcFor(new IllegalArgumentException(SECRET))
                 .perform(get("/failure"))
                 .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.message").value(INTERNAL_MESSAGE))
                 .andReturn().getResponse().getContentAsString();

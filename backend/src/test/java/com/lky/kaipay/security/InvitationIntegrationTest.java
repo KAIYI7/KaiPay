@@ -163,6 +163,7 @@ class InvitationIntegrationTest extends AbstractPostgresIntegrationTest {
             answers.add(answer);
         }
         assertThat(answers).allSatisfy(answer -> assertThat(answer).isEqualTo(answers.get(0)));
+        assertThat(answers.get(0).path("code").asText()).isEqualTo("INVITATION_REFUSED");
         assertThat(answers.get(0).path("message").asText()).isEqualTo(MerchantUserInvitations.REFUSED);
         assertThat(count("demo_users WHERE username IN ('same.answer', 'someone.else', 'cancelled.one', 'expired.one')")).isZero();
         assertThat(accept("same.answer", code, PASSWORD).getStatusCode().value()).as("still usable").isEqualTo(204);
@@ -173,6 +174,7 @@ class InvitationIntegrationTest extends AbstractPostgresIntegrationTest {
         for (String password : List.of("eleven-char", "x".repeat(73), "twelve-chars\0x", "ü".repeat(37))) {
             var response = accept("weak.first", code, password);
             assertThat(response.getStatusCode().value()).isEqualTo(400);
+            assertThat(read(response).path("code").asText()).isEqualTo("PASSWORD_NOT_ACCEPTED");
             assertThat(read(response).path("message").asText()).contains("at least 12 characters");
         }
         assertThat(accept("weak.first", code, "ü".repeat(36)).getStatusCode().value()).as("72 bytes is enough").isEqualTo(204);
@@ -265,6 +267,8 @@ class InvitationIntegrationTest extends AbstractPostgresIntegrationTest {
             if (!withToken) browser.token = null;
             var response = send(browser, check.contentType(), check.body(), check.query());
             assertThat(response.getStatusCode().value()).as(check.name() + ": " + response.getBody()).isEqualTo(check.status());
+            assertThat(read(response).path("code").asText()).as(check.name())
+                    .isEqualTo(check.status() == 415 ? "UNSUPPORTED_FORM_TYPE" : "INVALID_FORM");
             assertThat(read(response).path("message").asText()).as(check.name()).isEqualTo(check.message());
             assertThat(response.getBody()).as(check.name()).doesNotContain(code, PASSWORD);
             assertThat(response.getHeaders().getCacheControl()).as(check.name()).contains("no-store");

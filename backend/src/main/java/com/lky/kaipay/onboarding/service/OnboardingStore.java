@@ -3,6 +3,7 @@ package com.lky.kaipay.onboarding.service;
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.ConflictException;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.common.exception.InvalidStateTransitionException;
 import com.lky.kaipay.onboarding.api.OnboardingViews.Account;
@@ -90,7 +91,7 @@ class OnboardingStore {
     Application get(UUID id, UUID applicant) {
         return jdbc.query(SELECT + " WHERE a.id = ? AND (?::uuid IS NULL OR a.applicant_user_id = ?)",
                         OnboardingStore::application, id, applicant, applicant).stream().findFirst()
-                .orElseThrow(() -> new EntityNotFoundException("Application not found"));
+                .orElseThrow(() -> new EntityNotFoundException(ErrorCode.APPLICATION_NOT_FOUND, "Application not found"));
     }
 
     /**
@@ -103,11 +104,11 @@ class OnboardingStore {
         // Read after the lock is granted, so this sees what a competitor committed while we waited.
         Application current = get(id, applicant);
         if (current.version() != version) {
-            throw new ConflictException("The application has changed since version " + version + ". It is now "
+            throw new ConflictException(ErrorCode.APPLICATION_CHANGED, "The application has changed since version " + version + ". It is now "
                     + current.status() + ", version " + current.version() + ". Reload it and try again");
         }
         if (!current.status().canTransitionTo(next)) {
-            throw new InvalidStateTransitionException("The application cannot move from " + current.status() + " to " + next);
+            throw new InvalidStateTransitionException(ErrorCode.INVALID_APPLICATION_TRANSITION, "The application cannot move from " + current.status() + " to " + next);
         }
         return current;
     }
@@ -153,7 +154,7 @@ class OnboardingStore {
     /** Newest first. */
     Page<Application> page(UUID applicant, ApplicationStatus status, int page, int size) {
         if (page > 100) {
-            throw new InvalidRequestException("Page must not exceed 100");
+            throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must not exceed 100");
         }
         Pageable pageable = BoundedPageRequest.of(page, size);
         String where = " WHERE (?::uuid IS NULL OR a.applicant_user_id = ?) AND (?::text IS NULL OR a.status = ?)";

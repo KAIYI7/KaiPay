@@ -1,6 +1,7 @@
 package com.lky.kaipay.webhook.callback;
 
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.merchant.domain.MerchantStatus;
 import com.lky.kaipay.webhook.delivery.PortalWebhookSecrets;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,7 +50,7 @@ class CallbackStore {
     }
 
     Callback get(UUID id) {
-        return find("r.id = ?", id).orElseThrow(() -> new EntityNotFoundException("Callback request not found"));
+        return find("r.id = ?", id).orElseThrow(() -> new EntityNotFoundException(ErrorCode.CALLBACK_NOT_FOUND, "Callback request not found"));
     }
 
     /** Waiting for a decision, or approved and not active yet. */

@@ -1,6 +1,7 @@
 package com.lky.kaipay.security;
 
 import com.lky.kaipay.common.exception.ConflictException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.integration.IntegrationPaymentStore;
 import com.lky.kaipay.ledger.api.dto.MerchantBalanceResponse;
@@ -32,7 +33,7 @@ public class MerchantApplicationService {
         access.merchant(merchant);
         // For every merchant: one such payment under another merchant's integration ID would block that integration.
         if (key.startsWith(IntegrationPaymentStore.KEY_PREFIX)) {
-            throw new InvalidRequestException("Idempotency-Key must not start with " + IntegrationPaymentStore.KEY_PREFIX);
+            throw new InvalidRequestException(ErrorCode.RESERVED_IDEMPOTENCY_KEY, "Idempotency-Key must not start with " + IntegrationPaymentStore.KEY_PREFIX);
         }
         return payments.createPayment(merchant, key, request);
     }
@@ -66,7 +67,7 @@ public class MerchantApplicationService {
     private void notFromIntegration(UUID merchant, UUID payment) {
         String key = payments.getPayment(merchant, payment).getIdempotencyKey();
         if (key != null && key.startsWith(IntegrationPaymentStore.KEY_PREFIX)) {
-            throw new ConflictException("This payment belongs to the merchant's API integration and is read-only here");
+            throw new ConflictException(ErrorCode.INTEGRATION_PAYMENT_READ_ONLY, "This payment belongs to the merchant's API integration and is read-only here");
         }
     }
 }

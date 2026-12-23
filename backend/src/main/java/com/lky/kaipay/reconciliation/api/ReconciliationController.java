@@ -1,6 +1,8 @@
 package com.lky.kaipay.reconciliation.api;
 
 import com.lky.kaipay.common.api.ApiResponse;
+import com.lky.kaipay.common.exception.ErrorCode;
+import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.reconciliation.api.ReconciliationViews.*;
 import com.lky.kaipay.reconciliation.service.ReconciliationQueryService;
 import org.springframework.data.domain.Page;
@@ -21,7 +23,7 @@ public class ReconciliationController {
     }
     @GetMapping("/{runId}") public ApiResponse<RunView> detail(@RequestHeader(value = "X-Merchant-Id", required = false) UUID merchant, @PathVariable UUID runId,
             @RequestParam Map<String, String> parameters) {
-        if (!parameters.isEmpty()) throw new com.lky.kaipay.common.exception.InvalidRequestException("Unsupported reconciliation query parameter");
+        if (!parameters.isEmpty()) throw new InvalidRequestException(ErrorCode.UNSUPPORTED_QUERY_PARAMETER, "Unsupported reconciliation query parameter");
         return ApiResponse.success(queries.detail(merchant, runId, false));
     }
     @GetMapping("/{runId}/observations") public ApiResponse<Page<ObservationView>> observations(

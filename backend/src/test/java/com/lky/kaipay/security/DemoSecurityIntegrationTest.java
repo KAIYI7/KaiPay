@@ -128,7 +128,7 @@ class DemoSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
             var browser = new SecurityHttpFixtures.Browser(); security().refresh(browser);
             var response = security().loginResponse(account.username(), account.password(), browser);
             assertThat(response.getStatusCode().value()).isEqualTo(401);
-            assertThat(response.getBody()).contains("Authentication required or invalid credentials")
+            assertThat(response.getBody()).contains("Authentication required or invalid credentials", "\"code\":\"UNAUTHORIZED\"")
                     .doesNotContain(account.username(), account.password(), "disabled", "not found");
             assertThat(request("/v1/auth/me", HttpMethod.GET, null, browser.headers()).getStatusCode().value()).isEqualTo(401);
         }
@@ -202,7 +202,9 @@ class DemoSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
             assertThat(request(path, HttpMethod.GET, null, new HttpHeaders()).getStatusCode().value()).isEqualTo(401);
         }
         browser = security().login(accountA);
-        assertThat(request("/v1/unknown", HttpMethod.GET, null, browser.headers()).getStatusCode().value()).isEqualTo(403);
+        var unknown = request("/v1/unknown", HttpMethod.GET, null, browser.headers());
+        assertThat(unknown.getStatusCode().value()).isEqualTo(403);
+        assertThat(unknown.getBody()).contains("\"code\":\"FORBIDDEN\"");
         assertThat(request("/v1/payments", HttpMethod.DELETE, null, merchantHeaders(browser, merchantA)).getStatusCode().value()).isEqualTo(403);
     }
     @Test void forgedMerchantContextAndForeignCustomerMethodResourceIdsAreDenied() {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lky.kaipay.common.api.BoundedPageRequest;
 import com.lky.kaipay.common.exception.EntityNotFoundException;
+import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.reconciliation.api.ReconciliationViews.*;
 import com.lky.kaipay.security.ResourceAccess;
@@ -65,14 +66,14 @@ public class ReconciliationQueryService {
         var allowed = new HashSet<>(Set.of("page", "size"));
         if (admin) allowed.add("merchantId");
         if (observations) { allowed.add("primaryClass"); allowed.add("paymentId"); }
-        if (!allowed.containsAll(parameters.keySet())) throw new InvalidRequestException("Unsupported reconciliation query parameter");
+        if (!allowed.containsAll(parameters.keySet())) throw new InvalidRequestException(ErrorCode.UNSUPPORTED_QUERY_PARAMETER, "Unsupported reconciliation query parameter");
     }
     private void authorize(UUID merchant, boolean admin) {
-        if (admin) { access.admin(); if (merchant == null) throw new InvalidRequestException("An explicit merchant is required"); }
+        if (admin) { access.admin(); if (merchant == null) throw new InvalidRequestException(ErrorCode.MERCHANT_REQUIRED, "An explicit merchant is required"); }
         else access.merchant(merchant);
     }
     private org.springframework.data.domain.Pageable page(int page, int size) {
-        if (page > 100) throw new InvalidRequestException("Page must not exceed 100");
+        if (page > 100) throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must not exceed 100");
         return BoundedPageRequest.of(page, size);
     }
     public Page<RunView> runs(UUID merchant, int page, int size, boolean admin) {
@@ -87,13 +88,13 @@ public class ReconciliationQueryService {
     }
     private RunView find(UUID merchant, UUID runId) {
         return jdbc.query("SELECT " + RUN_COLUMNS + " FROM reconciliation_runs WHERE id=? AND merchant_id=?", this::run,
-                runId, merchant).stream().findFirst().orElseThrow(() -> new EntityNotFoundException("Reconciliation run not found"));
+                runId, merchant).stream().findFirst().orElseThrow(() -> new EntityNotFoundException(ErrorCode.RECONCILIATION_RUN_NOT_FOUND, "Reconciliation run not found"));
     }
     public Page<ObservationView> observations(UUID merchant, UUID runId, int page, int size,
                                               String primaryClass, UUID paymentId, boolean admin) {
         authorize(merchant, admin); var pageable = page(page, size); find(merchant, runId);
         if (primaryClass != null && !CLASSES.contains(primaryClass) && !"NON_MATCHED".equals(primaryClass))
-            throw new InvalidRequestException("Unsupported reconciliation class");
+            throw new InvalidRequestException(ErrorCode.UNSUPPORTED_RECONCILIATION_CLASS, "Unsupported reconciliation class");
         String filter = " WHERE o.run_id=? AND o.merchant_id=? AND r.id=o.run_id AND r.merchant_id=o.merchant_id";
         var args = new ArrayList<Object>(); args.add(runId); args.add(merchant);
         if ("NON_MATCHED".equals(primaryClass)) filter += " AND o.primary_class<>'MATCHED'";

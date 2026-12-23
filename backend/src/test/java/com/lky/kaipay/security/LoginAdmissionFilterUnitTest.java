@@ -37,7 +37,7 @@ class LoginAdmissionFilterUnitTest {
         assertThat(response.getStatus()).isEqualTo(429);
         assertThat(response.getHeader("Retry-After")).isEqualTo("60");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(response.getContentAsString()).doesNotContain("unknown","secret","127.0.0.1");
+        assertThat(response.getContentAsString()).contains("\"code\":\"RATE_LIMITED\"").doesNotContain("unknown","secret","127.0.0.1");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(((org.springframework.mock.web.MockHttpSession) session).isInvalid()).isTrue();
     }
