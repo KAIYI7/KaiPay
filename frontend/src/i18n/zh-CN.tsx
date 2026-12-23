@@ -34,9 +34,11 @@ export const zhCN: Messages = {
   session: {
     initializing: '正在初始化会话...',
     notPermitted: '您没有权限查看此页面。',
+    unavailable: 'KaiPay 暂时不可用',
     notices: {
       expired: '您的会话已过期，请重新登录。',
       unverified: '无法验证会话。私密数据已清除。请重新加载页面重试。',
+      unavailable: '目前无法检查您的会话。请几秒后再试。除非 KaiPay 要求，否则您无需重新登录。',
       changedElsewhere: '会话已在另一个标签页中更改，正在等待该操作完成。',
       passwordSet: '您的密码已设置。请使用您的用户名和新密码登录。',
       logoutUnconfirmed: '无法确认服务器已退出登录。与他人共用此浏览器之前，请重新加载页面并再次退出登录。',

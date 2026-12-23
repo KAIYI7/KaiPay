@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { LanguageSwitch } from '../../i18n/LanguageSwitch';
 import { useLanguage } from '../../i18n/language';
 export function LoginPage() {
-  const { login, notice, transitioning } = useAuth();
+  const { login, notice, transitioning, refresh } = useAuth();
   const { t } = useLanguage();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -15,6 +15,15 @@ export function LoginPage() {
     catch { setFailed(true); }
     finally { setPassword(''); setPending(false); }
   };
+  // No form: this does not mean that anyone was signed out, and signing in would not work now either.
+  if (notice === 'unavailable') return <main className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-6">
+    <div className="max-w-sm w-full space-y-4">
+      <LanguageSwitch />
+      <h1 className="text-2xl font-semibold">{t.session.unavailable}</h1>
+      <p role="status">{t.session.notices.unavailable}</p>
+      <button className="bg-emerald-700 rounded px-4 py-2" disabled={transitioning} onClick={() => void refresh()}>{t.common.retry}</button>
+    </div>
+  </main>;
   return <main className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-6">
     <form className="max-w-sm w-full space-y-4" onSubmit={submit}>
       <LanguageSwitch />
