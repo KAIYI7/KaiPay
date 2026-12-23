@@ -101,15 +101,17 @@ The merchant routes need a session, membership in `X-Merchant-Id`, and a CSRF to
 
 ### Switching it on
 
-Start the backend by hand with the `local` profile, on a loopback address. The demo launcher always passes `disabled`.
+With the demo launcher, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-and-callbacks-optional). It also switches portal keys on and creates the key file. Without that option the launcher passes `disabled`. If you start the backend by hand, use the `local` profile and a loopback address:
 
 ```text
 --kaipay.webhooks.mode=local-demo
 --kaipay.webhooks.local-demo.origins=http://127.0.0.1:9000
 ```
 
-- List up to four origins, separated by commas. Only `http://127.0.0.1:<port>` is accepted, and not KaiPay's own port. Whoever can use a listed port on this computer receives the events, so list only ports of servers you run.
-- `WEBHOOK_SECRET_DIRECTORY` must hold a file `portal-master.key` with exactly 32 random bytes. The directory and the file need the same restricted permissions as [operator secrets](#operator-configuration-boundary). Startup fails without them.
+In both cases:
+
+- By hand you can list up to four origins, separated by commas; the launcher lists one. Only `http://127.0.0.1:<port>` is accepted, and not KaiPay's own port. Whoever can use a listed port on this computer receives the events, so list only ports of servers you run.
+- The secret directory must hold a file `portal-master.key` with exactly 32 random bytes. By hand, name the directory in `WEBHOOK_SECRET_DIRECTORY`. The directory and the file need the same restricted permissions as [operator secrets](#operator-configuration-boundary). Startup fails without them.
 - KaiPay calculates every signing secret from this file, the merchant ID and the key ID, and stores none of them. Whoever can read the file can sign events for every merchant. To make all secrets useless, replace the file and restart: nothing is signed with the new file until each merchant has created a new secret, and events that come due before that fail for good.
 - The connection is plain HTTP, which stays inside this computer. Redirects and proxies are not followed. The limits for time and attempts below apply as well.
 

@@ -68,6 +68,35 @@ pwsh -NoProfile -File scripts/KaiPay-Demo.ps1 -Action Start -UpgradeDatabase
 
 An empty database needs no switch, and neither does one that is already current.
 
+## Merchant API keys and callbacks (optional)
+
+Start keeps both off. To connect a second program on this computer, add the port
+where that program receives [callbacks](webhooks.md#callbacks-to-your-own-computer):
+
+```powershell
+pwsh -NoProfile -File scripts/KaiPay-Demo.ps1 -Action Start -IntegrationPort 45999
+```
+
+Merchant users can then create [API keys](integration-api.md#portal-keys) and ask
+for a callback address that starts with `http://127.0.0.1:45999/`. No other
+destination is possible, and operator-managed integrations stay off. If you only
+need API keys, any free port will do. The option counts for this Start only: stop
+the demo and start it without the option to switch both off again. Status shows
+which of the two applies.
+
+Use the same port every time. With another port KaiPay refuses the callback
+addresses that were approved before, and the events that come due meanwhile are
+not sent later.
+
+The first such Start creates `logs/kaipay-demo/webhook-secrets/portal-master.key`,
+which only your Windows account may read; with broader permissions on the file or
+its folder the backend doesn't start. KaiPay calculates every callback secret from
+this file, so the launcher never replaces it. Keep it private. A missing file is
+created again, but the old secrets then stop working: every merchant has to create
+a new one, and events that come due before that are lost. The same happens if you
+start another checkout with this database, unless you first copy the folder there
+with its permissions, for example with `robocopy <old> <new> /SEC`.
+
 ## Isolated instance (optional)
 
 By default the launcher uses Compose project `kaipay`, containers

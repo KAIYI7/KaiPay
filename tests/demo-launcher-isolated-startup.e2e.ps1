@@ -71,8 +71,9 @@ function Get-Snapshot {
 function Get-History([string]$Container) {
     return Invoke-Psql $Container 'kaipay' "SELECT COALESCE(string_agg(version, ',' ORDER BY installed_rank), '') || '|' || COALESCE(bool_and(success)::text, 'none') FROM flyway_schema_history WHERE version IS NOT NULL"
 }
-function Invoke-Launcher([string]$Action, [switch]$ExpectFailure, [string]$ExpectedError = '', [switch]$UpgradeDatabase) {
+function Invoke-Launcher([string]$Action, [switch]$ExpectFailure, [string]$ExpectedError = '', [switch]$UpgradeDatabase, [int]$IntegrationPort = 0) {
     $arguments = @{ Action = $Action }
+    if ($IntegrationPort) { $arguments.IntegrationPort = $IntegrationPort }
     if ($UpgradeDatabase) { $arguments.UpgradeDatabase = $true }
     if ($Action -eq 'Start') {
         $arguments.DatabasePassword = ConvertTo-SecureString -String $secret -AsPlainText -Force
@@ -321,6 +322,30 @@ try {
     Assert-True ($start -match 'backend managed, ready' -and (Get-Item -LiteralPath $jarCopy).LastWriteTimeUtc -eq $jarStamp -and (Get-History $pg) -ceq $upgraded) 'Restart at the current version did not work unchanged.'
     $null = Invoke-Launcher 'Stop'
     Write-Host 'PASS restart of the retained, fully migrated database without opt-in'
+
+    # The real backend must accept the generated key file, and refuse it once others may read it: that also
+    # proves that the option reaches the backend.
+    $null = Invoke-Launcher 'Status' -IntegrationPort 45999 -ExpectFailure -ExpectedError '-IntegrationPort requires -Action Start'
+    Assert-True ($start -match 'Merchant API keys and callbacks: off\.' -and !(Test-Path -LiteralPath (Join-Path $runtimeDir 'webhook-secrets'))) 'An ordinary Start switched merchant integrations on.'
+    $start = Invoke-Launcher 'Start' -IntegrationPort 45999
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45999 only\.') 'Start with -IntegrationPort did not finish ready and switched on.'
+    $keyHash = (Get-FileHash -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')).Hash
+    $null = Invoke-Launcher 'Start' -IntegrationPort 45998 -ExpectFailure -ExpectedError 'Stop the managed demo before changing -IntegrationPort'
+    $null = Invoke-Launcher 'Stop'
+    $start = Invoke-Launcher 'Start' -IntegrationPort 45998
+    Assert-True ($start -match 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45998 only\.' -and
+        (Get-FileHash -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')).Hash -ceq $keyHash) 'A restart with another port failed or replaced the signing key.'
+    $null = Invoke-Launcher 'Stop'
+    $keyFile = Get-Item -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')
+    $acl = [IO.FileSystemAclExtensions]::GetAccessControl($keyFile)
+    $everyone = [Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'), 'Read', 'Allow')
+    $acl.AddAccessRule($everyone); [IO.FileSystemAclExtensions]::SetAccessControl($keyFile, $acl)
+    $null = Invoke-Launcher 'Start' -IntegrationPort 45998 -ExpectFailure -ExpectedError 'backend exited during startup'
+    Assert-True ((Read-CopyState).apps.Count -eq 0) 'A Start that the backend refused left an app recorded.'
+    $start = Invoke-Launcher 'Start'
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'Merchant API keys and callbacks: off\.') 'An ordinary Start depends on the signing key.'
+    $null = Invoke-Launcher 'Stop'
+    Write-Host 'PASS merchant API keys and callbacks on request, signing key kept and checked by the backend'
 
     # A checkout older than the database must not start against it.
     Remove-Item -LiteralPath $pendingScript

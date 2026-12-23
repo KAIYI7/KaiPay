@@ -15,7 +15,7 @@ Both switches are off by default and don't depend on each other. Requests, respo
 
 ## Portal keys
 
-- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
+- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-and-callbacks-optional) to its Start, or start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
 - The first key also creates the merchant's integration: an integration ID, bound for good to the merchant and its default customer. The seeded sample merchants have no default customer, so they can't have keys.
 - The credential is shown once. KaiPay stores only the SHA-256 of its 32 random bytes. If it is lost, revoke the key and create another.
 - At most two keys are active, so a new one can be tried before the old one is revoked. Revoking is final and takes effect with the next request. A request that is already being processed finishes.
