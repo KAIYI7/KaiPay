@@ -271,7 +271,7 @@ const MerchantCheckoutSimulator: React.FC<{ merchantId: string; merchantName: st
             </p>
             <div className="space-y-5 p-5">
               <div className="flex items-center gap-3">
-                <div aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 font-bold text-white">K</div>
+                <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs text-slate-600">{t.checkout.payTo}</p>
                   <p className="truncate font-semibold">{merchantName}</p>

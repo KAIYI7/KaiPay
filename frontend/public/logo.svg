@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#0f172a"/>
+  <g fill="#34d399">
+    <!-- On whole pixels at 16 x 16, so that the gap beside it stays open in a browser tab. -->
+    <rect x="6" y="4" width="4" height="24" rx=".6"/>
+    <path transform="translate(6 4) scale(.5)" d="M27.52 1.62A0.95 0.95 0 0 1 28.19 0L38.7 0A1 1 0 0 1 39.7 1L39.7 11.51A0.95 0.95 0 0 1 38.08 12.18L36 10.1L22.91 23.19A2.1 2.1 0 0 0 22.78 26.02L39.73 46.36A1 1 0 0 1 38.96 48L29.57 48A1 1 0 0 1 28.8 47.64L14.22 30.14A8.6 8.6 0 0 1 14.74 18.56L29.6 3.7Z"/>
+  </g>
+</svg>

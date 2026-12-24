@@ -17,7 +17,7 @@ export const Navbar: React.FC<NavbarProps> = ({ navigationOpen, toggleNavigation
           onClick={toggleNavigation} className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800">
           {navigationOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
-        <div className="w-8 h-8 rounded-lg bg-emerald-700 flex items-center justify-center font-bold text-white">K</div>
+        <img src="/logo.svg" alt="" className="w-8 h-8 shrink-0" />
         <span className="font-bold text-slate-100 text-lg tracking-tight">KaiPay</span>
         <span className="text-xs text-emerald-300 bg-emerald-950/60 border border-emerald-800/50 px-1.5 py-0.5 rounded">{t.layout.simulation}</span>
       </div>
