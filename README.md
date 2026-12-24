@@ -167,7 +167,7 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | :--- | :--- | :--- | :--- |
 | **Language** | Java | 25 (LTS) | Virtual threads readiness, pattern matching, record classes, strong type safety |
 | **Framework** | Spring Boot | 4.1.4 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
-| **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
+| **Message Broker** | Apache Kafka | Client 4.2.2; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
 | **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V19) |
 | **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.2.2 |
