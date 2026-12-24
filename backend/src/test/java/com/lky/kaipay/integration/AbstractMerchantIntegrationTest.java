@@ -62,6 +62,7 @@ abstract class AbstractMerchantIntegrationTest extends AbstractPostgresIntegrati
         jdbc.update("DELETE FROM merchant_webhook_attempts WHERE delivery_id IN (SELECT id FROM merchant_webhook_deliveries WHERE merchant_id IN " + mine + ")");
         jdbc.update("DELETE FROM merchant_webhook_deliveries WHERE merchant_id IN " + mine);
         jdbc.update("DELETE FROM merchant_webhook_endpoints WHERE merchant_id IN " + mine);
+        jdbc.update("DELETE FROM merchant_return_urls");
         jdbc.update("DELETE FROM integration_checkouts");
         jdbc.update("DELETE FROM merchant_integration_keys");
         jdbc.update("DELETE FROM merchant_integrations");

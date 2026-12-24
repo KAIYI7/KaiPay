@@ -12,6 +12,7 @@ import { Outdated } from '../../components/onboarding/ApplicationParts';
 import { Messages } from '../../i18n/en';
 import { useLanguage } from '../../i18n/language';
 import { CallbackCard } from './CallbackCard';
+import { ReturnUrlCard } from './ReturnUrlCard';
 import { refusal } from './refusal';
 
 const maxActiveKeys = 2;
@@ -61,6 +62,7 @@ export function IntegrationPage() {
           <p className="text-sm text-slate-400 mt-4 max-w-3xl">{t.integration.keysHelp}</p>
         </Card>
         <CallbackCard merchantId={merchantId} />
+        <ReturnUrlCard merchantId={merchantId} />
         <Card title={t.integration.settings}>
           <dl className="space-y-3 text-sm">
             <Setting name={t.integration.merchantId} value={settings.data.merchantId} copy={t.integration.copyMerchantId} />

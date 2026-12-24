@@ -27,7 +27,7 @@ class CheckoutServiceUnitTest {
     private final CheckoutStore checkouts = mock(CheckoutStore.class);
     private final IntegrationPaymentStore store = mock(IntegrationPaymentStore.class);
     private final IntegrationPaymentService payments = mock(IntegrationPaymentService.class);
-    private final CheckoutService service = new CheckoutService(page, checkouts, store, payments);
+    private final CheckoutService service = new CheckoutService(page, checkouts, store, payments, mock(ReturnUrlOrigins.class));
     private final CheckoutToken token = CheckoutToken.create();
     private final IntegrationKeyStore.MerchantBinding binding =
             new IntegrationKeyStore.MerchantBinding(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
@@ -35,7 +35,7 @@ class CheckoutServiceUnitTest {
 
     @BeforeEach void aLinkThatCanBePaid() {
         when(checkouts.find(token)).thenReturn(Optional.of(
-                new CheckoutStore.Checkout(binding, reference, 100, "Shop", true, Instant.now().plusSeconds(60), 60)));
+                new CheckoutStore.Checkout(binding, reference, 100, "Shop", true, Instant.now().plusSeconds(60), 60, null)));
         when(store.read(binding, reference)).thenReturn(without(true, false));
         assertThat(service.view(token).state()).isEqualTo(CheckoutService.State.READY);
     }

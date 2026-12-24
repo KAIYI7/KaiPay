@@ -70,7 +70,9 @@ like the setup code, stays in page state only: it is gone when the page is left,
 changed, the tab was hidden or the session is cleared. See [the API guide](../docs/integration-api.md#portal-keys).
 The same page sets up a callback, whose signing secret is treated the same way. Administrators
 decide about its address under **Merchant callbacks**. See
-[the webhook guide](../docs/webhooks.md#callbacks-to-your-own-computer).
+[the webhook guide](../docs/webhooks.md#callbacks-to-your-own-computer). It also asks for the address to
+which the payer's page leads back, decided under **Return addresses**. See
+[the way back](../docs/integration-api.md#the-way-back).
 
 The sandbox's known seed customers are synthetic input hints for assigned merchants.
 Other provisioned merchants can enter their synthetic customer UUID. The backend

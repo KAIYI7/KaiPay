@@ -73,13 +73,14 @@ class CheckoutIntegrationTest extends AbstractMerchantIntegrationTest {
         assertThat(seen.headers().firstValue("Set-Cookie")).isEmpty();
         JsonNode ready = json(seen.body()).path("data");
         assertThat(ready.fieldNames()).toIterable().containsExactlyInAnyOrder("state", "merchantName", "amountCents", "currency",
-                "reference", "expiresAt", "secondsLeft", "changedAt", "simulation");
+                "reference", "expiresAt", "secondsLeft", "changedAt", "returnUrl", "simulation");
         assertThat(ready.path("state").asText()).isEqualTo("READY");
         assertThat(ready.path("merchantName").asText()).isEqualTo("Integration key test shop");
         assertThat(ready.path("amountCents").asLong()).isEqualTo(4_800);
         assertThat(ready.path("reference").asText()).isEqualTo(reference.toString().substring(0, 8));
         assertThat(ready.path("secondsLeft").asLong()).isBetween(1_700L, 1_800L);
         assertThat(ready.path("changedAt").isNull()).isTrue();
+        assertThat(ready.path("returnUrl").isNull()).isTrue();
         assertThat(get(credential, reference).statusCode()).isEqualTo(404);
         assertThat(paymentRows()).isZero();
         assertThat(count("payment_events_outbox WHERE payload::text LIKE '%" + shop.merchantId() + "%'")).isZero();

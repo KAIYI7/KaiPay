@@ -24,13 +24,14 @@ const check = (result: string, overrides: Partial<CallbackTest> = {}): CallbackT
 interface Request { method: string; path: string; headers: Headers; body: string }
 type Answer = { status?: number; message?: string; data?: unknown };
 let requests: Request[];
-/** Session routes and the API keys are answered here, the callback routes by answer. Status 0 breaks the connection. */
+/** Session routes, the API keys and the return address are answered here, the callback routes by answer. Status 0 breaks the connection. */
 function serve(answer: (request: Request) => Answer, user = merchantUser) {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const request = { method: init.method || 'GET', path: String(input), headers: new Headers(init.headers), body: String(init.body ?? '') };
     if (request.path === '/v1/auth/csrf') return new Response(JSON.stringify({ data: { token: 'csrf', headerName: 'X-CSRF-TOKEN' } }));
     if (request.path === '/v1/auth/me') return new Response(JSON.stringify({ data: user }));
     if (request.path === '/v1/merchant-integration') return new Response(JSON.stringify({ data: { enabled: true, operatorManaged: false, merchantId: shop.id, integrationId: null, keys: [] } }));
+    if (request.path === '/v1/merchant-integration/return-url') return new Response(JSON.stringify({ data: { enabled: false, allowedOrigins: [], approved: null, shown: false, open: null, refused: null } }));
     requests.push(request);
     const { status = 200, message, data } = answer(request);
     if (!status) throw new TypeError('Failed to fetch');
@@ -210,14 +211,14 @@ describe('the callback of a merchant', () => {
     expect(await screen.findByText(/Callbacks are switched off/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Disable' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send a test' })).toBeNull();
-    expect(screen.queryByLabelText(/address/i)).toBeNull();
+    expect(screen.queryByLabelText(/^(Address of your server|Another address)$/)).toBeNull();
   });
 
   it('leaves a callback of the operator alone', async () => {
     serve(() => ({ data: settings({ operatorManaged: true }) }));
     open();
     expect(await screen.findByText(/An operator manages this merchant's callback/)).toBeTruthy();
-    expect(screen.queryByLabelText(/address/i)).toBeNull();
+    expect(screen.queryByLabelText(/^(Address of your server|Another address)$/)).toBeNull();
   });
 
   it('keeps the secret when the settings cannot be loaded again, and says when a result is unknown', async () => {

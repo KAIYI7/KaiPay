@@ -168,6 +168,7 @@ describe('the app', () => {
       if (path === '/v1/auth/login') return answer({ message: 'Authentication required', code: 'UNAUTHORIZED' }, 401);
       if (path === '/v1/auth/logout') { current = null; return new Response(null, { status: 204 }); }
       if (path === '/v1/merchant-integration/callback') return answer({ enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatableUrl: null, tests: [] });
+      if (path === '/v1/merchant-integration/return-url') return answer({ enabled: false, allowedOrigins: [], approved: null, shown: false, open: null, refused: null });
       if (path.endsWith('/revoke')) return revoke();
       if (path.startsWith('/v1/merchant-integration')) {
         if (init.method === 'POST') {
