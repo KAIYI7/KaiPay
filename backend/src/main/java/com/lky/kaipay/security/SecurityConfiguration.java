@@ -146,7 +146,10 @@ public class SecurityConfiguration {
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
             .requestCache(cache -> cache.disable())
             .httpBasic(basic -> basic.disable());
-        http.addFilterBefore(new SessionIdentityFilter(identities), CsrfFilter.class);
+        http.addFilterBefore(new SessionIdentityFilter(identities, (request, response) -> {
+            response.setHeader("Retry-After", "5");
+            error(mapper, request, response, ErrorCode.TEMPORARILY_UNAVAILABLE);
+        }), CsrfFilter.class);
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new LoginAdmissionFilter(admission, address, mapper), UsernamePasswordAuthenticationFilter.class);
@@ -160,8 +163,10 @@ public class SecurityConfiguration {
                               ErrorCode code) throws IOException {
         response.setStatus(code.status().value());
         response.setContentType("application/json");
-        mapper.writeValue(response.getOutputStream(), ErrorResponse.of(code,
-                code == ErrorCode.UNAUTHORIZED ? "Authentication required or invalid credentials" : "Access denied",
-                request.getRequestURI()));
+        mapper.writeValue(response.getOutputStream(), ErrorResponse.of(code, switch (code) {
+            case UNAUTHORIZED -> "Authentication required or invalid credentials";
+            case TEMPORARILY_UNAVAILABLE -> "KaiPay is temporarily unavailable; try again in a few seconds";
+            default -> "Access denied";
+        }, request.getRequestURI()));
     }
 }

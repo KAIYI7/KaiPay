@@ -19,23 +19,29 @@ import com.lky.kaipay.payment.service.acquirer.MockBankAcquirerClient;
 import com.lky.kaipay.refund.domain.event.PaymentRefundedEvent;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.hibernate.TransactionException;
+import org.hibernate.exception.GenericJDBCException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.support.Acknowledgment;
+import org.springframework.orm.jpa.JpaSystemException;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -138,7 +144,7 @@ class PaymentProcessingConsumerUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"08006", "08007", "23505", "non-sql", "no-cause"})
+    @ValueSource(strings = {"08006", "08007", "57P01", "57P02", "57P03", "57014", "23505", "non-sql", "no-cause"})
     void transactionSystemFailureRetriesOnlySqlConnectionFailures(String sqlState) {
         var record = initiated();
         Throwable cause = switch (sqlState) {
@@ -150,12 +156,44 @@ class PaymentProcessingConsumerUnitTest {
         when(recovery.prepareAuthorization(any(), eq(GROUP))).thenThrow(failure);
 
         var assertion = assertThatThrownBy(() -> consumer.processPaymentRequest(record, ack));
-        if (sqlState.startsWith("08")) {
+        if (sqlState.startsWith("08") || sqlState.startsWith("57P")) {
             assertion.isInstanceOf(com.lky.kaipay.common.exception.AuthorizationPersistenceException.class)
                     .hasCause(failure);
         } else {
             assertion.isSameAs(failure);
         }
+        verifyNoInteractions(acquirer, ack, deadLetters);
+    }
+
+    /** Hikari closes a broken connection at once, so the rollback that follows fails without an SQLSTATE. */
+    @Test
+    void aRollbackOnAConnectionThePoolGaveUpIsRetried() {
+        var record = initiated();
+        var failure = new JpaSystemException(new TransactionException("Unable to rollback against JDBC Connection",
+                new SQLException("Connection is closed")));
+        when(recovery.prepareAuthorization(any(), eq(GROUP))).thenThrow(failure);
+        assertThatThrownBy(() -> consumer.processPaymentRequest(record, ack))
+                .isInstanceOf(com.lky.kaipay.common.exception.AuthorizationPersistenceException.class).hasCause(failure);
+        verifyNoInteractions(acquirer, ack, deadLetters);
+    }
+
+    static Stream<RuntimeException> jpaFailuresWithAWorkingConnection() {
+        return Stream.of(
+                new TransactionException("Transaction was marked for rollback only; cannot commit"),
+                new TransactionException("Unable to commit against JDBC Connection", new SQLException("refused", "23503")),
+                new GenericJDBCException("could not execute statement", new SQLException("no state")),
+                new GenericJDBCException("could not execute statement", new SQLException("raised", "P0001")),
+                new IllegalStateException("not a database failure"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("jpaFailuresWithAWorkingConnection")
+    void anyOtherJpaFailureStaysFatal(RuntimeException cause) {
+        var record = initiated();
+        var failure = new JpaSystemException(cause);
+        when(recovery.prepareAuthorization(any(), eq(GROUP))).thenThrow(failure);
+        assertThatThrownBy(() -> consumer.processPaymentRequest(record, ack)).isExactlyInstanceOf(RuntimeException.class)
+                .hasMessage("Fatal payment event processing failed").hasCause(failure);
         verifyNoInteractions(acquirer, ack, deadLetters);
     }
 
