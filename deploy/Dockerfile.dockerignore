@@ -1,0 +1,7 @@
+*
+!backend
+!frontend
+!deploy
+backend/target
+frontend/dist
+frontend/node_modules

@@ -1,0 +1,9 @@
+[Unit]
+Description=Every night at 05:00 Malaysian time
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 Asia/Kuala_Lumpur
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
