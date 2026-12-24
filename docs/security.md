@@ -33,7 +33,7 @@ Same-origin tabs send generic authentication-transition notifications to clear p
 
 V7 adds users and merchant memberships to the existing V1–V6 schema. It does not seed login accounts or reinterpret the synthetic merchant API-key fixture fields as credentials. Existing header-only scripts must adopt session login and CSRF. Payment/refund idempotency and ledger/outbox processing contracts remain unchanged.
 
-Public hosting requires a separately approved deployment: HTTPS and trusted reverse-proxy configuration, private database/broker access, individual admin access protected by a perimeter and MFA, ingress abuse controls, demo quotas and synthetic data retention/reset policy, logging/privacy review, dependency review and rollback rehearsal. Use the explicit local profile only for loopback HTTP development. Public registration, guest sandboxes, an MFA provider and a deployment platform are not implemented. Simulated authorization recovery uses durable database outcomes within the retained Kafka delivery/redelivery boundary; it is not real-provider recovery or an automatic replay service.
+Hosting an installation with accounts publicly requires a separately approved deployment: HTTPS and trusted reverse-proxy configuration, private database/broker access, individual admin access protected by a perimeter and MFA, ingress abuse controls, demo quotas and synthetic data retention/reset policy, logging/privacy review, dependency review and rollback rehearsal. Use the explicit local profile only for loopback HTTP development. Public registration, an MFA provider and a deployment platform are not implemented. Guest sandboxes exist only in the [public demo mode](#public-demo-mode). Simulated authorization recovery uses durable database outcomes within the retained Kafka delivery/redelivery boundary; it is not real-provider recovery or an automatic replay service.
 
 ## Merchant user invitations
 
@@ -98,7 +98,7 @@ Behind a proxy every request comes from the proxy, and all users would share one
 
 ## Public demo mode
 
-`PUBLIC_DEMO=true` (`kaipay.demo.enabled`) turns an installation into a demo that strangers can try without an account. It is off by default, and then nothing of it exists: its address is refused like any unknown one. Never switch it on where anything but made-up data is stored.
+`PUBLIC_DEMO=true` (`kaipay.demo.enabled`) turns an installation into a demo that strangers can try without an account. It is off by default, and then nothing of it exists: its address is refused like any unknown one. Never switch it on where anything but made-up data is stored. KaiPay's own [public demo](https://kaipay.kybuilds.com) runs in this mode, with the files in [`deploy`](../deploy/README.md).
 
 - **A sandbox for each visitor.** `POST /v1/demo/start`, with a CSRF token, creates a merchant with a made-up name, its synthetic customer and one user, and signs the visitor in with a new session. It asks for nothing. The user has no usable password, so the session is the only way in. The ordinary access checks keep visitors apart.
 - **Everything else is closed.** [One filter](../backend/src/main/java/com/lky/kaipay/security/DemoModeFilter.java), before anything reads the request, lets through payments, captures, refunds, the ledger, the session and the start. Password sign-in, invitations, applications, keys, webhooks, payouts and every administrator route get a 403, whatever accounts the database has. A request body may have at most 2 KB.

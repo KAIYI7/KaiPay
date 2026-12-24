@@ -1,6 +1,6 @@
 # Supervised local demonstration
 
-KaiPay demonstrates simulated payments in a local environment. There is no hosted public demo; Oracle hosting is postponed. External webhook dispatch remains disabled. This guide explains the existing merchant and operator workflows without requiring a public tunnel, a bank account or shared credentials.
+KaiPay demonstrates simulated payments. The [public demo](https://kaipay.kybuilds.com) shows payments, refunds and the ledger without any setup. For everything else, run KaiPay on your own computer. External webhook dispatch remains disabled. This guide explains the existing merchant and operator workflows without requiring a public tunnel, a bank account or shared credentials.
 
 ## Prepare a disposable environment
 

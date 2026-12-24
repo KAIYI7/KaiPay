@@ -14,6 +14,10 @@
 
 KaiPay is a portfolio payment simulation built with **Java 25**, **Spring Boot 4.1.1**, **PostgreSQL 16** and **Kafka**, with a React merchant dashboard and separate administrator diagnostics. One backend application demonstrates asynchronous authorization, idempotent requests, durable simulator recovery and double-entry capture/refund accounting. New activity uses **MYR, in integer sen** (100 sen = RM1.00).
 
+### ▶️ Public Demo
+
+**[Try KaiPay in your browser](https://kaipay.kybuilds.com)**, without an account. One button gives you a made-up shop of your own: pay a simulated order, refund it, and look at the ledger entries. No real money moves, and everything is deleted every night. The demo runs on a single computer, so it can be offline. The videos below don't depend on it.
+
 ### 🎬 Video Demonstrations
 
 **1. [End-to-End Checkout Flow Demo (1:07)](https://youtu.be/t3pWQdXFhso)**
@@ -44,9 +48,9 @@ All payments are simulated and both apps run on one laptop; no real funds are mo
 
 ## 1. Project Overview
 
-KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. Merchants' servers use API keys, and a payer can use a [private link](docs/integration-api.md#payer-checkout) without an account; both are off by default. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
+KaiPay is a **simulated-payment demo**: no real provider or money movement is supported. Browser and API access requires individual accounts, server-side sessions and CSRF protection. Merchants are limited to assigned merchants; separate administrators can read operational diagnostics and review merchant applications, without impersonating merchants. Merchants' servers use API keys, and a payer can use a [private link](docs/integration-api.md#payer-checkout) without an account; both are off by default. Only the [public demo mode](docs/security.md#public-demo-mode), also off by default, gives visitors a sandbox without an account. See [demo authentication and access](docs/security.md) for the session handshake, roles and hosting prerequisites.
 
-**Current availability:** a supervised local demonstration has exercised merchant payment/capture/refund flows, role boundaries and stored authorization reports. There is no hosted public demo; Oracle hosting is postponed. External webhook delivery remains disabled. This project does not move real money, integrate with a bank, or establish throughput, availability or security-certification guarantees.
+**Current availability:** the [public demo](https://kaipay.kybuilds.com) opened on 25 December 2026. It offers simulated payments, captures, refunds and the ledger, and refuses everything else. It is emptied every night at 05:00 Malaysian time. A supervised local demonstration has also exercised role boundaries and stored authorization reports. External webhook delivery remains disabled. This project does not move real money, integrate with a bank, or establish throughput, availability or security-certification guarantees.
 
 | Capability | Current boundary | Evidence / guide |
 | :--- | :--- | :--- |
@@ -61,7 +65,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Languages | Merchant pages and the payer page in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
-For a first visit, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).
+For a first visit, open the [public demo](https://kaipay.kybuilds.com). To see the other features, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).
 
 KaiPay demonstrates production-style solutions to these engineering challenges:
 
@@ -298,7 +302,7 @@ FINAL LIFECYCLE RECONCILIATION
 
 ## 7. Visual Portfolio Assets
 
-Fresh desktop browser captures of the real local application. Sections 7.2 and 7.8 were captured at source revision [73ab7d7](https://github.com/KAIYI7/KaiPay/commit/73ab7d7201f4b4c35f5a80c3b60afdb4b73dde6d); the others at [5b26214](https://github.com/KAIYI7/KaiPay/commit/5b26214a6d4ba4f3af0b4e461a12cfd7ce0dc2ca). All identities, identifiers and financial data are disposable synthetic examples. Merchant transactions below were executed through authenticated application APIs; the reconciliation mismatch is a separate, deliberately constructed fixture. These native JPEG captures have no pixel edits; no interface content or financial results were altered for the images. Hosting remains postponed and external webhook dispatch remains disabled. See the [local walkthrough](docs/local-demo.md).
+Fresh desktop browser captures of the real local application. Sections 7.2 and 7.8 were captured at source revision [73ab7d7](https://github.com/KAIYI7/KaiPay/commit/73ab7d7201f4b4c35f5a80c3b60afdb4b73dde6d); the others at [5b26214](https://github.com/KAIYI7/KaiPay/commit/5b26214a6d4ba4f3af0b4e461a12cfd7ce0dc2ca). All identities, identifiers and financial data are disposable synthetic examples. Merchant transactions below were executed through authenticated application APIs; the reconciliation mismatch is a separate, deliberately constructed fixture. These native JPEG captures have no pixel edits; no interface content or financial results were altered for the images. They show the local application, not the public demo. External webhook dispatch remains disabled. See the [local walkthrough](docs/local-demo.md).
 
 ### 7.1. Merchant MYR Dashboard
 ![KaiPay Financial Overview Dashboard](docs/screenshots/dashboard.jpg)
@@ -558,6 +562,7 @@ For implementation reviews, event contracts, accounting models, and engineering 
 | **[Failure Handling & Non-Blocking Retries](docs/failure-handling-and-retries.md)** | Failure taxonomy, Spring Kafka `@RetryableTopic` + `@DltHandler` mechanics, and consumer deduplication algorithms. |
 | **[Double-Entry Financial Ledger](docs/double-entry-ledger.md)** | Chart of accounts, mathematical balance proofs ($\sum \text{Debits} = \sum \text{Credits}$), 3-way journals, and balance queries. |
 | **[Load Testing](docs/load-testing.md)** | Measured throughput and waiting times on a laptop, what limits them, a second instance against a larger batch, and what happens when an instance or Redis fails. |
+| **[Public Demo Server](deploy/README.md)** | How the public demo runs behind a Cloudflare Tunnel, its nightly reset, its limits, and what it keeps. |
 | **[Engineering Benchmark](docs/engineering-benchmark.md)** | Architectural tradeoffs, current limitations, and proposed improvements. |
 | **[Engineering Journal & Lessons Learned](docs/engineering-journal-lessons-learned.md)** | Detailed engineering post-mortem on dual-write traps, `SKIP LOCKED` tuning, and consumer crash recovery. |
 
