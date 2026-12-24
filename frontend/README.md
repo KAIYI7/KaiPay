@@ -74,9 +74,10 @@ decide about its address under **Merchant callbacks**. See
 which the payer's page leads back, decided under **Return addresses**. See
 [the way back](../docs/integration-api.md#the-way-back).
 
-The sandbox's known seed customers are synthetic input hints for assigned merchants.
-Other provisioned merchants can enter their synthetic customer UUID. The backend
-validates ownership. Payments remain simulated.
+The payment pages offer the seeded customers of the sample merchants, and otherwise the
+synthetic customer that KaiPay created with the merchant. Only a merchant without one
+needs a customer UUID typed in. The backend validates ownership. Payments remain
+simulated.
 
 Component regressions exercise the real session/merchant contexts and query clients
 with mock HTTP responses, including the CSRF request sequence, session transitions,

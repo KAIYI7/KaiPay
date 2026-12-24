@@ -1,7 +1,9 @@
+import { MerchantMembership } from '../context/AuthContext';
+
 export interface DevCustomer {
   id: string;
   name: string;
-  email: string;
+  email?: string;
 }
 
 export interface DevMerchant {
@@ -52,3 +54,10 @@ export const DEV_MERCHANTS: DevMerchant[] = [
     ],
   },
 ];
+
+/**
+ * The customers a payment page offers for a merchant: the seed data for the sample merchants, otherwise the customer the
+ * merchant was created with. These are hints, never authorization: the backend checks that the customer is the merchant's.
+ */
+export const customersOf = (merchant: MerchantMembership): DevCustomer[] =>
+  DEV_MERCHANTS.find((known) => known.id === merchant.id)?.defaultCustomers ?? (merchant.customer ? [merchant.customer] : []);

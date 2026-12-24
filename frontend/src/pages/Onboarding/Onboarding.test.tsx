@@ -176,11 +176,12 @@ describe('applying for a merchant', () => {
     expect(await screen.findByText(customerId)).toBeTruthy();
     expect(button('Copy Merchant ID')).toBeTruthy(); expect(button('Copy Customer ID')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open the Checkout simulator' })).toBeNull();
-    server.user = { ...applicant, merchants: [other, merchant] };
+    server.user = { ...applicant, merchants: [other, { ...merchant, customer: { id: customerId, name: 'Demo Customer' } }] };
     fireEvent.click(button('Load the merchant'));
     fireEvent.click(await screen.findByRole('button', { name: 'Open the Checkout simulator' }));
     await waitFor(() => expect(window.location.pathname).toBe('/checkout-simulator'));
     expect((screen.getByRole('combobox', { name: 'Active merchant' }) as HTMLSelectElement).value).toBe(merchant.id);
+    expect((screen.getByLabelText('Synthetic customer') as HTMLSelectElement).value).toBe(customerId);
   });
 
   it('lists earlier applications and opens one', async () => {

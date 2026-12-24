@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '../../api/paymentsApi';
-import { DEV_MERCHANTS } from '../../config/devMerchants';
+import { customersOf } from '../../config/devMerchants';
+import { MerchantMembership } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
 import { ApiError } from '../../models/api';
 import { CreatePaymentRequest, Payment, PaymentStatus } from '../../models/payment';
@@ -39,16 +40,16 @@ const READ_TIMEOUT_MS = 5000;
 export const CheckoutSimulatorPage: React.FC<{ pollMs?: number; readCapMs?: number }> = (props) => {
   const { activeMerchant } = useMerchant();
   // A merchant switch starts a new page lifetime, so no intent or result crosses tenants.
-  return <MerchantCheckoutSimulator key={activeMerchant.id} merchantId={activeMerchant.id}
-    merchantName={activeMerchant.name} {...props} />;
+  return <MerchantCheckoutSimulator key={activeMerchant.id} merchant={activeMerchant} {...props} />;
 };
 
-const MerchantCheckoutSimulator: React.FC<{ merchantId: string; merchantName: string; pollMs?: number; readCapMs?: number }> = ({
-  merchantId, merchantName, pollMs = 1000, readCapMs = 30000,
+const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs?: number; readCapMs?: number }> = ({
+  merchant, pollMs = 1000, readCapMs = 30000,
 }) => {
+  const { id: merchantId, name: merchantName } = merchant;
   const { t, formatTime, errorText, failureText } = useLanguage();
   const queryClient = useQueryClient();
-  const customers = DEV_MERCHANTS.find((merchant) => merchant.id === merchantId)?.defaultCustomers || [];
+  const customers = customersOf(merchant);
 
   const [ringgit, setRinggit] = useState('50.00');
   const [scenario, setScenario] = useState<ScenarioId>('approve');

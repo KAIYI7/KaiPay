@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { MerchantMembership } from '../../context/AuthContext';
 import { MerchantProvider } from '../../context/MerchantContext';
 import { resetSessionTransport, setCsrfToken } from '../../api/fetchClient';
 import { DEV_MERCHANTS } from '../../config/devMerchants';
@@ -51,10 +52,10 @@ const creates = (calls: Call[]) => calls.filter((call) => call.method === 'POST'
 const captures = (calls: Call[]) => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/capture'));
 
 /** The cap is long, so that a slow machine does not reach it. The test of the cap itself passes a short one. */
-function mount(readCapMs = 2000) {
+function mount(readCapMs = 2000, memberships: MerchantMembership[] = DEV_MERCHANTS) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}>
-    <MerchantProvider memberships={DEV_MERCHANTS}>
+    <MerchantProvider memberships={memberships}>
       <MemoryRouter>
         <CheckoutSimulatorPage pollMs={5} readCapMs={readCapMs} />
       </MemoryRouter>
@@ -102,6 +103,29 @@ describe('amount rule', () => {
     expect((payButton() as HTMLButtonElement).disabled).toBe(false);
     expect(payButton().textContent).toBe(`Pay ${rm(999900)} · simulated`);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('customer of the merchant', () => {
+  const created = { id: '55555555-5555-5555-5555-555555555555', name: 'Corner Books' };
+
+  it('pays for a newly created merchant with the customer that came with it, without typing an ID', async () => {
+    const customer = { id: '66666666-6666-6666-6666-666666666666', name: 'Demo Customer' };
+    const calls = stubHttp((call) => call.method === 'POST' && call.path === '/v1/payments' ? json(payment('DECLINED')) : unexpectedCall(call));
+    mount(2000, [{ ...created, customer }]);
+    expect((screen.getByLabelText('Synthetic customer') as HTMLSelectElement).selectedOptions[0].text).toBe('Demo Customer (synthetic)');
+    fireEvent.click(payButton());
+    await waitFor(() => expect(creates(calls)).toHaveLength(1));
+    expect(creates(calls)[0].body).toMatchObject({ customerId: customer.id });
+    await within(statusRegion()).findByText('Simulated payment declined (DECLINED)');
+  });
+
+  it('still asks for an ID when the merchant came without a customer', () => {
+    stubHttp(unexpectedCall);
+    mount(2000, [{ ...created, customer: null }]);
+    expect((payButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Customer ID'), { target: { value: '77777777-7777-7777-7777-777777777777' } });
+    expect((payButton() as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

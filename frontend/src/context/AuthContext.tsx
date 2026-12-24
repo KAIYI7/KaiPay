@@ -3,7 +3,8 @@ import { apiRequest, onUnauthorized, resetSessionTransport, setCsrfToken, StaleS
 import { Messages } from '../i18n/en';
 import { ApiError } from '../models/api';
 
-export interface MerchantMembership { id: string; name: string }
+/** customer: the synthetic customer KaiPay created with the merchant, or null if there is none, as for the seeded merchants. */
+export interface MerchantMembership { id: string; name: string; customer?: { id: string; name: string } | null }
 export interface SessionUser { id: string; username: string; roles: string[]; merchants: MerchantMembership[] }
 /** Which text of the dictionary to show on the sign-in page, if any. */
 type Notice = keyof Messages['session']['notices'] | '';
