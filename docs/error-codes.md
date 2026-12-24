@@ -26,10 +26,11 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | --- | --- | --- |
 | `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). |
 | `MALFORMED_REQUEST_BODY` | 400 | The body is missing, is not valid JSON or has a value of the wrong type |
-| `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type |
+| `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type, is not one of the allowed values, or is too long |
 | `MISSING_HEADER` | 400 | A required header is missing |
 | `UNSUPPORTED_QUERY_PARAMETER` | 400 | A query parameter is unknown, or empty where that is refused |
 | `PAGE_OUT_OF_RANGE` | 400 | The page number or page size is outside the allowed range |
+| `ROUTE_NOT_FOUND` | 404 | There is nothing at this address, for example because of a slash at its end |
 | `UNAUTHORIZED` | 401 | Not signed in, the session ended, the credentials are wrong, or the CSRF token is missing or wrong in a request without a session |
 | `FORBIDDEN` | 403 | Signed in, but not allowed to do this, or the CSRF token is missing or wrong |
 | `RATE_LIMITED` | 429 | Too many attempts to sign in or to use a setup code. `Retry-After` says when to try again. |
@@ -66,7 +67,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `INTEGRATION_PAYMENT_READ_ONLY` | 409 | The payment belongs to the merchant's API integration, so the browser can't change it |
 | `RESERVED_IDEMPOTENCY_KEY` | 400 | The idempotency key starts with a prefix that is reserved for the integration API |
 | `IDEMPOTENCY_CONFLICT` | 409 | The idempotency key was already used for a different request |
-| `CONCURRENT_REQUEST` | 409 | Another request with this idempotency key is in progress or has completed. A payment key that was used more than 24 hours ago always gives this code. |
+| `CONCURRENT_REQUEST` | 409 | Another request came first: it changed the same payment at the same moment, or it used this idempotency key and is in progress or has completed. A payment key that was used more than 24 hours ago always gives this code. This request changed nothing. |
 
 ## Ledger, payouts, reconciliation and webhook deliveries
 

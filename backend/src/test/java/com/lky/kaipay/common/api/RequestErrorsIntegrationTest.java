@@ -1,0 +1,240 @@
+package com.lky.kaipay.common.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lky.kaipay.customer.domain.Customer;
+import com.lky.kaipay.merchant.domain.Merchant;
+import com.lky.kaipay.payout.AbstractPayoutIntegrationTest;
+import com.lky.kaipay.refund.api.dto.CreateRefundRequest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
+
+import javax.sql.DataSource;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** A caller's mistake or a lost race gets an answer that says so: not a 500, and no ERROR line in the log. */
+@ExtendWith(OutputCaptureExtension.class)
+class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
+
+    private static final String KEY_TAKEN = "This idempotency key is already taken: the request that used it first is still running "
+            + "or has completed. Look for its result before you use a new key.";
+
+    @Autowired private TestRestTemplate http;
+    @Autowired private ObjectMapper mapper;
+    @Autowired private EntityManager entities;
+    @Autowired private DataSource dataSource;
+    @Autowired private PlatformTransactionManager transactions;
+
+    private Merchant merchant;
+    private Customer customer;
+    private HttpHeaders browser;
+
+    @BeforeEach
+    void signIn() {
+        merchant = merchant("Request errors");
+        customer = customerRepository.save(Customer.builder().merchant(merchant)
+                .email(UUID.randomUUID() + "@example.com").fullName("Request Errors").build());
+        browser = security().merchantHeaders(merchant.getId());
+        browser.setContentType(MediaType.APPLICATION_JSON);
+    }
+
+    /** Deliveries reference refunds, so they go first. */
+    @Override
+    protected void cleanup() {
+        jdbc.update("DELETE FROM merchant_webhook_deliveries");
+        jdbc.update("DELETE FROM merchant_webhook_endpoints");
+        super.cleanup();
+    }
+
+    @AfterEach
+    void nothingWasLoggedAsAFailure(CapturedOutput output) {
+        // Only the threads that answer requests, because background work has its own reasons to log an error.
+        assertThat(output.getAll()).contains("-exec-").doesNotContainPattern("ERROR \\[traceId=[^\\n]*-exec-");
+    }
+
+    /** With an endpoint, the webhook intent writes the capture; without one, the commit does. They fail differently. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void theLaterOfTwoSimultaneousCapturesIsAConflict(boolean endpoint) throws Exception {
+        captureUndated(merchant, 1000);
+        if (endpoint) addEndpoint();
+        UUID payment = authorized(merchant, 5000);
+        String capture = "/v1/payments/" + payment + "/capture";
+
+        var later = whileUncommitted(() -> paymentService.capturePayment(merchant.getId(), payment, "first"),
+                () -> post(capture, "second", null));
+
+        refused(later, 409, "CONCURRENT_REQUEST", "Another request changed this at the same moment. Check the result before you try again.");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM journals WHERE source_id = ?", Long.class, payment.toString())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_events_outbox WHERE aggregate_id = ?", Long.class, payment.toString())).isEqualTo(1);
+        var again = post(capture, "second", null);
+        assertThat(again.getStatusCode().value()).isEqualTo(200);
+        assertThat(mapper.readTree(again.getBody()).path("data").path("status").asText()).isEqualTo("CAPTURED");
+    }
+
+    @Test
+    void oneRefundKeyForTwoPaymentsAtTheSameMomentIsAConflict() throws Exception {
+        UUID one = captureUndated(merchant, 5000);
+        UUID other = captureUndated(merchant, 5000);
+        addEndpoint();
+
+        var later = whileUncommitted(() -> refundService.createRefund(merchant.getId(), one, "shared-key",
+                        CreateRefundRequest.builder().amountCents(1000L).build()),
+                () -> post("/v1/payments/" + other + "/refunds", "shared-key", Map.of("amountCents", 1000)));
+
+        refused(later, 409, "CONCURRENT_REQUEST", KEY_TAKEN);
+        assertThat(jdbc.queryForList("SELECT payment_id FROM refunds", UUID.class)).containsExactly(one);
+        assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?", String.class, other)).isEqualTo("CAPTURED");
+    }
+
+    @Test
+    void aPaymentKeyWhoseAnswerExpiredIsTakenAndNotCalledConcurrent() throws Exception {
+        assertThat(pay("old-key").getStatusCode().value()).isEqualTo(201);
+        assertThat(jdbc.update("UPDATE idempotency_records SET expires_at = now() - interval '1 hour' WHERE merchant_id = ?",
+                merchant.getId())).isEqualTo(1);
+
+        refused(pay("old-key"), 409, "CONCURRENT_REQUEST", KEY_TAKEN);
+        assertThat(payments()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/v1/payments/", "/v1/ledger/journals/", "/v1/payouts/", "/v1/webhooks/deliveries/",
+            "/v1/reconciliation/runs/", "/v1/onboarding/applications/"})
+    void aTrailingSlashIsNoRoute(String path) throws Exception {
+        refused(get(path), 404, "ROUTE_NOT_FOUND", "There is nothing at this address");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/v1/payments, nothing", "/v1/payments, idempotencyKey", "/v1/payments, merchant.apiKeyHash",
+            "/v1/ledger/journals, nothing", "/v1/ledger/journals, merchant.apiKeyHash"})
+    void listsAreSortedByNoOtherFieldThanTheAllowedOnes(String path, String field) throws Exception {
+        refused(get(path + "?sortBy=" + field), 400, "INVALID_PARAMETER", path.equals("/v1/payments")
+                ? "sortBy must be one of: createdAt, updatedAt, amountCents, status" : "sortBy must be one of: postedAt");
+    }
+
+    @Test
+    void paymentsAreSortedByEachAllowedFieldAndJournalsByTheirTime() throws Exception {
+        for (long amount : new long[] {2000, 1000, 3000}) captureUndated(merchant, amount);
+
+        for (String field : List.of("createdAt", "updatedAt", "amountCents", "status")) {
+            assertThat(values("/v1/payments", field, "asc")).as(field).hasSize(3).isSorted();
+            assertThat(values("/v1/payments", field, "desc")).as(field).hasSize(3).isSortedAccordingTo(Comparator.reverseOrder());
+        }
+        assertThat(values("/v1/ledger/journals", "postedAt", "desc")).hasSize(3).isSortedAccordingTo(Comparator.reverseOrder());
+    }
+
+    @Test
+    void aPaymentKeyThatIsTooLongToStoreIsRefused() throws Exception {
+        refused(pay("k".repeat(101)), 400, "INVALID_PARAMETER", "Idempotency-Key must not be longer than 100 characters");
+        assertThat(payments()).isZero();
+        assertThat(pay("k".repeat(100)).getStatusCode().value()).isEqualTo(201);
+    }
+
+    /** The column for refund keys is longer than the one for payment keys, and such keys may be in use. */
+    @Test
+    void aRefundKeyThatIsTooLongToStoreIsRefused() throws Exception {
+        String refunds = "/v1/payments/" + captureUndated(merchant, 5000) + "/refunds";
+        refused(post(refunds, "k".repeat(256), Map.of("amountCents", 1000)), 400, "INVALID_PARAMETER",
+                "Idempotency-Key must not be longer than 255 characters");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Long.class)).isZero();
+        assertThat(post(refunds, "k".repeat(255), Map.of("amountCents", 1000)).getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
+    void aCaptureKeyIsNotStoredSoItsLengthDoesNotMatter() {
+        String capture = "/v1/payments/" + authorized(merchant, 5000) + "/capture";
+        assertThat(post(capture, "k".repeat(300), null).getStatusCode().value()).isEqualTo(200);
+    }
+
+    /** Sends the request while another transaction holds its uncommitted change, and returns the answer after the commit. */
+    private ResponseEntity<String> whileUncommitted(Runnable change, Callable<ResponseEntity<String>> request) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            Future<ResponseEntity<String>> answer;
+            var holder = transactions.getTransaction(null);
+            try {
+                change.run();
+                entities.flush();
+                var connection = DataSourceUtils.getConnection(dataSource);
+                answer = pool.submit(request);
+                // Watched from outside, because a transaction sees only one snapshot of the server's activity.
+                var outside = transactions.getTransaction(new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_NOT_SUPPORTED));
+                try { awaitLockWaiters(1, connection, List.of(answer)); }
+                finally { transactions.commit(outside); }
+                transactions.commit(holder);
+            } finally {
+                if (!holder.isCompleted()) transactions.rollback(holder);
+            }
+            return answer.get(15, TimeUnit.SECONDS);
+        }
+    }
+
+    private List<String> values(String path, String field, String direction) throws Exception {
+        var answer = get(path + "?sortBy=" + field + "&direction=" + direction);
+        assertThat(answer.getStatusCode().value()).as(answer.getBody()).isEqualTo(200);
+        List<String> values = new ArrayList<>();
+        for (JsonNode row : mapper.readTree(answer.getBody()).path("data").path("content")) values.add(row.path(field).asText());
+        return values;
+    }
+
+    private void refused(ResponseEntity<String> answer, int status, String code, String message) throws Exception {
+        JsonNode error = mapper.readTree(answer.getBody());
+        assertThat(List.of(answer.getStatusCode().value(), error.path("status").asInt(), error.path("code").asText(), error.path("message").asText()))
+                .containsExactly(status, status, code, message);
+    }
+
+    private ResponseEntity<String> pay(String key) {
+        return post("/v1/payments", key, Map.of("amountCents", 5000, "currency", "MYR", "customerId", customer.getId()));
+    }
+
+    private ResponseEntity<String> get(String path) {
+        return http.exchange(path, HttpMethod.GET, new HttpEntity<>(browser), String.class);
+    }
+
+    private ResponseEntity<String> post(String path, String key, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.addAll(browser);
+        headers.set("Idempotency-Key", key);
+        return http.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private long payments() {
+        return jdbc.queryForObject("SELECT count(*) FROM payments WHERE merchant_id = ?", Long.class, merchant.getId());
+    }
+
+    private void addEndpoint() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO merchant_webhook_endpoints(id,merchant_id,url,hostname,path,pins,key_id,secret_ref,state,created_by,reason_code)
+                VALUES (?,?,'https://receiver.example.test/hook','receiver.example.test','/hook',ARRAY['8.8.8.8'],?,?,'ACTIVE','synthetic-operator','TEST')
+                """, id, merchant.getId(), UUID.randomUUID(), "fixture_" + id.toString().replace("-", ""));
+    }
+}
