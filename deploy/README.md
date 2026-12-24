@@ -1,6 +1,6 @@
 # The public demo server
 
-Files to run KaiPay's [public demo mode](../docs/security.md#public-demo-mode) on a small Linux server of its own. Visitors reach it through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/). Everything is simulated, and everything is deleted every night.
+Files to run KaiPay's [public demo mode](../docs/security.md#public-demo-mode) on a small Linux server of its own, or on your own computer in a [separate machine](#on-your-own-computer) inside Docker Desktop. Visitors reach it through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/). Everything is simulated, and everything is deleted every night.
 
 These files are for one purpose. Don't use them for an installation with accounts or with data that matters.
 
@@ -18,6 +18,8 @@ No container publishes a port, and only `tunnel` can open connections to the int
 ## Set up
 
 You need a server with Ubuntu 24.04, 4 GB of memory and 40 GB of disk, a login with an SSH key, and a tunnel of its own in the Cloudflare dashboard.
+
+Nothing else may run on this server. An update deletes every other Docker image on it, and each reset empties Docker's build cache.
 
 1. Fetch the version you want. Choose a commit on `master` whose checks passed.
 
@@ -54,6 +56,40 @@ You need a server with Ubuntu 24.04, 4 GB of memory and 40 GB of disk, a login w
    ```
 
 6. Open your host name in a browser, and `/up` on it. `demo on` tests everything on the server, but not Cloudflare. If the pages don't open, look at the token and the host name in step 3.
+
+## On your own computer
+
+You need Docker Desktop with Docker Engine 28 or later, four processor cores and 4 GB of memory, 25 GB of free disk, and a tunnel of its own in the Cloudflare dashboard. Never use the token of another project's tunnel: Cloudflare would send some of that project's visitors here. The demo gets a Linux machine of its own, which is one container with a separate Docker inside. Your other containers and images stay untouched.
+
+1. Start the machine from the folder of this repository. This takes a few minutes the first time.
+
+   ```sh
+   docker compose -f deploy/laptop/compose.yaml up -d --build
+   ```
+
+2. Open a command line in it, and follow the steps above from there. Leave out step 4, because the machine has no SSH.
+
+   ```sh
+   docker exec -it kaipay-demo bash
+   ```
+
+3. In Docker Desktop, turn on "Start Docker Desktop when you sign in".
+
+The commands from "Use" on are for the command line in the machine. What is different from a server:
+
+- **The demo is online only while your computer is on, awake and running Docker Desktop.** Otherwise visitors see an error page from Cloudflare, and the uptime service sends an alarm. When Docker Desktop starts again, the demo opens with empty data.
+- The machine and its containers can reach the internet, but no private address, so neither your computer nor other devices in your home network. If this block can't be set, Docker in the machine doesn't start. Two things stay possible: the `tunnel` container can look up names through your router, and it can reach your router's public address if the router answers there.
+- The demo's disk is a file that can grow to 20 GB. The check for a full disk looks at this one, not at your computer's own disk.
+- The machine shares memory with your other containers. It takes at most 2.6 GB and four processor cores. If Docker Desktop runs out of memory, Linux stops programs, and these can be the demo's or your own. So don't run `demo update` and another large build or test at the same time.
+- The machine has more rights than an ordinary container, because a Docker runs in it. A visitor would first have to break out of KaiPay's container, which has none of these rights. A rented server separates the demo from your own files better.
+
+These commands are for a command line on your computer, not in the machine. `docker stop kaipay-demo` stops everything until you run `docker start kaipay-demo`. This removes the demo with its data and the tunnel token:
+
+```sh
+docker compose -f deploy/laptop/compose.yaml down --volumes --rmi local
+```
+
+If a new version changes the files in `deploy/laptop`, remove the machine like this and set it up again.
 
 ## Use
 
