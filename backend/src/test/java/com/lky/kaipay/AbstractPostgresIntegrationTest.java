@@ -59,7 +59,7 @@ public abstract class AbstractPostgresIntegrationTest {
                 .withPassword("test_password");
         postgres.start();
 
-        KAFKA_CONTAINER = new KafkaContainer(DockerImageName.parse("apache/kafka:4.1.2"));
+        KAFKA_CONTAINER = new KafkaContainer(DockerImageName.parse("apache/kafka:4.2.2"));
         KAFKA_CONTAINER.start();
     }
 
