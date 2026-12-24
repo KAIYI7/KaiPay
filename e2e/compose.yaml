@@ -46,7 +46,7 @@ services:
     mem_limit: 256m
 
   kafka:
-    image: apache/kafka:4.1.2
+    image: apache/kafka:4.2.2
     environment:
       KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
       KAFKA_NODE_ID: 1

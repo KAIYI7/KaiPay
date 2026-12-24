@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml)
 [![Java 25](https://img.shields.io/badge/Java-25-orange.svg)](https://openjdk.org/projects/jdk/25/)
-[![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.1-green.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot 4.1](https://img.shields.io/badge/Spring%20Boot-4.1.4-green.svg)](https://spring.io/projects/spring-boot)
 [![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.8.0%20(KRaft)-black.svg)](https://kafka.apache.org/)
 [![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
 [![Testcontainers](https://img.shields.io/badge/Testcontainers-2.0.5-red.svg)](https://testcontainers.com/)
@@ -12,7 +12,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4.19-38bdf8.svg)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-KaiPay is a portfolio payment simulation built with **Java 25**, **Spring Boot 4.1.1**, **PostgreSQL 16** and **Kafka**, with a React merchant dashboard and separate administrator diagnostics. One backend application demonstrates asynchronous authorization, idempotent requests, durable simulator recovery and double-entry capture/refund accounting. New activity uses **MYR, in integer sen** (100 sen = RM1.00).
+KaiPay is a portfolio payment simulation built with **Java 25**, **Spring Boot 4.1.4**, **PostgreSQL 16** and **Kafka**, with a React merchant dashboard and separate administrator diagnostics. One backend application demonstrates asynchronous authorization, idempotent requests, durable simulator recovery and double-entry capture/refund accounting. New activity uses **MYR, in integer sen** (100 sen = RM1.00).
 
 ### ▶️ Public Demo
 
@@ -166,18 +166,18 @@ The diagram focuses on payment execution. Capture/refund state, ledger rows and 
 | Layer / Component | Technology | Version | Purpose & Architectural Rationale |
 | :--- | :--- | :--- | :--- |
 | **Language** | Java | 25 (LTS) | Virtual threads readiness, pattern matching, record classes, strong type safety |
-| **Framework** | Spring Boot | 4.1.1 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
-| **Message Broker** | Apache Kafka | Client 4.2.1; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
+| **Framework** | Spring Boot | 4.1.4 | Portfolio-grade DI container, Spring Data JPA, Spring Kafka, declarative transactions |
+| **Message Broker** | Apache Kafka | Client 4.2.2; dev broker 3.8.0 (KRaft) | High-throughput distributed log, partition ordering, KRaft consensus (ZooKeeper-less) |
 | **Database** | PostgreSQL | 16-alpine | ACID relational integrity, `SKIP LOCKED` row queuing, partial indexes, atomic constraints |
 | **Schema Migration**| Flyway | 12.4.0 | Version-controlled relational database migrations (V1 through V19) |
-| **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.1.2 |
+| **Integration Testing**| Testcontainers | 2.0.5 | Ephemeral Docker containers for PostgreSQL 16 and Kafka 4.2.2 |
 | **Frontend Framework**| React | 18.3.1 | Declarative component UI for operational payments, double-entry ledger, outbox & DLT views |
 | **Build Tool** | Vite | 6.4.3 (lockfile) | Development server and production bundling |
 | **Type System** | TypeScript | 5.9.3 (lockfile) | Type checking for API contracts, event payloads, and ledger journal models |
 | **Styling** | Tailwind CSS | 3.4.19 (lockfile) | Utility-first CSS design system |
 | **Icons** | Lucide React | 0.475.0 | Clean financial and operational telemetry icon set |
 
-Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.1 manages Spring Framework 7.0.9, Security 7.1.1, Spring Kafka 4.1.1 and Hibernate 7.4.5.Final; Kafka clients are 4.2.1. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V19**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys, V17 merchant callbacks, V18 payer checkouts and V19 merchant return addresses. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
+Versions come from [backend dependency management](backend/pom.xml), the [frontend lockfile](frontend/package-lock.json) and [local Compose](docker-compose.yml). Spring Boot 4.1.4 manages Spring Framework 7.0.12, Security 7.1.4, Spring Kafka 4.1.4 and Hibernate 7.4.18.Final; Kafka clients are 4.2.2. The [migration inventory](backend/src/main/resources/db/migration) is **V1–V19**: V6 outbox retry scheduling, V7 identities, V8 durable simulator, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys, V17 merchant callbacks, V18 payer checkouts and V19 merchant return addresses. The standalone accounting audit adds no migration. Boot's Jackson 2 compatibility module preserves existing JSON contracts and will require future migration. The development Compose broker remains 3.8.0; it is not a hosting recommendation.
 
 ---
 
@@ -488,7 +488,7 @@ npm test
 npm run build
 ```
 
-The frontend build includes TypeScript checking. Testcontainers uses PostgreSQL 16 and Kafka 4.1.2 fixtures; the development Compose broker is 3.8.0. Passing these tests does not establish real-bank behavior, a load benchmark or hosting readiness.
+The frontend build includes TypeScript checking. Testcontainers uses PostgreSQL 16 and Kafka 4.2.2 fixtures; the development Compose broker is 3.8.0. Passing these tests does not establish real-bank behavior, a load benchmark or hosting readiness.
 
 ---
 
@@ -496,7 +496,7 @@ The frontend build includes TypeScript checking. Testcontainers uses PostgreSQL 
 
 ```
 KaiPay/
-├── backend/                             # Spring Boot 4.1.1 application (Java 25)
+├── backend/                             # Spring Boot 4.1.4 application (Java 25)
 │   ├── src/main/java/com/lky/kaipay/
 │   │   ├── common/                      # EventEnvelope, Base DTOs, Kafka & DB Config
 │   │   ├── consumer/                    # Deduplication service & consumed_events tracking
