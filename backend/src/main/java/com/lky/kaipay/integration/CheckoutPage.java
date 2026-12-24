@@ -41,6 +41,9 @@ public class CheckoutPage {
 
     boolean enabled() { return !origin.isEmpty(); }
 
+    /** Only while enabled. */
+    int port() { return Integer.parseInt(origin.substring(origin.lastIndexOf(':') + 1)); }
+
     /** The token is after the #, so a browser sends it to no server and in no Referer. */
     String link(CheckoutToken token) { return origin + "/pay#" + token.text(); }
 }

@@ -541,15 +541,16 @@ try {
 
     # Merchant API keys and callbacks: off unless asked for, and then for one port of this computer only.
     $keyFile = Join-Path $tmp 'webhook-secrets/portal-master.key'
-    $switches = { @($launchArguments.backend | Where-Object { $_ -match 'integrations|webhooks' }) -join ' ' }
+    $switches = { @($launchArguments.backend | Where-Object { $_ -match 'integrations|webhooks|checkout' }) -join ' ' }
     $result = Invoke-StartCase @($none, $none, $none) @() $false
-    Assert-True ((& $switches) -ceq '--kaipay.integrations.enabled=false --kaipay.integrations.merchant-managed=false --kaipay.webhooks.mode=disabled') "Default Start switches: $(& $switches)"
+    Assert-True ((& $switches) -ceq '--kaipay.integrations.enabled=false --kaipay.integrations.merchant-managed=false --kaipay.webhooks.mode=disabled --kaipay.checkout.page-origin= --kaipay.checkout.return-origins=') "Default Start switches: $(& $switches)"
     Assert-True (!(Test-Path -LiteralPath (Split-Path $keyFile))) 'Default Start created a signing key.'
     $script:IntegrationPort = 45999
     $result = Invoke-StartCase @($none, $none, $none) @() $false
     Assert-True ($result -cmatch '\Aprompt,build,launch backend,launch frontend\|\z') "Start with -IntegrationPort gave: $result"
     Assert-True ((& $switches) -ceq ('--kaipay.integrations.enabled=false --kaipay.integrations.merchant-managed=true --kaipay.webhooks.mode=local-demo ' +
-        '--kaipay.webhooks.local-demo.origins=http://127.0.0.1:45999 --kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets')) "Integration switches: $(& $switches)"
+        '--kaipay.webhooks.local-demo.origins=http://127.0.0.1:45999 --kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets ' +
+        '--kaipay.checkout.page-origin=http://localhost:28081 --kaipay.checkout.return-origins=http://127.0.0.1:45999')) "Integration switches: $(& $switches)"
     # KaiPay accepts the key only if it has 32 bytes and nobody but the owner has access.
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     foreach ($path in @((Split-Path $keyFile), $keyFile)) {
@@ -592,12 +593,12 @@ try {
     function Read-Target { return $target }
     function Assert-EstablishedGeneration { }
     function Test-AppReady { return $true }
-    foreach ($case in @(@(@{ stdout = ''; stderr = '' }, 'callbacks: off\.'), @(@{ stdout = ''; stderr = ''; integrationPort = 0 }, 'callbacks: off\.'),
-        @(@{ stdout = ''; stderr = ''; integrationPort = 45999 }, 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45999 only\.'))) {
+    foreach ($case in @(@(@{ stdout = ''; stderr = '' }, 'off\.'), @(@{ stdout = ''; stderr = ''; integrationPort = 0 }, 'off\.'),
+        @(@{ stdout = ''; stderr = ''; integrationPort = 45999 }, 'on\. Callbacks and payers go to http://127\.0\.0\.1:45999 only\.'))) {
         $script:observations = [Collections.Generic.Queue[object]]::new(); $script:observations.Enqueue($none)
         $state = @{ apps = @{ backend = $case[0] }; containers = @{}; engine = $null }
         $statusOutput = (Show-Status *>&1 | Out-String)
-        Assert-True ($statusOutput -match "Merchant API keys and $($case[1])") "Status gave: $statusOutput"
+        Assert-True ($statusOutput -match "Merchant API keys, callbacks and payer links: $($case[1])") "Status gave: $statusOutput"
     }
     $apps = $saved
     Write-Host 'PASS Status reports merchant API keys and callbacks'

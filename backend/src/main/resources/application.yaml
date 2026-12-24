@@ -112,6 +112,9 @@ kaipay:
     # Where payers open a merchant's link, exactly http://localhost:<port>. Empty: no links and no payer page.
     # Needs the local profile, merchant-managed keys, and the same address in security.allowed-origins.
     page-origin: ""
+    # Where the payer's page may lead back to: up to four, comma-separated, each exactly http://127.0.0.1:<port>.
+    # Merchants ask for an address there and an administrator approves it. Needs page-origin. Empty: no way back.
+    return-origins: ""
   webhooks:
     # Nonlocal activation is unavailable until separately verified ownership and network egress controls.
     # local-demo sends to approved callbacks on this computer only; it needs the local profile and the origins below.

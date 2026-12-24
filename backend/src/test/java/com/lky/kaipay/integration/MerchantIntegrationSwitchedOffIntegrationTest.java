@@ -66,4 +66,20 @@ class MerchantIntegrationSwitchedOffIntegrationTest extends AbstractMerchantInte
         assertThat(count("merchant_webhook_endpoints WHERE state = 'ACTIVE' AND id = '" + endpoint + "'")).isZero();
         assertThat(count("merchant_webhook_tests")).isZero();
     }
+
+    @Test void aSwitchedOffReturnAddressCanOnlyBeRemoved() {
+        UUID user = jdbc.queryForObject("SELECT user_id FROM demo_merchant_memberships WHERE merchant_id = ?", UUID.class, shop.merchantId());
+        jdbc.update("INSERT INTO merchant_return_urls (id, merchant_id, url, state, requested_by, requested_at, decided_by, decided_at) "
+                + "VALUES (gen_random_uuid(), ?, 'http://127.0.0.1:9/', 'APPROVED', ?, now(), ?, now())", shop.merchantId(), user, user);
+        String address = SETTINGS + "/return-url";
+        var settings = data(browser(HttpMethod.GET, address, null, shopUser));
+        assertThat(settings.path("enabled").asBoolean()).isFalse();
+        assertThat(settings.path("shown").asBoolean()).isFalse();
+        assertThat(settings.path("allowedOrigins")).isEmpty();
+        assertThat(settings.path("approved").path("url").asText()).isEqualTo("http://127.0.0.1:9/");
+        var refused = browser(HttpMethod.POST, address, java.util.Map.of("url", "http://127.0.0.1:9/other"), shopUser);
+        assertThat(refused.getStatusCode().value()).isEqualTo(409);
+        assertThat(refused.getBody()).contains("RETURN_URLS_SWITCHED_OFF");
+        assertThat(data(browser(HttpMethod.POST, address + "/" + settings.path("approved").path("id").asText() + "/remove", null, shopUser)).path("state").asText()).isEqualTo("REMOVED");
+    }
 }

@@ -212,6 +212,10 @@ function PayLink({ token }: { token: string }) {
     <CopyButton text={view.reference} label={t.pay.copyReference} className={`min-h-11 min-w-11 justify-center text-slate-700 hover:bg-slate-100 hover:text-slate-900 ${focusRing}`} />
   </span>;
 
+  // Not "without paying": a press of Pay from before a reload can still be on its way.
+  const back = view.returnUrl && <a href={view.returnUrl} rel="noreferrer"
+    className={`flex min-h-12 w-full items-center justify-center rounded-xl border border-slate-400 px-4 py-3 text-center text-base font-semibold hover:bg-slate-100 ${focusRing}`}>{t.pay.back(view.merchantName)}</a>;
+
   if (outcome) {
     const Icon = outcome.icon;
     return <section className="mx-auto max-w-lg space-y-5 p-5 sm:p-8">
@@ -227,7 +231,7 @@ function PayLink({ token }: { token: string }) {
         {view.changedAt && <Row label={t.pay.time}><time dateTime={view.changedAt}>{formatDate(view.changedAt)}</time></Row>}
         {view.changedAt && <Row label={t.pay.method}>{t.checkout.instrument}</Row>}
       </dl>
-      <p className="text-sm text-slate-700">{t.pay.close}</p>
+      {back ?? <p className="text-sm text-slate-700">{t.pay.close}</p>}
     </section>;
   }
 
@@ -273,6 +277,7 @@ function PayLink({ token }: { token: string }) {
         className={`rounded-xl border-l-4 border px-4 py-3 text-sm focus:outline-none ${tones[canPay && !unanswered ? 'neutral' : 'progress']}`}>{message}</p>
       {slow && processing && <button type="button" onClick={() => { status.current?.focus(); actions.current.check(); }}
         className={`min-h-11 rounded-lg border border-slate-400 px-4 text-sm font-semibold hover:bg-slate-100 ${focusRing}`}>{t.pay.checkAgain}</button>}
+      {back}
     </section>
   </div>;
 }

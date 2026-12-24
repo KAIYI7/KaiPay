@@ -8,7 +8,7 @@ const TOKEN = 'a'.repeat(43);
 const OTHER = 'b'.repeat(43);
 const view = (state: CheckoutState = 'READY', more: Partial<CheckoutView> = {}): CheckoutView => ({
   state, merchantName: 'Dinner Shop', amountCents: 4800, currency: 'MYR', reference: '27b7b67c', expiresAt: '2026-12-23T12:30:00Z',
-  secondsLeft: 1450, changedAt: ['PROCESSING', 'APPROVED', 'DECLINED', 'FAILED'].includes(state) ? '2026-12-23T12:01:02Z' : null, ...more,
+  secondsLeft: 1450, changedAt: ['PROCESSING', 'APPROVED', 'DECLINED', 'FAILED'].includes(state) ? '2026-12-23T12:01:02Z' : null, returnUrl: null, ...more,
 });
 const ok = (data: CheckoutView) => new Response(JSON.stringify({ success: true, data }), { status: 200 });
 const refused = (status: number, code: string, headers = {}) => new Response(JSON.stringify({ success: false, status, code }), { status, headers });
@@ -363,9 +363,56 @@ describe('the link', () => {
   });
 });
 
+describe('the way back', () => {
+  const returnUrl = 'http://127.0.0.1:28100/?reference=27b7b67c-0000-4000-8000-000000000000';
+  const back = () => screen.queryByRole('link', { name: 'Back to Dinner Shop' });
+
+  it('is there from the start, while Pay runs and beside the result', async () => {
+    const answer = later();
+    pays = [answer.promise];
+    reads = [ok(view('READY', { returnUrl })), ok(view('APPROVED', { returnUrl }))];
+    await open();
+    expect(back()!.getAttribute('href')).toBe(returnUrl);
+    expect(back()!.getAttribute('rel'), 'the address of this page stays here').toBe('noreferrer');
+    expect(back()!.hasAttribute('target')).toBe(false);
+    expect(payButton()!.compareDocumentPosition(back()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await pressPay();
+    expect(back()).toBeTruthy();
+    answer.answer(ok(view('PROCESSING', { returnUrl })));
+    await settle();
+    expect(back()).toBeTruthy();
+    await settle(2000);
+    expect(status()).toContain('approved');
+    expect(back()!.getAttribute('href')).toBe(returnUrl);
+    expect(screen.queryByText(/You can close this page/)).toBeNull();
+    await settle(120_000);
+    expect(window.location.pathname, 'nobody is sent away').toBe('/pay');
+  });
+  it.each(['EXPIRED', 'CLOSED', 'DECLINED', 'UNCLEAR'] as const)('is there when nothing can be paid (%s)', async (state) => {
+    reads = [ok(view(state, { returnUrl }))];
+    await open();
+    expect(back()!.getAttribute('href')).toBe(returnUrl);
+  });
+  it('goes away with the next status once the address is no longer approved', async () => {
+    reads = [ok(view('READY', { returnUrl })), ok(view('APPROVED'))];
+    pays = [ok(view('PROCESSING', { returnUrl }))];
+    await open();
+    await pressPay();
+    await settle(2000);
+    expect(back()).toBeNull();
+    expect(screen.getByText('You can close this page and go back to the merchant.')).toBeTruthy();
+  });
+  it('is missing without an approved address', async () => {
+    await open();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
 it('speaks Chinese when chosen, with the same amount', async () => {
   localStorage.setItem(languageKey, 'zh-CN');
+  reads = [ok(view('READY', { returnUrl: 'http://127.0.0.1:28100/?reference=1' }))];
   await open();
+  expect(screen.getByRole('link', { name: '返回 Dinner Shop' })).toBeTruthy();
   expect(document.title).toBe('使用 KaiPay 支付（模拟）');
   expect(payButton()!.textContent).toMatch(/^支付 RM.48\.00 · 模拟$/);
   expect(status()).toBe('尚未收到任何支付。');

@@ -79,25 +79,31 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.GET, "/v1/admin/payouts", "/v1/admin/payouts/*",
                             "/v1/admin/payouts/*/items").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/*/capture", "/v1/payments/*/refunds").hasRole("MERCHANT")
-                    .requestMatchers(HttpMethod.GET, "/v1/merchant-integration", "/v1/merchant-integration/callback").hasRole("MERCHANT")
+                    .requestMatchers(HttpMethod.GET, "/v1/merchant-integration", "/v1/merchant-integration/callback",
+                            "/v1/merchant-integration/return-url").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.POST, "/v1/merchant-integration/keys",
                             "/v1/merchant-integration/keys/*/revoke", "/v1/merchant-integration/callback",
                             "/v1/merchant-integration/callback/secret", "/v1/merchant-integration/callback/activate",
                             "/v1/merchant-integration/callback/test", "/v1/merchant-integration/callback/rotate",
-                            "/v1/merchant-integration/callback/withdraw", "/v1/merchant-integration/callback/disable").hasRole("MERCHANT")
+                            "/v1/merchant-integration/callback/withdraw", "/v1/merchant-integration/callback/disable",
+                            "/v1/merchant-integration/return-url", "/v1/merchant-integration/return-url/*/withdraw",
+                            "/v1/merchant-integration/return-url/*/remove").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.GET, "/v1/onboarding/applications", "/v1/onboarding/applications/*").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.POST, "/v1/onboarding/applications", "/v1/onboarding/applications/*/resubmit",
                             "/v1/onboarding/applications/*/withdraw").hasRole("MERCHANT")
                     .requestMatchers(HttpMethod.GET, "/v1/admin/onboarding/applications",
                             "/v1/admin/onboarding/applications/*").hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.GET, "/v1/admin/invitations", "/v1/admin/callbacks").hasRole("ADMIN")
-                    // The only administrator routes that change anything: application reviews, invitations and callback reviews.
+                    .requestMatchers(HttpMethod.GET, "/v1/admin/invitations", "/v1/admin/callbacks", "/v1/admin/return-urls").hasRole("ADMIN")
+                    // The only administrator routes that change anything: application reviews, invitations, and reviews of
+                    // callbacks and return addresses.
                     .requestMatchers(HttpMethod.POST, "/v1/admin/onboarding/applications/*/start-review",
                             "/v1/admin/onboarding/applications/*/request-changes", "/v1/admin/onboarding/applications/*/recommend",
                             "/v1/admin/onboarding/applications/*/approve", "/v1/admin/onboarding/applications/*/reject").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/admin/invitations", "/v1/admin/invitations/*/cancel").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.POST, "/v1/admin/callbacks/*/approve", "/v1/admin/callbacks/*/reject",
                             "/v1/admin/callbacks/*/revoke").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/v1/admin/return-urls/*/approve", "/v1/admin/return-urls/*/reject",
+                            "/v1/admin/return-urls/*/revoke").hasRole("ADMIN")
                     .anyRequest().denyAll())
             .formLogin(login -> login.loginPage("/v1/auth/login").loginProcessingUrl("/v1/auth/login")
                     .successHandler((request, response, authentication) -> {

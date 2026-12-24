@@ -326,14 +326,14 @@ try {
     # The real backend must accept the generated key file, and refuse it once others may read it: that also
     # proves that the option reaches the backend.
     $null = Invoke-Launcher 'Status' -IntegrationPort 45999 -ExpectFailure -ExpectedError '-IntegrationPort requires -Action Start'
-    Assert-True ($start -match 'Merchant API keys and callbacks: off\.' -and !(Test-Path -LiteralPath (Join-Path $runtimeDir 'webhook-secrets'))) 'An ordinary Start switched merchant integrations on.'
+    Assert-True ($start -match 'Merchant API keys, callbacks and payer links: off\.' -and !(Test-Path -LiteralPath (Join-Path $runtimeDir 'webhook-secrets'))) 'An ordinary Start switched merchant integrations on.'
     $start = Invoke-Launcher 'Start' -IntegrationPort 45999
-    Assert-True ($start -match 'backend managed, ready' -and $start -match 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45999 only\.') 'Start with -IntegrationPort did not finish ready and switched on.'
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'payer links: on\. Callbacks and payers go to http://127\.0\.0\.1:45999 only\.') 'Start with -IntegrationPort did not finish ready and switched on.'
     $keyHash = (Get-FileHash -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')).Hash
     $null = Invoke-Launcher 'Start' -IntegrationPort 45998 -ExpectFailure -ExpectedError 'Stop the managed demo before changing -IntegrationPort'
     $null = Invoke-Launcher 'Stop'
     $start = Invoke-Launcher 'Start' -IntegrationPort 45998
-    Assert-True ($start -match 'callbacks: on\. Callbacks go to http://127\.0\.0\.1:45998 only\.' -and
+    Assert-True ($start -match 'payer links: on\. Callbacks and payers go to http://127\.0\.0\.1:45998 only\.' -and
         (Get-FileHash -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')).Hash -ceq $keyHash) 'A restart with another port failed or replaced the signing key.'
     $null = Invoke-Launcher 'Stop'
     $keyFile = Get-Item -LiteralPath (Join-Path $runtimeDir 'webhook-secrets/portal-master.key')
@@ -343,7 +343,7 @@ try {
     $null = Invoke-Launcher 'Start' -IntegrationPort 45998 -ExpectFailure -ExpectedError 'backend exited during startup'
     Assert-True ((Read-CopyState).apps.Count -eq 0) 'A Start that the backend refused left an app recorded.'
     $start = Invoke-Launcher 'Start'
-    Assert-True ($start -match 'backend managed, ready' -and $start -match 'Merchant API keys and callbacks: off\.') 'An ordinary Start depends on the signing key.'
+    Assert-True ($start -match 'backend managed, ready' -and $start -match 'Merchant API keys, callbacks and payer links: off\.') 'An ordinary Start depends on the signing key.'
     $null = Invoke-Launcher 'Stop'
     Write-Host 'PASS merchant API keys and callbacks on request, signing key kept and checked by the backend'
 
