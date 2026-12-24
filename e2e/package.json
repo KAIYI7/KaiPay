@@ -1,0 +1,16 @@
+{
+  "name": "kaipay-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "browsers": "node run.mjs browsers",
+    "check": "tsc",
+    "test": "node run.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.1",
+    "typescript": "5.9.3"
+  }
+}

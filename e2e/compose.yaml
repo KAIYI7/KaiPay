@@ -1,0 +1,159 @@
+# Disposable stack for the browser tests. Only run.mjs starts it: first one installation (Compose profile "accounts" or
+# "demo"), then the other one, because both together need too much memory for a small Docker Desktop. It shares nothing
+# with the development stack or the demo server: own project name, networks, volumes and ports, all on loopback.
+name: kaipay-e2e
+
+x-nginx: &nginx
+  image: nginx:1.30.9-alpine
+  mem_limit: 64m
+
+x-java: &java eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a
+
+x-kaipay: &kaipay
+  image: *java
+  command: ["java", "-Xmx256m", "-jar", "/app/kaipay.jar"]
+  volumes: ["${KAIPAY_JAR:?use run.mjs}:/app/kaipay.jar:ro"]
+  depends_on:
+    postgres: {condition: service_healthy}
+    kafka: {condition: service_healthy}
+  # Tomcat opens its port only after the migrations and the schema check.
+  healthcheck:
+    test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+    interval: 2s
+    timeout: 2s
+    retries: 90
+  mem_limit: 640m
+
+x-kaipay-environment: &kaipay-environment
+  DB_URL: jdbc:postgresql://postgres:5432/kaipay
+  DB_USERNAME: kaipay
+  DB_PASSWORD: ${E2E_DB_PASSWORD:?use run.mjs}
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  PORT: 8080
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    command: ["postgres", "-c", "shared_buffers=64MB"]
+    environment:
+      POSTGRES_USER: kaipay
+      POSTGRES_PASSWORD: ${E2E_DB_PASSWORD:?use run.mjs}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kaipay -d kaipay"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    mem_limit: 256m
+
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    mem_limit: 512m
+
+  # An ordinary installation with accounts. The pages, and beside them a page that plays a merchant's own shop.
+  site:
+    <<: *nginx
+    profiles: [accounts]
+    ports: ["127.0.0.1:28280:8000", "127.0.0.1:28281:8001"]
+    volumes:
+      - ./nginx/site.conf:/etc/nginx/nginx.conf:ro
+      - ./.pages/accounts:/usr/share/nginx/html:ro
+
+  # The "local" profile listens on loopback only, so nginx shares its network. The payer's page exists only there.
+  kaipay:
+    <<: *kaipay
+    profiles: [accounts]
+    network_mode: service:site
+    command:
+      - java
+      - -Xmx256m
+      - -jar
+      - /app/kaipay.jar
+      - --kaipay.security.allowed-origins=http://localhost:28280
+      - --kaipay.integrations.merchant-managed=true
+      - --kaipay.checkout.page-origin=http://localhost:28280
+      - --kaipay.checkout.return-origins=http://127.0.0.1:28281
+    environment:
+      <<: *kaipay-environment
+      SPRING_PROFILES_ACTIVE: local
+      TRUSTED_PROXY: 127.0.0.1
+
+  # The public demo with the nginx files, addresses and application settings of deploy/, but without that server's
+  # restrictions (users, read-only files, closed networks) and without Cloudflare. "tunnel" does Cloudflare's part: it
+  # ends HTTPS and names the visitor.
+  certificate:
+    image: *java
+    profiles: [demo]
+    network_mode: none
+    command: ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+      "-addext", "subjectAltName=DNS:localhost", "-keyout", "/tls/key.pem", "-out", "/tls/certificate.pem"]
+    volumes: ["tls:/tls"]
+    mem_limit: 64m
+
+  tunnel:
+    <<: *nginx
+    profiles: [demo]
+    ports: ["127.0.0.1:28282:8443"]
+    volumes:
+      - ./nginx/tunnel.conf:/etc/nginx/nginx.conf:ro
+      - tls:/tls:ro
+    networks:
+      front: {ipv4_address: 172.31.242.3}
+    depends_on:
+      certificate: {condition: service_completed_successfully}
+
+  web:
+    <<: *nginx
+    profiles: [demo]
+    # demo.sh creates this file to open the site.
+    command: ["sh", "-c", "touch /state/open && exec nginx -g 'daemon off;'"]
+    volumes:
+      - ../deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../deploy/nginx/locations.conf:/etc/nginx/locations.conf:ro
+      - ../deploy/nginx/headers.conf:/etc/nginx/headers.conf:ro
+      - ../deploy/nginx/proxy.conf:/etc/nginx/proxy.conf:ro
+      - ../deploy/pages:/usr/share/nginx/pages:ro
+      - ./.pages/demo:/usr/share/nginx/html:ro
+    tmpfs: ["/state"]
+    networks:
+      front: {ipv4_address: 172.31.242.2}
+      app: {ipv4_address: 172.31.241.2}
+
+  kaipay-demo:
+    <<: *kaipay
+    profiles: [demo]
+    environment:
+      <<: *kaipay-environment
+      PUBLIC_DEMO: "true"
+      TRUSTED_PROXY: 172.31.241.2
+      CORS_ALLOWED_ORIGINS: https://localhost:28282
+    networks:
+      default:
+      app: {ipv4_address: 172.31.241.3}
+
+networks:
+  front:
+    ipam: {config: [{subnet: 172.31.242.0/29}]}
+  app:
+    ipam: {config: [{subnet: 172.31.241.0/29}]}
+
+volumes:
+  tls:

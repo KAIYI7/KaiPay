@@ -11,3 +11,6 @@
 
 # The public demo server is Linux.
 /deploy/** text=auto eol=lf
+
+# The containers of the browser tests read these files on Linux.
+/e2e/** text=auto eol=lf

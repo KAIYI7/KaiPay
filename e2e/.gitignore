@@ -1,0 +1,5 @@
+node_modules/
+.browsers/
+.pages/
+results/
+playwright-report/
