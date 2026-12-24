@@ -1,0 +1,6 @@
+[Unit]
+Description=Close the KaiPay demo if the disk is nearly full
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/demo _check-disk

@@ -1,0 +1,152 @@
+# The public demo server. Only demo.sh starts it. No port is published: the tunnel calls Cloudflare, and nothing else is
+# connected to the internet.
+name: kaipay-public-demo
+
+x-limits: &limits
+  # A crashed container starts again. After a restart of the machine none does, until demo.sh has reset everything.
+  restart: on-failure
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: local, options: {max-size: 5m, max-file: "2"}}
+
+services:
+  # Calls Cloudflare, which sends the visitors' requests back through this connection to http://web:8080.
+  tunnel:
+    <<: *limits
+    image: cloudflare/cloudflared:2026.10.7
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "--loglevel", "error", "run", "--token-file", "/run/secrets/tunnel-token"]
+    secrets: [tunnel-token]
+    networks:
+      outside:
+      front: {ipv4_address: 172.31.242.3}
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 128m
+    pids_limit: 100
+
+  web:
+    <<: *limits
+    image: kaipay-public-demo-web:${KAIPAY_VERSION:?use demo.sh}
+    build: {context: .., dockerfile: deploy/Dockerfile, target: web}
+    volumes: ["/var/lib/kaipay-demo/state:/state:ro"]
+    networks:
+      front: {ipv4_address: 172.31.242.2}
+      app: {ipv4_address: 172.31.241.2}
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101,size=16m"]
+    cap_drop: [ALL]
+    mem_limit: 64m
+    pids_limit: 50
+
+  kaipay:
+    <<: *limits
+    image: kaipay-public-demo-app:${KAIPAY_VERSION:?use demo.sh}
+    build: {context: .., dockerfile: deploy/Dockerfile, target: app}
+    environment:
+      PUBLIC_DEMO: "true"
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/kaipay
+      DB_USERNAME: kaipay
+      # Reads DB_PASSWORD from the file of that name, so that it is in no environment and no log.
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # nginx names each visitor's address, for the limits only.
+      TRUSTED_PROXY: 172.31.241.2
+      # Cloudflare ends HTTPS, so KaiPay sees HTTP and would otherwise take its own page for another site.
+      CORS_ALLOWED_ORIGINS: https://${KAIPAY_DEMO_HOST:?use demo.sh}
+    secrets: [DB_PASSWORD]
+    networks:
+      data:
+      app: {ipv4_address: 172.31.241.3}
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    # Tomcat opens its port only after the migrations and the schema check.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 3s
+      timeout: 2s
+      retries: 100
+    read_only: true
+    tmpfs: ["/tmp:uid=10001,gid=10001,size=64m"]
+    cap_drop: [ALL]
+    mem_limit: 768m
+    pids_limit: 400
+
+  postgres:
+    <<: *limits
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_wal_size=256MB"]
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/DB_ADMIN_PASSWORD
+    secrets: [DB_PASSWORD, DB_ADMIN_PASSWORD]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/kaipay.sh:ro
+    networks: [data]
+    # The server listens on this address only after postgres-init.sh is done.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kaipay -d kaipay"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    # It starts as root, gives the empty volume to its own user and becomes that user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    mem_limit: 384m
+    pids_limit: 100
+
+  kafka:
+    <<: *limits
+    image: apache/kafka:4.1.2
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka:/var/lib/kafka/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 9092"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+    cap_drop: [ALL]
+    mem_limit: 640m
+    pids_limit: 300
+
+networks:
+  # The tunnel's way to Cloudflare. No other container is in it.
+  outside:
+  front:
+    internal: true
+    # Without an address of the server in this network, its containers can't reach the server either.
+    driver_opts: &isolated {com.docker.network.bridge.gateway_mode_ipv4: isolated}
+    ipam: {config: [{subnet: 172.31.242.0/29}]}
+  app:
+    internal: true
+    driver_opts: *isolated
+    ipam: {config: [{subnet: 172.31.241.0/29}]}
+  data:
+    internal: true
+    driver_opts: *isolated
+
+# demo.sh deletes both at every reset.
+volumes:
+  postgres:
+  kafka:
+
+secrets:
+  DB_PASSWORD: {file: "/var/lib/kaipay-demo/secrets/DB_PASSWORD"}
+  DB_ADMIN_PASSWORD: {file: "/var/lib/kaipay-demo/secrets/DB_ADMIN_PASSWORD"}
+  tunnel-token: {file: "/var/lib/kaipay-demo/secrets/tunnel-token"}

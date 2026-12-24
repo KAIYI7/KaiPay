@@ -8,3 +8,6 @@
 
 # The load test's containers read these files on Linux.
 /load-test/** text=auto eol=lf
+
+# The public demo server is Linux.
+/deploy/** text=auto eol=lf

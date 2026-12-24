@@ -1,0 +1,16 @@
+[Unit]
+Description=Empty the KaiPay demo and open it again
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/demo _reset
+ExecStopPost=/usr/local/sbin/demo _ended
+# Up to ten minutes of it for another command to end
+TimeoutStartSec=25min
+
+# Also whenever Docker starts, so after every restart of the server: the containers don't come back by themselves.
+[Install]
+WantedBy=docker.service
