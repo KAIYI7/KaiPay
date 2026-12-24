@@ -242,7 +242,7 @@ function PayLink({ token }: { token: string }) {
   return <div ref={form} className="grid min-[720px]:grid-cols-2">
     <section className="space-y-5 border-b border-slate-200 p-5 sm:p-8 min-[720px]:border-b-0 min-[720px]:border-r">
       <div className="flex items-center gap-3">
-        <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-700 font-bold text-white">K</div>
+        <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0" />
         <div className="min-w-0">
           <p className="text-xs text-slate-600">{t.checkout.payTo}</p>
           <h1 className="font-semibold">{view.merchantName}</h1>

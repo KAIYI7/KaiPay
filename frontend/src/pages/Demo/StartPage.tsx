@@ -28,6 +28,7 @@ export function StartPage() {
     <main className="flex-1 grid place-items-center p-6">
       <div className="max-w-lg w-full space-y-5">
         <LanguageSwitch />
+        <img src="/logo.svg" alt="" className="h-12 w-12" />
         <h1 className="text-3xl font-semibold">{unavailable ? t.session.unavailable : t.demo.title}</h1>
         {!unavailable && <>
           <p className="text-slate-300">{t.demo.intro}</p>
