@@ -32,6 +32,8 @@ This profile binds to loopback, permits an HTTP session cookie, and supplies dev
 
 Prefer frontend and API on one HTTPS origin. `CORS_ALLOWED_ORIGINS`, when needed, is a comma-separated list of exact HTTPS origins without paths, wildcard hosts, credentials, or query strings. Its default is empty. The local profile allows the Vite origins `http://localhost:28081` and `http://127.0.0.1:28081`. A trusted reverse proxy, HTTPS forwarding configuration, infrastructure access controls and other hosting prerequisites require a separate deployment review; see [security guidance](../docs/security.md).
 
+`PUBLIC_DEMO=true` turns the whole installation into a demo that anyone can try without an account. It is off by default. Never set it where anything but made-up data is stored. [Public demo mode](../docs/security.md#public-demo-mode) describes what it closes and its limits, which are under `kaipay.demo` in `application.yaml`.
+
 ## Metrics
 
 Metrics are off by default: no management port is open, the database is not sampled and nothing is exported. To read them on your own computer, add the `metrics` profile:

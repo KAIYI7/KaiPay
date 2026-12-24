@@ -75,6 +75,7 @@ public class SecurityConfigurationGuard implements InitializingBean {
         checkManagementEndpoints();
         checkTrustedProxy(local);
         checkSharedState();
+        checkDemoMode();
     }
     /** The one sender whose word on the client's address counts. A range or a name would trust computers nobody named. */
     private void checkTrustedProxy(boolean local) {
@@ -109,6 +110,20 @@ public class SecurityConfigurationGuard implements InitializingBean {
         // It would override server.servlet.session.timeout, which is checked above.
         if (!environment.getProperty("spring.session.timeout", "").isBlank()) {
             throw new IllegalStateException("Set the idle timeout with server.servlet.session.timeout only");
+        }
+    }
+    /**
+     * The public demo lets strangers in without an account. The features below have their own way in, past the demo's rules,
+     * or make the server call other computers. Its limits count in one process only.
+     */
+    private void checkDemoMode() {
+        if (!environment.getProperty("kaipay.demo.enabled", Boolean.class, false)) return;
+        if (environment.getProperty("kaipay.integrations.enabled", Boolean.class, false)
+                || environment.getProperty("kaipay.integrations.merchant-managed", Boolean.class, false)
+                || !environment.getProperty("kaipay.checkout.page-origin", "").isBlank()
+                || !"disabled".equals(environment.getProperty("kaipay.webhooks.mode", "disabled"))
+                || !"none".equals(environment.getProperty("kaipay.shared-state.mode", "none"))) {
+            throw new IllegalStateException("The demo mode cannot be combined with integrations, payer links, webhooks or shared state");
         }
     }
     /** Metrics have no password: they may only be read on this computer, on a port that serves nothing else. */

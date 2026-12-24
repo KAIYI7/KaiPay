@@ -22,7 +22,9 @@ final class SecurityDiagnostics {
         ADMIN_ACCESS_GRANTED("admin_access", "granted"),
         ADMIN_ACCESS_DENIED("admin_access", "denied"),
         INVITATION_ACCEPTED("invitation", "accepted"),
-        INVITATION_REFUSED("invitation", "refused");
+        INVITATION_REFUSED("invitation", "refused"),
+        DEMO_STARTED("demo", "started"),
+        DEMO_REFUSED("demo", "refused");
 
         private final String operation;
         private final String outcome;

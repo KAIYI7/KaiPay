@@ -121,6 +121,16 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `APPLICATION_CHANGED` | 409 | Someone changed the application since this version. Reload it. |
 | `INVALID_APPLICATION_TRANSITION` | 422 | The application's status doesn't allow this step |
 
+## Public demo mode
+
+Only while the [demo mode](security.md#public-demo-mode) is on. With 429, `Retry-After` says when trying again may help.
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `DEMO_FULL` | 429 | All places are taken, or too many sandboxes were started in the last hour |
+| `DEMO_VISITOR_LIMIT` | 429 | This network has as many sandboxes as one visitor may have, or started too many in the last hour. A visitor who already has a sandbox keeps it. Also the answer to everybody if the proxy doesn't name the visitor's address. |
+| `DEMO_ACTIONS_USED_UP` | 422 | The sandbox has reached its number of payments, captures and refunds. This request changed nothing. An earlier one whose answer was lost may still have succeeded, so read the payment. |
+
 ## Administrators only
 
 | Code | Status | Meaning |

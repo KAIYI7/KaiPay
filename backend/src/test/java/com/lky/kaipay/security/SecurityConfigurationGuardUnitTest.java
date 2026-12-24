@@ -141,4 +141,16 @@ class SecurityConfigurationGuardUnitTest {
         if (change.length == 2) environment.setProperty(change[0], change[1]);
         return environment;
     }
+    @Test void theDemoModeRunsAlone() {
+        var alone = new MockEnvironment().withProperty("kaipay.demo.enabled", "true");
+        assertThatCode(() -> new SecurityConfigurationGuard(alone).afterPropertiesSet()).doesNotThrowAnyException();
+        for (String[] setting : new String[][]{{"kaipay.integrations.enabled", "true"}, {"kaipay.integrations.merchant-managed", "true"},
+                {"kaipay.checkout.page-origin", "http://localhost:28081"}, {"kaipay.webhooks.mode", "local-demo"}, {"kaipay.shared-state.mode", "redis"}}) {
+            var environment = new MockEnvironment().withProperty("kaipay.demo.enabled", "true").withProperty(setting[0], setting[1])
+                    .withProperty("kaipay.shared-state.redis.host", "127.0.0.1").withProperty("kaipay.shared-state.redis.username", "kaipay")
+                    .withProperty("kaipay.shared-state.redis.password", "fixture");
+            assertThatThrownBy(() -> new SecurityConfigurationGuard(environment).afterPropertiesSet()).as(setting[0])
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("demo mode");
+        }
+    }
 }

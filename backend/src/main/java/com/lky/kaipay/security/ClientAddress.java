@@ -2,11 +2,13 @@ package com.lky.kaipay.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.util.Collections;
+import java.util.HexFormat;
 
 /**
- * The address that the sign-in, API and payer limits count. Behind the one trusted proxy it is the address that this proxy
+ * The address that the sign-in, API, payer and demo limits count. Behind the one trusted proxy it is the address that this proxy
  * saw, from a header that the proxy always replaces. The header means nothing from any other sender, and nothing else in
  * KaiPay reads it.
  */
@@ -26,6 +28,15 @@ public final class ClientAddress {
         var values = Collections.list(request.getHeaders(HEADER));
         InetAddress client = values.size() == 1 ? parse(values.getFirst()) : null;
         return client == null ? null : client.getHostAddress();
+    }
+
+    /**
+     * What the public demo counts as one visitor. An IPv6 network of 64 bits usually belongs to one connection, whose user
+     * can change the other 64 bits at will.
+     */
+    static String visitor(String address) {
+        return address != null && parse(address) instanceof Inet6Address network
+                ? HexFormat.of().formatHex(network.getAddress(), 0, 8) + "/64" : address;
     }
 
     /** Never looks a name up. */
