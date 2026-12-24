@@ -20,6 +20,7 @@ import com.lky.kaipay.payment.service.acquirer.MockBankAcquirerClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.hibernate.TransactionException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -37,12 +38,17 @@ import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.SQLException;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class PaymentProcessingConsumer {
+
+    /** admin_shutdown, crash_shutdown and cannot_connect_now. */
+    private static final Set<String> SERVER_ENDED_CONNECTION = Set.of("57P01", "57P02", "57P03");
 
     private final AuthorizationRecoveryService authorizationRecoveryService;
     private final MockBankAcquirerClient mockBankAcquirerClient;
@@ -127,6 +133,12 @@ public class PaymentProcessingConsumer {
                 log.error("Non-retryable gateway error at partition={}, offset={}: {}", record.partition(), record.offset(), FailureDiagnostics.summary(e));
                 throw e;
             } catch (Exception e) {
+                // A broken connection can also surface as JpaSystemException, above all when the rollback fails on it too.
+                if (connectionFailure(e)) {
+                    log.warn("Authorization connection failure at partition={}, offset={}: {}",
+                            record.partition(), record.offset(), FailureDiagnostics.summary(e));
+                    throw new AuthorizationPersistenceException(e);
+                }
                 log.error("Fatal event processing error at partition={}, offset={}: {}", record.partition(), record.offset(), FailureDiagnostics.summary(e));
                 throw new RuntimeException("Fatal payment event processing failed", e);
             }
@@ -231,8 +243,13 @@ public class PaymentProcessingConsumer {
 
     private static boolean connectionFailure(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause()) {
-            if (cause instanceof java.sql.SQLException sql && sql.getSQLState() != null
-                    && sql.getSQLState().startsWith("08")) return true;
+            if (cause instanceof SQLException sql && sql.getSQLState() != null
+                    && (sql.getSQLState().startsWith("08") || SERVER_ENDED_CONNECTION.contains(sql.getSQLState()))) return true;
+            // Hikari closes a connection that it takes for broken at once. The rollback then fails without an SQLSTATE,
+            // and Spring reports only that. PostgreSQL's own errors always have one. Hikari also gives up a connection
+            // after 0A000 (feature not supported), which looks the same here and is retried too.
+            if (cause instanceof TransactionException && cause.getCause() instanceof SQLException sql
+                    && sql.getSQLState() == null) return true;
         }
         return false;
     }
