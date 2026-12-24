@@ -77,6 +77,12 @@ export const serverZhCN = {
     CALLBACK_SECRET_MISSING: '请先创建签名密钥。',
     CALLBACK_SECRET_UNUSABLE: '签名密钥已无法使用，因为运维人员更换了主密钥。请创建新的签名密钥。',
     CALLBACK_TEST_TOO_SOON: '两次测试之间请等待十秒。',
+    RETURN_URLS_SWITCHED_OFF: '此 KaiPay 部署已关闭返回地址功能。',
+    RETURN_URL_NOT_ALLOWED: '不允许此地址。请使用列出的服务器地址，后面加上普通路径。',
+    RETURN_URL_ALREADY_OPEN: '已有一个未完成的返回地址请求。请先撤回它。',
+    RETURN_URL_ALREADY_APPROVED: '此地址已获批准。',
+    RETURN_URL_NOT_OPEN: '此请求已不再等待批准。',
+    RETURN_URL_NOT_APPROVED: '此地址已不再是获批准的返回地址。',
 
     APPLICATION_ALREADY_OPEN: '您已有一份未完成的申请。',
     APPLICATION_NOT_FOUND: '找不到申请。',

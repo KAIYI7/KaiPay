@@ -15,7 +15,7 @@ Both switches are off by default and don't depend on each other. Requests, respo
 
 ## Portal keys
 
-- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-and-callbacks-optional) to its Start, or start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
+- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional) to its Start, or start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
 - The first key also creates the merchant's integration: an integration ID, bound for good to the merchant and its default customer. The seeded sample merchants have no default customer, so they can't have keys.
 - The credential is shown once. KaiPay stores only the SHA-256 of its 32 random bytes. If it is lost, revoke the key and create another.
 - At most two keys are active, so a new one can be tried before the old one is revoked. Revoking is final and takes effect with the next request. A request that is already being processed finishes.
@@ -105,7 +105,7 @@ Errors contain `success:false`, numeric `status`, stable `code` and a sanitized 
 
 Instead of creating a payment itself, the merchant's server can ask for a private link. A payer opens it without an account, sees the merchant, the amount and a reference, and presses **Pay**. Only then does the payment exist. It is the same simulated authorization that `PUT /v1/integrations/payments/{clientReference}` would have created, with the same reference, events and callback. **No real money moves, and the page asks for no card, wallet, bank or personal details.**
 
-It is off by default and runs on one computer only. To switch it on, start the backend [by hand](../README.md#8-running-the-project) with the `local` profile, `--kaipay.integrations.merchant-managed=true` and `--kaipay.checkout.page-origin=http://localhost:28081`. The value must be exactly `http://localhost:<port>` of the frontend and also be listed in `kaipay.security.allowed-origins`, as it is in the local profile. The backend must listen on a loopback address. Anything else stops the start. The demo launcher has no option for it yet.
+It is off by default and runs on one computer only. To switch it on, start the backend [by hand](../README.md#8-running-the-project) with the `local` profile, `--kaipay.integrations.merchant-managed=true` and `--kaipay.checkout.page-origin=http://localhost:28081`. The value must be exactly `http://localhost:<port>` of the frontend and also be listed in `kaipay.security.allowed-origins`, as it is in the local profile. The backend must listen on a loopback address. Anything else stops the start. The demo launcher does all this with [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional).
 
 ### The merchant's server
 
@@ -147,7 +147,7 @@ The page is at `/pay` of the frontend and uses two routes of its own. They accep
 
 | Route | Answer |
 | --- | --- |
-| `GET /v1/checkout` | `state`, `merchantName`, `amountCents`, `currency`, the first part of the `reference`, `expiresAt`, `secondsLeft`, `changedAt` and `simulation` |
+| `GET /v1/checkout` | `state`, `merchantName`, `amountCents`, `currency`, the first part of the `reference`, `expiresAt`, `secondsLeft`, `changedAt`, `returnUrl` and `simulation` |
 | `POST /v1/checkout/pay`, no body | The same, after creating the payment. If it exists already, its status. Never a second payment. |
 
 `state` is `READY`, `PROCESSING`, `APPROVED`, `DECLINED` or `FAILED`, or `EXPIRED`, `CLOSED`, `AMOUNT_CHANGED` or `UNCLEAR` when nothing can be paid with this link. An existing payment is always shown first, also when the link has expired or the merchant was suspended since. The result stays visible until 24 hours after the link expired.
@@ -163,6 +163,29 @@ The page is at `/pay` of the frontend and uses two routes of its own. They accep
 | 503 | `TEMPORARILY_UNAVAILABLE` | Read the status before pressing Pay again |
 
 "No payment has arrived" describes that moment. A Pay sent just before can still finish, so the merchant's server should ask for the result once more before it offers another way to pay.
+
+### The way back
+
+Without a return address the page tells payers to close it and go back to the merchant. With one, it shows a button "Back to" with the merchant's name, before and after Pay. Nobody is sent there automatically.
+
+1. The operator lists the servers that may be used: `kaipay.checkout.return-origins`, up to four, comma-separated, each exactly `http://127.0.0.1:<port>` and not a port of KaiPay itself. It needs `page-origin`. The demo launcher's `-IntegrationPort` sets it to that port.
+2. A user of the merchant asks for one address on the **Integration** page: a listed server and a path of letters, digits, `_`, `-` and `/`. A query, a fragment or another host is refused.
+3. An administrator approves or rejects it under **Return addresses**.
+
+The button opens the approved address with `?reference=<clientReference>` added, so the merchant's page can find its order. The merchant's server can't name an address when it asks for a link.
+
+**Coming back proves nothing.** Anyone can open that address with any reference, before, after or without paying. Never mark an order as paid because of it, and don't show an order just because the reference is right: ask KaiPay for the payment, and check in your own application who may see the order.
+
+A merchant has at most one approved address and one open request. An earlier approved address stays in use until an administrator approves the new one. Every change also reaches links that are already open, the next time the page asks for the status. A page that has already shown its final result doesn't ask again.
+
+| Route | Answer |
+| --- | --- |
+| `GET /v1/merchant-integration/return-url` (merchant session, `X-Merchant-Id`) | Whether return addresses are on, the allowed servers, the approved address, whether payers see it, the open request, and the last refusal by an administrator |
+| `POST /v1/merchant-integration/return-url` with `{"url"}` | 201 with the request. 400 for an address that isn't allowed, 409 when a request is open or the address is already approved |
+| `POST …/return-url/{id}/withdraw`, `/remove` | Ends that open request or approved address. 409 if it no longer is one. `/remove` also works while return addresses are off. |
+| `GET /v1/admin/return-urls`, `POST /v1/admin/return-urls/{id}/approve`, `/reject`, `/revoke` | For administrators. `/reject` and `/revoke` need a `reasonCode`: `WRONG_ADDRESS`, `NOT_RECOGNIZED` or `SECURITY_CONCERN` |
+
+If the merchant is suspended, payers still get the button until an administrator revokes the address.
 
 ## Security and operational bounds
 

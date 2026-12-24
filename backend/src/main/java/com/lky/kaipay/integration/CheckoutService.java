@@ -26,12 +26,15 @@ public class CheckoutService {
     private final CheckoutStore checkouts;
     private final IntegrationPaymentStore store;
     private final IntegrationPaymentService payments;
+    private final ReturnUrlOrigins returnOrigins;
 
-    public CheckoutService(CheckoutPage page, CheckoutStore checkouts, IntegrationPaymentStore store, IntegrationPaymentService payments) {
+    CheckoutService(CheckoutPage page, CheckoutStore checkouts, IntegrationPaymentStore store, IntegrationPaymentService payments,
+                    ReturnUrlOrigins returnOrigins) {
         this.page = page;
         this.checkouts = checkouts;
         this.store = store;
         this.payments = payments;
+        this.returnOrigins = returnOrigins;
     }
 
     /** For the merchant's server. Either a new link, or the payment that already exists. */
@@ -48,10 +51,11 @@ public class CheckoutService {
 
     /**
      * For the payer. Everything here may be seen by whoever has the link, so the reference is only its first part.
-     * changedAt is null without a payment.
+     * changedAt is null without a payment. returnUrl is null without an approved return address. It is the only place
+     * with the whole reference, which the merchant's page needs to find its order.
      */
     public record View(State state, String merchantName, long amountCents, String currency, String reference,
-                       Instant expiresAt, long secondsLeft, Instant changedAt, boolean simulation) {}
+                       Instant expiresAt, long secondsLeft, Instant changedAt, String returnUrl, boolean simulation) {}
 
     public Opened open(IntegrationBinding binding, UUID reference, long amount) {
         if (!page.enabled() || !binding.merchantManaged()) throw new IntegrationFailure(404, "CHECKOUT_UNAVAILABLE");
@@ -100,7 +104,7 @@ public class CheckoutService {
         return checkouts.find(token).orElseThrow(() -> new IntegrationFailure(404, "CHECKOUT_NOT_FOUND"));
     }
 
-    private static View view(Checkout checkout, IntegrationPaymentStore.Snapshot payment) {
+    private View view(Checkout checkout, IntegrationPaymentStore.Snapshot payment) {
         if (payment.paymentId() != null) {
             // Never a result beside an amount that it does not belong to.
             if (!payment.amount().equals(checkout.amount())) return view(checkout, State.AMOUNT_CHANGED, null);
@@ -114,9 +118,14 @@ public class CheckoutService {
         return view(checkout, payment.active() && checkout.keyed() ? State.READY : State.CLOSED, null);
     }
 
-    private static View view(Checkout checkout, State state, Instant changedAt) {
+    private View view(Checkout checkout, State state, Instant changedAt) {
         return new View(state, checkout.merchantName(), checkout.amount(), "MYR", checkout.reference().toString().substring(0, 8),
-                checkout.expiresAt(), checkout.secondsLeft(), changedAt, true);
+                checkout.expiresAt(), checkout.secondsLeft(), changedAt, returnUrl(checkout), true);
+    }
+
+    /** Says nothing about the payment: anyone can open this address, so the merchant's server has to ask KaiPay. */
+    private String returnUrl(Checkout checkout) {
+        return returnOrigins.allows(checkout.returnUrl()) ? checkout.returnUrl() + "?reference=" + checkout.reference() : null;
     }
 
     private static State state(String status) {

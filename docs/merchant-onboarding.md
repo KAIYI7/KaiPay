@@ -66,7 +66,7 @@ Privileged database writes are outside these guarantees.
 - There are no documents, no bank details and no fees or limits per merchant.
 - At most 25 merchants can be active before approvals are refused. The operator can change the limit.
 - A user can start any number of applications, one after another.
-- API keys for the new merchant are off by default. When the operator switches them on, its users create them on the [Integration page](integration-api.md#portal-keys). The same page asks for a [callback](webhooks.md#callbacks-to-your-own-computer), which is off by default too and needs its own approval by an administrator.
+- API keys for the new merchant are off by default. When the operator switches them on, its users create them on the [Integration page](integration-api.md#portal-keys). The same page asks for a [callback](webhooks.md#callbacks-to-your-own-computer), which is off by default too and needs its own approval by an administrator. So does the [return address](integration-api.md#the-way-back) for payers.
 - There is no limit on invitations. Disabling users and changing passwords happen only with the operator command.
 
 Routes, field rules, reason codes and error answers are in the [backend guide](../backend/README.md#merchant-applications).

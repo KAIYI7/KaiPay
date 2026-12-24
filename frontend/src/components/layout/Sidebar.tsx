@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
 import { useLanguage } from '../../i18n/language';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus, Plug } from 'lucide-react';
+import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus, Plug, Undo2 } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
   const { user } = useAuth();
@@ -25,7 +25,8 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
   ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant && !onlyApplications);
   paymentCoreItems.push({ label: t.layout.applications, path: isAdmin ? '/admin/applications' : '/applications', icon: ClipboardList });
   if (isAdmin) paymentCoreItems.push({ label: 'Merchant users', path: '/admin/invitations', icon: UserPlus },
-    { label: 'Merchant callbacks', path: '/admin/callbacks', icon: Webhook });
+    { label: 'Merchant callbacks', path: '/admin/callbacks', icon: Webhook },
+    { label: 'Return addresses', path: '/admin/return-urls', icon: Undo2 });
 
   const financialCoreItems = [
     { label: t.layout.ledger, path: '/ledger', icon: BookOpen },

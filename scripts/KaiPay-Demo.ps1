@@ -839,7 +839,7 @@ function Show-Status {
                 Write-Host "$name managed, $status (PID $($process.Id)). Logs $($state.apps[$name].stdout) and $($state.apps[$name].stderr)"
                 if ($name -eq 'backend') {
                     $port = $state.apps.backend['integrationPort']
-                    Write-Host ($port ? "Merchant API keys and callbacks: on. Callbacks go to http://127.0.0.1:$port only." : 'Merchant API keys and callbacks: off.')
+                    Write-Host ($port ? "Merchant API keys, callbacks and payer links: on. Callbacks and payers go to http://127.0.0.1:$port only." : 'Merchant API keys, callbacks and payer links: off.')
                 }
             } finally { $process.Dispose() }
         } elseif (Test-PortListening $apps[$name]) { Write-Host "$name port $($apps[$name]) is occupied by an unmanaged listener." }
@@ -867,7 +867,7 @@ function Show-Status {
 
 function Start-Runtime {
     if ($IntegrationPort -in @($instance.postgresPort, $instance.kafkaPort, $instance.backendPort, $instance.frontendPort)) {
-        throw "-IntegrationPort $IntegrationPort is a port of this demo. Choose the port of the program that receives the callbacks."
+        throw "-IntegrationPort $IntegrationPort is a port of this demo. Choose the port of the program that uses the integration."
     }
     $target = Read-Target
     $policy = Read-ProtectedIdentities
@@ -956,8 +956,10 @@ function Start-Runtime {
                     Initialize-PortalKey
                     # The folder is relative to the backend's working directory, so a checkout path with spaces works.
                     $backendArguments += @('--kaipay.integrations.merchant-managed=true', '--kaipay.webhooks.mode=local-demo',
-                        "--kaipay.webhooks.local-demo.origins=http://127.0.0.1:$IntegrationPort", '--kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets')
-                } else { $backendArguments += @('--kaipay.integrations.merchant-managed=false', '--kaipay.webhooks.mode=disabled') }
+                        "--kaipay.webhooks.local-demo.origins=http://127.0.0.1:$IntegrationPort", '--kaipay.webhooks.secret-directory=../logs/kaipay-demo/webhook-secrets',
+                        # Not 127.0.0.1 for the payer's page: there the browser would also send it that other program's cookies.
+                        "--kaipay.checkout.page-origin=http://localhost:$($instance.frontendPort)", "--kaipay.checkout.return-origins=http://127.0.0.1:$IntegrationPort")
+                } else { $backendArguments += @('--kaipay.integrations.merchant-managed=false', '--kaipay.webhooks.mode=disabled', '--kaipay.checkout.page-origin=', '--kaipay.checkout.return-origins=') }
                 if ($isolatedInstance) { $backendArguments += "--kaipay.security.allowed-origins=http://localhost:$($instance.frontendPort),$webUrl" }
                 Start-App $name $java $backend $backendArguments $runId $jdk $target $applicationName
             } else {

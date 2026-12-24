@@ -27,6 +27,7 @@ function serve(answer: (request: Request) => Answer | Promise<Answer>, user = me
     const request = { method: init.method || 'GET', path: String(input), headers: new Headers(init.headers) };
     if (request.path === '/v1/auth/csrf') return new Response(JSON.stringify({ data: { token: 'csrf', headerName: 'X-CSRF-TOKEN' } }));
     if (request.path === '/v1/auth/me') return new Response(JSON.stringify({ data: user }));
+    if (request.path === '/v1/merchant-integration/return-url') return new Response(JSON.stringify({ data: { enabled: false, allowedOrigins: [], approved: null, shown: false, open: null, refused: null } }));
     if (request.path === '/v1/merchant-integration/callback') return new Response(JSON.stringify({ data: noCallback }));
     requests.push(request);
     const { status = 200, message, data } = await answer(request);

@@ -18,6 +18,7 @@ import { LedgerPage } from './pages/Ledger/LedgerPage';
 import { LoginPage } from './pages/Login/LoginPage';
 import { IntegrationPage } from './pages/Integration/IntegrationPage';
 import { CallbacksPage } from './pages/Callbacks/CallbacksPage';
+import { ReturnUrlsPage } from './pages/ReturnUrls/ReturnUrlsPage';
 import { WebhooksPage } from './pages/Webhooks/WebhooksPage';
 import { ReconciliationPage } from './pages/Reconciliation/ReconciliationPage';
 import { PayoutsPage } from './pages/Payouts/PayoutsPage';
@@ -98,6 +99,7 @@ function SessionApp() {
             <Route path="/admin/applications/:id" element={<ReviewPage />} />
             <Route path="/admin/invitations" element={<InvitationsPage />} />
             <Route path="/admin/callbacks" element={<CallbacksPage />} />
+            <Route path="/admin/return-urls" element={<ReturnUrlsPage />} />
           </Route>
           <Route path="/ledger" element={isMerchant ? <MerchantView><LedgerPage /></MerchantView> : <LedgerPage />} />
           <Route path="*" element={<Navigate to={home} replace />} />

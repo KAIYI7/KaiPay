@@ -42,7 +42,16 @@ export interface CallbackSettings {
 export interface CreatedSecret { keyId: string; secret: string }
 export interface TestOutcome { test: CallbackTest; activated: boolean }
 
-export interface AdminCallback extends Omit<Callback, 'keyId'> {
+/** An address that a merchant asked for, as an administrator sees it. */
+export interface AdminAddress<S extends string> {
+  id: string;
+  url: string;
+  state: S;
+  /** Only for callbacks: a new secret for an address that was approved before. */
+  rotation?: boolean;
+  requestedBy: Account;
+  requestedAt: string;
+  reasonCode: CallbackReason | null;
   merchantId: string;
   merchantName: string;
   /** Null when the operator command made the requester's account. */
@@ -52,3 +61,5 @@ export interface AdminCallback extends Omit<Callback, 'keyId'> {
   endedBy: Account | null;
   endedAt: string | null;
 }
+
+export type AdminCallback = AdminAddress<CallbackState>;

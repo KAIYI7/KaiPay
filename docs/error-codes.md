@@ -81,7 +81,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `WEBHOOK_DELIVERY_NOT_FOUND` | 404 | There is no such delivery, or it is not the merchant's |
 | `UNSUPPORTED_DELIVERY_STATE` | 400 | The filter names an unknown delivery state |
 
-## API keys and callback
+## API keys, callback and return address
 
 | Code | Status | Meaning |
 | --- | --- | --- |
@@ -105,6 +105,12 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `CALLBACK_SECRET_MISSING` | 409 | Create the signing secret first |
 | `CALLBACK_SECRET_UNUSABLE` | 409 | The operator changed the master key. Create a new signing secret. |
 | `CALLBACK_TEST_TOO_SOON` | 409 | Wait ten seconds between two tests |
+| `RETURN_URLS_SWITCHED_OFF` | 409 | This KaiPay installation doesn't offer return addresses |
+| `RETURN_URL_NOT_ALLOWED` | 400 | The address is not an allowed server with a plain path |
+| `RETURN_URL_ALREADY_OPEN` | 409 | There is already an open request. Withdraw it first. |
+| `RETURN_URL_ALREADY_APPROVED` | 409 | The address is already approved |
+| `RETURN_URL_NOT_OPEN` | 409 | This request is no longer open |
+| `RETURN_URL_NOT_APPROVED` | 409 | This address is no longer approved |
 
 ## Merchant applications
 
@@ -134,6 +140,9 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 | `INVITATION_EXPIRED` | 409 | The invitation has expired |
 | `CALLBACK_NOT_FOUND` | 404 | There is no such callback request |
 | `CALLBACK_STATE_CHANGED` | 409 | The callback's state doesn't allow this decision |
+| `RETURN_URL_NOT_FOUND` | 404 | There is no such return address |
+| `RETURN_URL_STATE_CHANGED` | 409 | The return address's state doesn't allow this decision |
+| `RETURN_URL_NO_LONGER_ALLOWED` | 409 | The operator doesn't allow this address any more |
 
 ## Fields
 

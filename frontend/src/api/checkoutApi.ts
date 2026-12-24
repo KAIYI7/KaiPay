@@ -12,6 +12,8 @@ export interface CheckoutView {
   secondsLeft: number;
   /** When the payment last changed, or null while there is none. */
   changedAt: string | null;
+  /** The merchant's approved address, or null. It says nothing about the payment. */
+  returnUrl: string | null;
 }
 
 /** An answer other than the status. code is null when no answer came, so nobody knows what the server did. */

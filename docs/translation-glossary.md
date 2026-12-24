@@ -47,13 +47,14 @@ Use one Chinese term for each English one.
 | idempotency key | 幂等键 | |
 | conflict | 冲突 | |
 | callback | 回调 | |
+| return address | 返回地址 | Where the payer's page leads back to |
 | delivery | 投递 | Of a webhook |
 | endpoint | 端点 | |
 | API key | API 密钥 | |
 | signing secret | 签名密钥 | |
 | credential | 凭据 | |
 | revoke (a key) | 吊销 | |
-| revoke (a callback) | 撤销 | |
+| revoke (an approved address) | 撤销 | |
 | withdraw (a request) | 撤回 | |
 | reject (a request) | 驳回 | |
 | approve | 批准 | |

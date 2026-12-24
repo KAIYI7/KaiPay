@@ -68,25 +68,28 @@ pwsh -NoProfile -File scripts/KaiPay-Demo.ps1 -Action Start -UpgradeDatabase
 
 An empty database needs no switch, and neither does one that is already current.
 
-## Merchant API keys and callbacks (optional)
+## Merchant API keys, callbacks and payer links (optional)
 
-Start keeps both off. To connect a second program on this computer, add the port
-where that program receives [callbacks](webhooks.md#callbacks-to-your-own-computer):
+Start keeps all of them off. To connect a second program on this computer, add the
+port where that program receives [callbacks](webhooks.md#callbacks-to-your-own-computer)
+and shows its own pages:
 
 ```powershell
 pwsh -NoProfile -File scripts/KaiPay-Demo.ps1 -Action Start -IntegrationPort 45999
 ```
 
 Merchant users can then create [API keys](integration-api.md#portal-keys) and ask
-for a callback address that starts with `http://127.0.0.1:45999/`. No other
-destination is possible, and operator-managed integrations stay off. If you only
-need API keys, any free port will do. The option counts for this Start only: stop
-the demo and start it without the option to switch both off again. Status shows
-which of the two applies.
+for a callback address and a [return address](integration-api.md#the-way-back) that
+start with `http://127.0.0.1:45999/`. No other destination is possible, and
+operator-managed integrations stay off. [Payer links](integration-api.md#payer-checkout)
+open at `http://localhost:28081/pay`, or at the frontend port of an isolated
+instance. If you only need API keys, any free port will do. The option counts for
+this Start only: stop the demo and start it without the option to switch everything
+off again. Status shows whether it is on.
 
 Use the same port every time. With another port KaiPay refuses the callback
 addresses that were approved before, and the events that come due meanwhile are
-not sent later.
+not sent later. Payers no longer see return addresses with the earlier port.
 
 The first such Start creates `logs/kaipay-demo/webhook-secrets/portal-master.key`,
 which only your Windows account may read; with broader permissions on the file or
