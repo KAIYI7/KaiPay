@@ -555,7 +555,7 @@ For implementation reviews, event contracts, accounting models, and engineering 
 | **[Domain Event Catalog](docs/event-catalog.md)** | Formal schema specifications for `EventEnvelope<T>`, domain events, topic topologies, and serialization rules. |
 | **[Failure Handling & Non-Blocking Retries](docs/failure-handling-and-retries.md)** | Failure taxonomy, Spring Kafka `@RetryableTopic` + `@DltHandler` mechanics, and consumer deduplication algorithms. |
 | **[Double-Entry Financial Ledger](docs/double-entry-ledger.md)** | Chart of accounts, mathematical balance proofs ($\sum \text{Debits} = \sum \text{Credits}$), 3-way journals, and balance queries. |
-| **[Load Testing](docs/load-testing.md)** | Measured throughput and waiting times of one instance on a laptop, what limits it, and how correctness is checked under load. |
+| **[Load Testing](docs/load-testing.md)** | Measured throughput and waiting times on a laptop, what limits them, a second instance against a larger batch, and what happens when an instance or Redis fails. |
 | **[Engineering Benchmark](docs/engineering-benchmark.md)** | Architectural tradeoffs, current limitations, and proposed improvements. |
 | **[Engineering Journal & Lessons Learned](docs/engineering-journal-lessons-learned.md)** | Detailed engineering post-mortem on dual-write traps, `SKIP LOCKED` tuning, and consumer crash recovery. |
 
