@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 572" width="800" height="572" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="t">What happens when one of two instances ends</title>
+<desc id="d">After a crash, payments finished per second fall from 4 to about 1 for 47 seconds and the number waiting grows to 135. Then Kafka hands over the partitions and the backlog is gone eight seconds later. After a clean stop both stay as before.</desc>
+<rect width="800" height="572" fill="#ffffff"/>
+<text x="20.0" y="122.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Payments finished per second</text>
+<line x1="56" y1="286.0" x2="780" y2="286.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="48.0" y="290.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="56" y1="248.5" x2="780" y2="248.5" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="252.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<line x1="56" y1="211.0" x2="780" y2="211.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="215.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">20</text>
+<line x1="56" y1="173.5" x2="780" y2="173.5" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="177.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">30</text>
+<line x1="56" y1="136.0" x2="780" y2="136.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="140.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">40</text>
+<rect x="205.8" y="136" width="454.4" height="150" fill="#191919" fill-opacity="0.045"/>
+<line x1="205.8" y1="132" x2="205.8" y2="286" stroke="#191919" stroke-width="1.5"/>
+<line x1="442.5" y1="132" x2="442.5" y2="286" stroke="#666666" stroke-width="1"/>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="61.7,271.0 71.7,272.9 81.7,269.1 91.7,269.1 101.7,272.9 111.6,272.9 121.6,271.0 131.6,269.1 141.6,271.0 151.6,271.0 161.6,272.9 171.6,274.8 181.5,267.2 191.5,271.0 201.5,269.1 211.5,271.0 221.5,272.9 231.5,271.0 241.5,269.1 251.4,269.1 261.4,274.8 271.4,269.1 281.4,271.0 291.4,274.8 301.4,269.1 311.4,271.0 321.3,267.2 331.3,274.8 341.3,269.1 351.3,271.0 361.3,272.9 371.3,269.1 381.3,271.0 391.3,272.9 401.2,271.0 411.2,272.9 421.2,271.0 431.2,265.4 441.2,274.8 451.2,269.1 461.2,272.9 471.1,269.1 481.1,271.0 491.1,272.9 501.1,271.0 511.1,269.1 521.1,271.0 531.1,272.9 541.0,274.8 551.0,265.4 561.0,271.0 571.0,272.9 581.0,269.1 591.0,272.9 601.0,271.0 610.9,269.1 620.9,269.1 630.9,274.8 640.9,269.1 650.9,271.0 660.9,272.9 670.9,272.9 680.9,271.0 690.8,267.2 700.8,271.0 710.8,272.9 720.8,271.0 730.8,271.0 740.8,269.1 750.8,271.0 760.7,271.0 770.7,271.0"/>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,272.9 74.0,271.0 84.0,269.1 93.9,271.0 103.9,272.9 113.9,271.0 123.9,271.0 133.9,271.0 143.9,269.1 153.9,271.0 163.8,274.8 173.8,269.1 183.8,269.1 193.8,272.9 203.8,271.0 213.8,276.6 223.8,278.5 233.7,284.1 243.7,280.4 253.7,282.2 263.7,280.4 273.7,282.2 283.7,280.4 293.7,280.4 303.6,280.4 313.6,276.6 323.6,282.2 333.6,282.2 343.6,280.4 353.6,280.4 363.6,282.2 373.6,280.4 383.5,284.1 393.5,284.1 403.5,282.2 413.5,282.2 423.5,286.0 433.5,278.5 443.5,286.0 453.4,156.6 463.4,179.1 473.4,242.9 483.4,259.8 493.4,265.4 503.4,272.9 513.4,271.0 523.3,271.0 533.3,272.9 543.3,272.9 553.3,267.2 563.3,271.0 573.3,272.9 583.3,269.1 593.2,269.1 603.2,274.8 613.2,269.1 623.2,269.1 633.2,271.0 643.2,274.8 653.2,269.1 663.2,276.6 673.1,269.1 683.1,265.4 693.1,272.9 703.1,271.0 713.1,269.1 723.1,271.0 733.1,271.0 743.0,271.0 753.0,271.0 763.0,271.0 773.0,272.9"/>
+<text x="20.0" y="336.0" font-size="13" fill="#191919" text-anchor="start" font-weight="600">Payments waiting for their result</text>
+<line x1="56" y1="520.0" x2="780" y2="520.0" stroke="#c2c2c2" stroke-width="1"/>
+<text x="48.0" y="524.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="56" y1="463.3" x2="780" y2="463.3" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="467.3" font-size="12" fill="#666666" text-anchor="end" font-weight="400">50</text>
+<line x1="56" y1="406.7" x2="780" y2="406.7" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="410.7" font-size="12" fill="#666666" text-anchor="end" font-weight="400">100</text>
+<line x1="56" y1="350.0" x2="780" y2="350.0" stroke="#e7e7e7" stroke-width="1"/>
+<text x="48.0" y="354.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">150</text>
+<rect x="205.8" y="350" width="454.4" height="170" fill="#191919" fill-opacity="0.045"/>
+<line x1="205.8" y1="346" x2="205.8" y2="520" stroke="#191919" stroke-width="1.5"/>
+<line x1="442.5" y1="346" x2="442.5" y2="520" stroke="#666666" stroke-width="1"/>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="61.7,518.9 71.7,517.7 81.7,518.9 91.7,520.0 101.7,518.9 111.6,517.7 121.6,517.7 131.6,518.9 141.6,518.9 151.6,518.9 161.6,517.7 171.6,515.5 181.5,517.7 191.5,517.7 201.5,518.9 211.5,518.9 221.5,517.7 231.5,517.7 241.5,518.9 251.4,520.0 261.4,517.7 271.4,518.9 281.4,518.9 291.4,516.6 301.4,517.7 311.4,517.7 321.3,520.0 331.3,517.7 341.3,518.9 351.3,518.9 361.3,517.7 371.3,518.9 381.3,518.9 391.3,517.7 401.2,517.7 411.2,516.6 421.2,516.6 431.2,520.0 441.2,517.7 451.2,518.9 461.2,517.7 471.1,518.9 481.1,518.9 491.1,517.7 501.1,517.7 511.1,518.9 521.1,518.9 531.1,517.7 541.0,515.5 551.0,518.9 561.0,518.9 571.0,517.7 581.0,518.9 591.0,517.7 601.0,517.7 610.9,518.9 620.9,520.0 630.9,517.7 640.9,518.9 650.9,518.9 660.9,517.7 670.9,516.6 680.9,516.6 690.8,518.9 700.8,518.9 710.8,517.7 720.8,517.7 730.8,517.7 740.8,518.9 750.8,518.9 760.7,518.9 770.7,518.9"/>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="64.0,517.7 74.0,517.7 84.0,518.9 93.9,518.9 103.9,517.7 113.9,517.7 123.9,517.7 133.9,517.7 143.9,518.9 153.9,518.9 163.8,516.6 173.8,517.7 183.8,518.9 193.8,517.7 203.8,517.7 213.8,514.3 223.8,509.8 233.7,501.9 243.7,496.2 253.7,489.4 263.7,483.7 273.7,476.9 283.7,471.3 293.7,465.6 303.6,459.9 313.6,456.5 323.6,449.7 333.6,442.9 343.6,437.3 353.6,431.6 363.6,424.8 373.6,419.1 383.5,411.2 393.5,403.3 403.5,396.5 413.5,389.7 423.5,380.6 433.5,376.1 443.5,367.0 453.4,436.1 463.4,491.7 473.4,508.7 483.4,515.5 493.4,518.9 503.4,517.7 513.4,517.7 523.3,517.7 533.3,516.6 543.3,515.5 553.3,517.7 563.3,517.7 573.3,516.6 583.3,517.7 593.2,518.9 603.2,516.6 613.2,517.7 623.2,518.9 633.2,518.9 643.2,516.6 653.2,517.7 663.2,514.3 673.1,515.5 683.1,518.9 693.1,517.7 703.1,518.9 713.1,518.9 723.1,518.9 733.1,518.9 743.0,520.0 753.0,518.9 763.0,518.9 773.0,517.7"/>
+<circle cx="453.4" cy="156.6" r="4" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text x="462.4" y="157.6" font-size="12" fill="#666666" text-anchor="start" font-weight="400">the backlog is worked off</text>
+<circle cx="443.5" cy="367.0" r="4" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text x="433.5" y="361.0" font-size="12" fill="#191919" text-anchor="end" font-weight="600">135 waiting</text>
+<text x="211.8" y="235.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">crash: only the other one&#8217;s third goes on</text>
+<text x="325.6" y="508.7" font-size="12" fill="#666666" text-anchor="start" font-weight="400">clean stop: at most 4</text>
+<text x="211.8" y="145.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">the instance ends</text>
+<text x="436.5" y="163.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">crash: Kafka hands over</text>
+<text x="56.0" y="538.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">−30</text>
+<text x="205.8" y="538.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">0</text>
+<text x="355.6" y="538.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">+30</text>
+<text x="505.4" y="538.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">+60</text>
+<text x="655.2" y="538.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">+90</text>
+<text x="418.0" y="558.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Seconds after the end of the instance. Shaded: until it is ready again. It was started after 60 seconds.</text>
+<text x="20.0" y="30.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">What happens when one of two instances ends</text>
+<text x="20.0" y="51.0" font-size="12.5" fill="#666666" text-anchor="start" font-weight="400">4 new payments a second. The instance that ends had two of the three partitions. One run for each case.</text>
+<line x1="20" y1="78" x2="38" y2="78" stroke="#257de0" stroke-width="3" stroke-linecap="round"/>
+<text x="45.0" y="82.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Crash</text>
+<line x1="100" y1="78" x2="118" y2="78" stroke="#f47230" stroke-width="3" stroke-linecap="round"/>
+<text x="125.0" y="82.0" font-size="12.5" fill="#191919" text-anchor="start" font-weight="400">Clean stop</text>
+</svg>
