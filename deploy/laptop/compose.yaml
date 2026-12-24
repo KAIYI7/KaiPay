@@ -1,0 +1,23 @@
+# The demo's own machine on a computer with Docker Desktop. No port is published.
+name: kaipay-demo-laptop
+
+services:
+  machine:
+    build: .
+    container_name: kaipay-demo
+    hostname: kaipay-demo
+    # It runs a Docker of its own, which needs this. The containers in it have no such rights.
+    privileged: true
+    cgroup: private
+    # Starts with Docker Desktop. After 'docker stop kaipay-demo' it stays off.
+    restart: unless-stopped
+    stop_grace_period: 1m
+    tmpfs: [/run, /run/lock, /tmp]
+    # The same number twice means no swap, which leaves it to the other containers.
+    mem_limit: 2600m
+    memswap_limit: 2600m
+    cpus: 4
+    volumes: ["machine:/machine"]
+
+volumes:
+  machine:

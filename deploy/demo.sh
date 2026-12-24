@@ -121,7 +121,7 @@ install() {
   timedatectl set-timezone Asia/Kuala_Lumpur
   # Only SSH from outside. No container publishes a port.
   ufw default deny incoming
-  ufw allow OpenSSH
+  ufw allow 22/tcp
   ufw --force enable
   # Security updates by themselves. A restart they need comes before the nightly reset at 05:00.
   cat > /etc/apt/apt.conf.d/52kaipay-demo <<'APT'

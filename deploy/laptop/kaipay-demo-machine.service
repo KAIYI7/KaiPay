@@ -1,0 +1,13 @@
+[Unit]
+Description=The disk of the KaiPay demo, and its fence around the home network
+Before=docker.service containerd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/kaipay-demo-machine
+
+# Docker doesn't start without them.
+[Install]
+RequiredBy=docker.service containerd.service
+WantedBy=multi-user.target
