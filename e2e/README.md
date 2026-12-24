@@ -18,7 +18,7 @@ These tests click through the real KaiPay in a browser: the built pages, the bac
 You need JDK 25, Node.js 22 or newer, and Docker with about 1.2 GB of free memory. From the root of the repository:
 
 ```sh
-cd backend && sh ./mvnw -DskipTests package
+cd backend && sh ./mvnw -DskipTests clean package
 cd ../frontend && npm ci
 cd ../e2e && npm ci
 npm run browsers
@@ -49,7 +49,7 @@ The results hold no passwords, cookies, keys or private links. Keep it so:
 
 - Run every step with a password or a private link inside `withoutTraces`. The recordings start after the sign-in, and the payer has none, because a recording shows the address of the page.
 - Send the tests' own requests with `send`, and compare the status instead of using `toBeOK`. Playwright writes the headers of a failed request into its message.
-- Don't switch on Playwright's own `trace` option for a run whose results you share.
+- Don't switch on Playwright's own `trace` option or another reporter for a run whose results you share.
 
 ## What they don't show
 

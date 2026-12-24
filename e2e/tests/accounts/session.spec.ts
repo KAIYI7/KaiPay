@@ -34,20 +34,24 @@ test('after signing out, neither the back button nor an old tab shows any data',
   await page.getByRole('button', { name: 'Sign out' }).click();
   const signedOut = async (tab: Page) => {
     await expect(tab.getByRole('heading', { name: 'Sign in to KaiPay' })).toBeVisible();
+    // The form is there at once, and its button works when KaiPay has ended the session.
+    await expect(tab.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     for (const text of [payment, 'RM 50.00', account.merchantName, account.username]) {
       await expect(tab.locator('body')).not.toContainText(text);
     }
   };
   await signedOut(page);
   await signedOut(open);
+  // From here on, the payment may not come back.
+  for (const tab of [page, open]) await tab.evaluate(() => { (window as unknown as Notes).shown = false; });
   // "page" goes back inside the pages, and "left" loads them again.
-  await page.evaluate(() => { (window as unknown as Notes).shown = false; });
   for (const tab of [page, left]) {
     await tab.goBack();
     await expect(tab).toHaveURL(`/payments/${payment}`);
     await signedOut(tab);
     expect(await shown(tab)).toBe(false);
   }
+  expect(await shown(open)).toBe(false);
   await open.reload();
   await signedOut(open);
   expect(await shown(open)).toBe(false);

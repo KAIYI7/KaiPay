@@ -46,11 +46,11 @@ function findJar() {
   const changed = (file) => statSync(file).mtimeMs;
   const [jar] = (existsSync(target) ? readdirSync(target) : []).filter((file) => /^KaiPay-.*\.jar$/.test(file))
     .map((file) => join(target, file)).sort((a, b) => changed(b) - changed(a));
-  if (!jar) throw new Error('There is no packaged backend. Run "mvnw -DskipTests package" in backend/ first.');
+  if (!jar) throw new Error('There is no packaged backend. Run "mvnw -DskipTests clean package" in backend/ first.');
   // Folders count too: a deleted file changes only its folder.
   const source = join(backend, 'src/main');
   const newest = Math.max(...[join(backend, 'pom.xml'), ...readdirSync(source, { recursive: true }).map((file) => join(source, file))].map(changed));
-  if (changed(jar) < newest) throw new Error('The packaged backend is older than its source. Package it again.');
+  if (changed(jar) < newest) throw new Error('The packaged backend is older than its source. Run "mvnw -DskipTests clean package" in backend/ again.');
   return jar;
 }
 
