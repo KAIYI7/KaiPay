@@ -148,7 +148,7 @@ class FirstAccountUseIntegrationTest extends AbstractPayoutIntegrationTest {
             }
         }
         assertThat(refused).hasSize(1);
-        // The API answers 409 only for this exception type with this classification; anything else is a 500.
+        // The API answers 409 only for a violation with this classification; any other is a 500.
         assertThat(refused.getFirst()).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(DatabaseIntegrityClassifier.isIdempotencyConflict(refused.getFirst())).isTrue();
         assertThat(accounts()).contains(RECEIVABLE, payable(merchant), REVENUE);

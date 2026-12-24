@@ -12,9 +12,12 @@ import com.lky.kaipay.common.exception.InvalidRefundException;
 import com.lky.kaipay.common.exception.InvalidRequestException;
 import com.lky.kaipay.common.exception.InvalidStateTransitionException;
 import com.lky.kaipay.common.exception.UnbalancedJournalException;
+import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -23,6 +26,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 
@@ -114,13 +118,28 @@ public class GlobalExceptionHandler {
         return respond(ErrorCode.INVALID_PARAMETER, "Request parameter has an invalid value", request);
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ErrorResponse> handleDataIntegrityViolationException(DataIntegrityViolationException ex, HttpServletRequest request) {
+    /** For example a trailing slash. Security has already refused every address that no rule names. */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFound(HttpServletRequest request) {
+        log.warn("No such route");
+        return respond(ErrorCode.ROUTE_NOT_FOUND, "There is nothing at this address", request);
+    }
+
+    /** Another transaction changed the row first. Hibernate's own exception comes from a flush that no repository translates. */
+    @ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
+    public ResponseEntity<ErrorResponse> handleLostUpdate(Exception ex, HttpServletRequest request) {
+        log.warn("Lost a race with another request: {}", FailureDiagnostics.summary(ex));
+        return respond(ErrorCode.CONCURRENT_REQUEST, "Another request changed this at the same moment. Check the result before you try again.", request);
+    }
+
+    /** Spring's exception, or Hibernate's own from a flush that no repository translates. */
+    @ExceptionHandler({DataIntegrityViolationException.class, ConstraintViolationException.class})
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolationException(Exception ex, HttpServletRequest request) {
         if (!DatabaseIntegrityClassifier.isIdempotencyConflict(ex)) {
             return handleGenericException(ex, request);
         }
         log.warn("Database idempotency conflict");
-        return respond(ErrorCode.CONCURRENT_REQUEST, "Concurrent request conflict: an operation with this idempotency key is already in progress or completed.", request);
+        return respond(ErrorCode.CONCURRENT_REQUEST, "This idempotency key is already taken: the request that used it first is still running or has completed. Look for its result before you use a new key.", request);
     }
 
     @ExceptionHandler(Exception.class)
