@@ -1,6 +1,6 @@
 # Languages and glossary
 
-KaiPay's merchant pages and the payer page are available in English and Simplified Chinese. English is the default. The switch is on the sign-in page, on the setup page, on the payer page and in the top bar, and the choice stays on the device. Administrator pages are in English only.
+KaiPay's merchant pages and the payer page are available in English and Simplified Chinese. English is the default. The switch is on the sign-in page, on the start page of the public demo, on the setup page, on the payer page and in the top bar, and the choice stays on the device. Administrator pages are in English only.
 
 No Chinese reader has reviewed the translation yet.
 
@@ -43,6 +43,8 @@ Use one Chinese term for each English one.
 | acquirer | 收单机构 | |
 | checkout | 收银台 | The page. One run through it is 结账 |
 | sandbox | 沙箱 | |
+| demo | 演示 | The public demo |
+| shop | 商店 | Only in the demo's texts for visitors. Elsewhere it is a merchant, 商户 |
 | dashboard | 仪表盘 | |
 | idempotency key | 幂等键 | |
 | conflict | 冲突 | |

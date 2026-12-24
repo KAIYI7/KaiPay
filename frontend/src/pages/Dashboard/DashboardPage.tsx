@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { paymentsApi } from '../../api/paymentsApi';
 import { ledgerApi } from '../../api/ledgerApi';
+import { isDemo, newPaymentPath } from '../../config/demo';
 import { useMerchant } from '../../context/MerchantContext';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -96,10 +97,10 @@ export const DashboardPage: React.FC = () => {
             {t.common.refresh}
           </Button>
 
-          <Link to="/sandbox">
+          <Link to={newPaymentPath()}>
             <Button variant="primary" size="sm" className="gap-2">
               <PlusCircle className="w-4 h-4" />
-              {t.dashboard.sandbox}
+              {isDemo() ? t.payments.create : t.dashboard.sandbox}
             </Button>
           </Link>
         </div>
@@ -253,7 +254,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </Card>
 
-        <Card>
+        {!isDemo() && <Card>
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
             {t.dashboard.scenarios}
           </div>
@@ -273,7 +274,7 @@ export const DashboardPage: React.FC = () => {
               <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
             </Link>
           </div>
-        </Card>
+        </Card>}
       </div>
 
       {/* Recent Payments Table */}
@@ -305,11 +306,11 @@ export const DashboardPage: React.FC = () => {
           <div className="py-12 text-center">
             <Activity className="w-8 h-8 text-slate-600 mx-auto mb-2" />
             <p className="text-sm text-slate-400 font-medium">{t.dashboard.none}</p>
-            <p className="text-xs text-slate-400 mt-1">{t.dashboard.noneHelp}</p>
+            <p className="text-xs text-slate-400 mt-1">{isDemo() ? t.demo.noPayments : t.dashboard.noneHelp}</p>
             <div className="mt-4">
-              <Link to="/sandbox">
+              <Link to={newPaymentPath()}>
                 <Button size="sm" variant="primary">
-                  {t.dashboard.goToSandbox}
+                  {isDemo() ? t.payments.create : t.dashboard.goToSandbox}
                 </Button>
               </Link>
             </div>

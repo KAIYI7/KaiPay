@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useLanguage } from '../../i18n/language';
+import { DemoStrip } from './DemoStrip';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
 
@@ -11,6 +12,7 @@ export const AppLayout: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col text-slate-100 font-sans">
       <a href="#main-content" className="skip-link">{t.layout.skip}</a>
+      <DemoStrip />
       <Navbar navigationOpen={navigationOpen} toggleNavigation={() => setNavigationOpen(!navigationOpen)} />
       <div className="flex flex-col lg:flex-row flex-1 min-w-0">
         <Sidebar open={navigationOpen} onNavigate={() => { setNavigationOpen(false); main.current?.focus(); }} />

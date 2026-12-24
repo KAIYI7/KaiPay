@@ -91,6 +91,10 @@ describe('amount rule', () => {
     expect(isIntegrationPayment(undefined)).toBe(false);
   });
 
+  it('has the options before the payment, except in the public demo', () => {
+    mount();
+    expect(payButton().compareDocumentPosition(screen.getByRole('radio', { name: 'Authorize only' })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
   it('disables Pay with a visible, linked reason for a reserved amount, and shows the reserved amount for other outcomes', () => {
     const calls = stubHttp(unexpectedCall);
     mount();

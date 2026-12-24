@@ -21,6 +21,8 @@ export interface ErrorResponse {
   path: string;
   timestamp: string;
   validationErrors?: ValidationError[];
+  /** When trying again may help, if the server says it. */
+  retryAfterSeconds?: number;
 }
 
 export class ApiError extends Error {
@@ -29,6 +31,7 @@ export class ApiError extends Error {
   code?: string;
   path: string;
   validationErrors?: ValidationError[];
+  retryAfterSeconds?: number;
 
   constructor(errorResponse: ErrorResponse) {
     super(errorResponse.message);
@@ -38,5 +41,6 @@ export class ApiError extends Error {
     this.code = errorResponse.code;
     this.path = errorResponse.path;
     this.validationErrors = errorResponse.validationErrors;
+    this.retryAfterSeconds = errorResponse.retryAfterSeconds;
   }
 }

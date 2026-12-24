@@ -85,3 +85,13 @@ forbidden/unauthenticated errors, role routes and delayed cross-user requests. T
 verify frontend behavior; real session cookies, authentication, CSRF enforcement,
 merchant isolation and payment processing also require backend/browser integration
 checks.
+
+## Pages for the public demo
+
+`VITE_PUBLIC_DEMO=true npm run build` builds the pages for the backend's
+[public demo mode](../docs/security.md#public-demo-mode). Without it, which is the
+default, the pages are the ordinary ones. In the demo pages a start page with one button
+takes the place of the sign-in page, and only the pages that a visitor can use are left:
+the checkout, payments, the dashboard and the ledger. Every page says that it is a demo
+without real money. The switch only decides what is shown. What a visitor may do is
+decided by the backend, so ordinary pages can't open anything there either.

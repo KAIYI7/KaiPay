@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { apiRequest, onUnauthorized, resetSessionTransport, setCsrfToken, StaleSessionError } from '../api/fetchClient';
 import { Messages } from '../i18n/en';
+import { isDemo } from '../config/demo';
 import { ApiError } from '../models/api';
 
 /** customer: the synthetic customer KaiPay created with the merchant, or null if there is none, as for the seeded merchants. */
@@ -18,6 +19,8 @@ interface AuthState {
   transitioning: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Public demo only: a new sandbox and a session for it. If the server refuses, an earlier sandbox stays open. */
+  startDemo: () => Promise<void>;
   /** Reads the session again, for example after an approval added a merchant. Rebuilds every page. */
   refresh: () => Promise<void>;
   /** Creates the account an administrator invited. It does not sign in, so it is not a session transition. */
@@ -44,6 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<Notice>('');
   const [transitioning, setTransitioning] = useState(false);
   const currentUser = useRef<SessionUser | null>(null);
+  const hadUser = useRef(false);
   const lifetime = useRef(0);
   const mounted = useRef(false);
   const transition = useRef(false);
@@ -58,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setNotice(next);
   };
   const restoreIdentity = (identity: SessionUser) => {
+    hadUser.current = true;
     currentUser.current = identity;
     setUser(identity);
   };
@@ -80,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       if (requestLifetime !== lifetime.current || !mounted.current) return;
       setNotice(error instanceof ApiError && error.status === 401 ?
-        (bootstrap ? '' : 'expired') :
+        (bootstrap || (isDemo() && !hadUser.current) ? '' : 'expired') :
         isUnavailable(error) ? 'unavailable' : 'unverified');
     } finally {
       if (requestLifetime === lifetime.current && mounted.current) setInitializing(false);
@@ -128,7 +133,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
     void revalidate(true);
-    const unsubscribe = onUnauthorized(() => clearIdentity('expired'));
+    // While a demo sandbox is being replaced, a page of the old one may still ask for something.
+    const unsubscribe = onUnauthorized(() => { if (!isDemo() || !transition.current) clearIdentity('expired'); });
     const focused = () => { if (currentUser.current) void recheck(); };
     const visible = () => { if (document.visibilityState === 'visible' && currentUser.current) void revalidate(); };
     window.addEventListener('focus', focused);
@@ -164,6 +170,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       if (isUnavailable(error) && requestLifetime === lifetime.current && mounted.current) setNotice('unavailable');
       throw error;
+    } finally {
+      transition.current = false;
+      if (mounted.current) setTransitioning(remoteTransition.current);
+      notifyTransition('complete');
+    }
+  };
+  const startDemo = async () => {
+    if (transition.current || remoteTransition.current) throw new Error('An authentication transition is already in progress.');
+    transition.current = true; setTransitioning(true);
+    notifyTransition('begin');
+    try {
+      // The page may have been open for longer than its session lasts.
+      await refreshCsrf();
+      await apiRequest<void>('/v1/demo/start', { authRequest: true, method: 'POST' });
+      // From here on the browser belongs to the new sandbox.
+      clearIdentity();
+      setInitializing(true);
+      const requestLifetime = lifetime.current;
+      try {
+        await refreshCsrf();
+        const identity = await readUser();
+        if (requestLifetime === lifetime.current && mounted.current) restoreIdentity(identity);
+      } catch (error) {
+        if (requestLifetime === lifetime.current && mounted.current) setNotice(isUnavailable(error) ? 'unavailable' : 'unverified');
+        throw error;
+      } finally {
+        if (requestLifetime === lifetime.current && mounted.current) setInitializing(false);
+      }
     } finally {
       transition.current = false;
       if (mounted.current) setTransitioning(remoteTransition.current);
@@ -206,7 +240,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, refresh: () => revalidate(!currentUser.current), acceptInvitation }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, startDemo, refresh: () => revalidate(!currentUser.current), acceptInvitation }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

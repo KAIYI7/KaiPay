@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
 import { useLanguage } from '../../i18n/language';
 import { NavLink } from 'react-router-dom';
+import { isDemo, isDemoPath } from '../../config/demo';
 import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus, Plug, Undo2 } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
@@ -34,6 +35,8 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
     { label: t.layout.reconciliation, path: isAdmin ? '/admin/reconciliation' : '/reconciliation', icon: ListChecks },
   ];
 
+  const shown = (item: { path: string }) => !isDemo() || isDemoPath(item.path);
+
   return (
     <aside id="workspace-navigation" className={`${open ? 'flex' : 'hidden'} lg:flex w-full lg:w-60 bg-slate-900/95 border-b lg:border-b-0 lg:border-r border-slate-800 flex-col justify-between gap-6 p-4 shrink-0`}>
       <div className="space-y-6">
@@ -43,7 +46,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
             {isMerchant ? t.layout.merchantWorkspace : 'Operator diagnostics'}
           </div>
           <nav aria-label={t.layout.paymentNavigation} className="space-y-1">
-            {paymentCoreItems.map((item) => {
+            {paymentCoreItems.filter(shown).map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -72,7 +75,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
             {t.layout.accounting}
           </div>
           <nav aria-label={t.layout.accountingNavigation} className="space-y-1">
-            {financialCoreItems.map((item) => {
+            {financialCoreItems.filter(shown).map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink

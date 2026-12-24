@@ -956,6 +956,33 @@ export const en = {
       complete: 'Confirm that the details are complete.',
     },
   },
+  demo: {
+    strip: 'Demo · simulated payments · no real money',
+    title: 'Try KaiPay',
+    intro: 'KaiPay shows what happens behind a payment: authorization, capture, refund, and the ledger entries for captures and refunds. You get a made-up shop of your own, without an account, a name or an email address.',
+    steps: ['Pay a simulated order.', 'Follow the payment until it is captured.', 'Refund it, and look at the balanced ledger entries.'],
+    noticeTitle: 'This is a demo. No real money moves.',
+    notice: "KaiPay is a portfolio project that simulates payments. It isn't a bank or a payment service, and it isn't connected to any other product with this name. Don't enter real names, card numbers or bank details. Other visitors can't see your shop, and the demo is emptied every night.",
+    start: 'Try the demo',
+    starting: 'Preparing your shop...',
+    full: (minutes: number) => `All places in the demo are taken. Try again in about ${minutes} min.`,
+    tooMany: (minutes: number) => `Too many demo shops were started from your network. Try again in about ${minutes} min.`,
+    failed: 'KaiPay could not prepare a shop. Try again in a minute.',
+    notices: {
+      expired: 'Your demo shop has ended. That happens when you leave it, after 20 minutes without activity, and after two hours in any case. You can start a new one.',
+      unverified: 'KaiPay cannot be reached right now. Try again in a few seconds.',
+      unavailable: 'KaiPay cannot open a shop right now. Try again in a few seconds.',
+      logoutUnconfirmed: 'KaiPay could not confirm that you left. Your shop ends by itself after 20 minutes without activity.',
+    },
+    leave: 'Leave',
+    startOver: 'Start over',
+    startOverHelp: 'You get a new, empty shop. This one ends, and you cannot open it again.',
+    noPayments: 'Pay a simulated order, and it appears here.',
+    queried: (time: string) => `Queried at ${time}: payment and refunds re-read.`,
+    pollingStopped: 'Automatic updates stopped',
+    pollingStoppedHelp: 'The simulated bank has not answered yet. Use the Query button to check again.',
+    refundReasons: { returned: 'Item returned', cancelled: 'Order cancelled', duplicate: 'Paid twice by mistake' },
+  },
 };
 
 export type Messages = typeof en;
