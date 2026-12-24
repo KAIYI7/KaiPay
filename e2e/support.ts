@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
-import { test as base, expect, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 
 export { expect };
 
@@ -8,7 +8,14 @@ export interface Account { username: string; password: string }
 export interface MerchantAccount extends Account { merchantId: string; merchantName: string; customerId: string }
 
 /** A person with a browser of their own: own cookies, and an own address for KaiPay's limits. */
-export interface Person { context: BrowserContext; page: Page; follow: () => Promise<void> }
+export interface Person {
+  context: BrowserContext;
+  page: Page;
+  /** Starts the recording for a failed test. */
+  follow: () => Promise<void>;
+  /** The session as it was when the recording started, for requests that the pages don't make. See "send". */
+  session: () => APIRequestContext;
+}
 
 interface Fixtures {
   /** Opens a new browser for one more person. */
@@ -48,6 +55,19 @@ async function account(role: 'MERCHANT' | 'ADMIN', merchantId = ''): Promise<Acc
 }
 
 /**
+ * Sends a request that the pages don't make. Playwright writes the headers of an unanswered request into its message,
+ * and those of every request of a recorded browser into the recording. They hold the session cookie or the merchant's
+ * key, so the message is replaced, and "from" is never the browser's own "page.request".
+ */
+export async function send(from: APIRequestContext, method: 'GET' | 'POST' | 'PUT', path: string, options: { headers?: Record<string, string>; data?: object } = {}) {
+  try {
+    return await from.fetch(path, { ...options, method });
+  } catch {
+    throw new Error(`${method} ${path} got no answer.`);
+  }
+}
+
+/**
  * For steps with a password or a private link. Playwright writes the arguments of a failed step into its message, and
  * a picture and a description of the page into the results, so both are replaced.
  */
@@ -61,17 +81,15 @@ export async function withoutTraces(page: Page, what: string, steps: () => Promi
 }
 
 export const test = base.extend<Fixtures>({
-  person: async ({ browser }, use, info) => {
-    const people: { context: BrowserContext; following: boolean }[] = [];
+  person: async ({ baseURL, browser, playwright }, use, info) => {
+    const people: { context: BrowserContext; session?: APIRequestContext }[] = [];
     const requests: string[] = [];
     await use(async (options) => {
       const number = people.length + 1;
-      const context = await browser.newContext({
-        ...options,
-        // One of the 131,072 addresses that are reserved for tests between networks (RFC 2544)
-        extraHTTPHeaders: { 'X-Test-Visitor': `198.${randomInt(18, 20)}.${randomInt(256)}.${randomInt(256)}` },
-      });
-      const entry = { context, following: false };
+      // One of the 131,072 addresses that are reserved for tests between networks (RFC 2544)
+      const extraHTTPHeaders = { 'X-Test-Visitor': `198.${randomInt(18, 20)}.${randomInt(256)}.${randomInt(256)}` };
+      const context = await browser.newContext({ ...options, extraHTTPHeaders });
+      const entry: typeof people[number] = { context };
       people.push(entry);
       // Never the query or the part after #, which can be a private link.
       context.on('response', (response) => {
@@ -81,16 +99,21 @@ export const test = base.extend<Fixtures>({
       const page = await context.newPage();
       return {
         context, page,
-        // Pictures and steps, but neither requests nor page contents, which would hold the session cookie.
-        follow: async () => { entry.following = true; await context.tracing.start({ screenshots: true, snapshots: false }); },
+        follow: async () => {
+          // Copied before the recording starts, which would show the cookies.
+          entry.session = await playwright.request.newContext({ baseURL, extraHTTPHeaders, storageState: await context.storageState() });
+          // Pictures and steps, but neither the pages' requests nor their contents.
+          await context.tracing.start({ screenshots: true, snapshots: false });
+        },
+        session: () => entry.session!,
       };
     });
     const failed = info.status !== info.expectedStatus;
-    for (const [index, { context, following }] of people.entries()) {
-      if (following) await context.tracing.stop(failed ? { path: info.outputPath(`person-${index + 1}.zip`) } : undefined);
+    for (const [index, { context, session }] of people.entries()) {
+      if (session) await context.tracing.stop(failed ? { path: info.outputPath(`person-${index + 1}.zip`) } : undefined);
     }
     if (failed) await info.attach('requests', { body: requests.join('\n'), contentType: 'text/plain' });
-    await Promise.all(people.map(({ context }) => context.close()));
+    await Promise.all(people.flatMap(({ context, session }) => [context.close(), session?.dispose()]));
   },
   merchant: async ({}, use) => {
     await use(async () => {

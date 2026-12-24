@@ -1,13 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Page } from '@playwright/test';
-import { expect, signIn, test, withoutTraces } from '../../support';
+import { expect, send, signIn, test, withoutTraces, type Person } from '../../support';
 
 const returnAddress = 'http://127.0.0.1:28281/orders/done';
 
-/** A change that the signed-in user of this page could make with a button. */
-async function change<T>(page: Page, path: string, merchantId = '', data?: object): Promise<T> {
-  const { data: csrf } = await (await page.request.get('/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
-  const answer = await page.request.post(path, {
+/** A change that this signed-in person could make with a button. */
+async function change<T>({ session }: Person, path: string, merchantId = '', data?: object): Promise<T> {
+  const { data: csrf } = await (await send(session(), 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
+  const answer = await send(session(), 'POST', path, {
     headers: { [csrf.headerName]: csrf.token, ...(merchantId && { 'X-Merchant-Id': merchantId }) }, data,
   });
   if (!answer.ok()) throw new Error(`${path} answered ${answer.status()}`);
@@ -19,20 +18,20 @@ test("a payer opens the merchant's private link, pays once and goes back to the 
   const [shop, office, payer] = [await person(), await person(), await person()];
   await signIn(shop, account);
   await signIn(office, await administrator());
-  const request = await change<{ id: string }>(shop.page, '/v1/merchant-integration/return-url', account.merchantId, { url: returnAddress });
-  await change(office.page, `/v1/admin/return-urls/${request.id}/approve`);
+  const request = await change<{ id: string }>(shop, '/v1/merchant-integration/return-url', account.merchantId, { url: returnAddress });
+  await change(office, `/v1/admin/return-urls/${request.id}/approve`);
 
   // The merchant's server: no browser, no session, only its key.
   const reference = randomUUID();
   let link = '';
-  const { credential } = await change<{ credential: string }>(shop.page, '/v1/merchant-integration/keys', account.merchantId);
+  const { credential } = await change<{ credential: string }>(shop, '/v1/merchant-integration/keys', account.merchantId);
   const server = await playwright.request.newContext({ extraHTTPHeaders: { Authorization: `Bearer ${credential}` } });
   const payment = async () => {
-    const answer = await server.get(`/v1/integrations/payments/${reference}`);
+    const answer = await send(server, 'GET', `/v1/integrations/payments/${reference}`);
     return answer.ok() ? (await answer.json() as { data: { status: string } }).data.status : answer.status();
   };
   await withoutTraces(shop.page, 'Asking for a payment link', async () => {
-    const answer = await server.put(`/v1/integrations/checkouts/${reference}`, { data: { amountCents: 4800, currency: 'MYR' } });
+    const answer = await send(server, 'PUT', `/v1/integrations/checkouts/${reference}`, { data: { amountCents: 4800, currency: 'MYR' } });
     link = (await answer.json() as { data: { checkoutUrl: string } }).data.checkoutUrl;
   });
 

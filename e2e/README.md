@@ -45,7 +45,11 @@ On Windows, use `.\mvnw.cmd` instead of `sh ./mvnw`. On Linux, `npm run browsers
 
 `results/` has a picture of each page, the requests with their status, the logs of the containers, and a recording for each person. Open one with `npx playwright show-trace results/accounts/tests/<test>/person-1.zip`. CI keeps this folder for seven days.
 
-The recordings hold no page contents, requests or cookies, and start after the sign-in. Keep it so: run every step with a password or a private link inside `withoutTraces`, and don't switch on Playwright's own `trace` option for a run whose results you share.
+The results hold no passwords, cookies, keys or private links. Keep it so:
+
+- Run every step with a password or a private link inside `withoutTraces`. The recordings start after the sign-in.
+- Send the tests' own requests with `send`, never with `page.request`, and compare the status instead of using `toBeOK`. Playwright writes the headers of those requests into its recordings and messages.
+- Don't switch on Playwright's own `trace` option for a run whose results you share.
 
 ## What they don't show
 
