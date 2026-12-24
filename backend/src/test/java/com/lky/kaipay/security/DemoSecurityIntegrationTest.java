@@ -112,6 +112,8 @@ class DemoSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
         JsonNode identity = data(me);
         assertThat(identity.path("id").asText()).isEqualTo(accountA.id().toString());
         assertThat(identity.path("merchants").get(0).path("id").asText()).isEqualTo(merchantA.getId().toString());
+        // Only the customer a merchant was created with is named here, not the other customers it has.
+        assertThat(identity.path("merchants").get(0).get("customer").isNull()).isTrue();
         assertThat(me.getBody()).doesNotContain(accountA.password(), "password", "credentialVersion", "passwordHash");
         var stored = (SecurityContext) session(browser).getSession().getAttribute("SPRING_SECURITY_CONTEXT");
         assertThat(((DemoPrincipal) stored.getAuthentication().getPrincipal()).password()).isNull();

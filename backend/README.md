@@ -116,7 +116,7 @@ deactivate --merchant <uuid> --from <ACTIVE|SUSPENDED> --operator <name> --reaso
 revoke-keys --merchant <uuid> --operator <name> --reason <CODE>
 ```
 
-`create` adds an `ACTIVE` merchant and one synthetic customer, then prints both UUIDs. The first payment needs the customer UUID and no page shows it before then, so keep the output. To give the merchant a browser account, provision one with the account CLI above; that CLI cannot add a merchant to an existing account.
+`create` adds an `ACTIVE` merchant and one synthetic customer, then prints both UUIDs. The payment pages select this customer. A script needs its UUID, which `GET /v1/auth/me` also returns to the merchant's users. To give the merchant a browser account, provision one with the account CLI above; that CLI cannot add a merchant to an existing account.
 
 | Status | Meaning | Can become |
 | --- | --- | --- |
@@ -200,7 +200,7 @@ Rules:
 - `request-changes` takes `LEGAL_NAME_UNCLEAR`, `REGISTRATION_NUMBER_INCORRECT` or `BUSINESS_DETAILS_UNCLEAR`. `reject` takes `REGISTRATION_NOT_VERIFIED`, `BUSINESS_NOT_SUPPORTED` or `DUPLICATE_APPLICATION`.
 - An approval is refused with 409 when the applicant's account is disabled, when `kaipay.onboarding.max-active-merchants` (default 25) `ACTIVE` merchants exist, or when another change to merchants keeps it waiting for more than 5 seconds. The merchant command above is not limited.
 
-Approval creates the `ACTIVE` merchant, its synthetic customer, its first status event and the applicant's membership in one transaction, so a failure leaves none of them. The applicant can use the merchant at once, without signing in again. Their view of the application then shows `merchantId` and `customerId`, which the first payment needs.
+Approval creates the `ACTIVE` merchant, its synthetic customer, its first status event and the applicant's membership in one transaction, so a failure leaves none of them. The applicant can use the merchant at once, without signing in again. Their view of the application then shows `merchantId` and `customerId`, which a payment request needs.
 
 Applicants see only their own applications: the status, the reason for a rejection or a request for changes, and the times. They don't see the registry check result, an override or who reviewed. Administrators see everything, including other merchants with the same name.
 
@@ -226,7 +226,7 @@ An administrator invites a person, who then chooses their own password. The acco
 
 1. GET `/v1/auth/csrf` with session credentials. Its `data` contains the masked `token` and `headerName` (`X-CSRF-TOKEN`). Keep the token in memory.
 2. POST `/v1/auth/login` using `application/x-www-form-urlencoded` fields `username` and `password`, the returned CSRF header, and session credentials. Successful login returns 204 and changes the session ID.
-3. Fetch a fresh CSRF token after login. GET `/v1/auth/me` returns `data: {id, username, roles, merchants: [{id, name}]}`. Only server-provided merchant memberships may be selected.
+3. Fetch a fresh CSRF token after login. GET `/v1/auth/me` returns `data: {id, username, roles, merchants: [{id, name, customer}]}`. `customer` is the `{id, name}` of the synthetic customer created with the merchant, or null if there is none, as for the seeded merchants. Only server-provided merchant memberships may be selected.
 4. Business calls send the selected `X-Merchant-Id` as requested context; [merchant applications](#merchant-applications) belong to the user and need none. Every mutation also sends the current CSRF header. The server independently checks membership and resource ownership before financial work or idempotent replies.
 5. POST `/v1/auth/logout` with CSRF and session credentials. It returns 204 and invalidates the session. Clear identity-scoped frontend state and fetch a new CSRF token before a subsequent login.
 

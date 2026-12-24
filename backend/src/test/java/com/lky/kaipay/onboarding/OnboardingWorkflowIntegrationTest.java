@@ -85,14 +85,16 @@ class OnboardingWorkflowIntegrationTest extends AbstractOnboardingIntegrationTes
                 "2 SUBMITTED>IN_REVIEW null null " + firstAdmin.id(), "3 IN_REVIEW>PENDING_APPROVAL null null " + firstAdmin.id(),
                 "4 PENDING_APPROVAL>APPROVED null null " + secondAdmin.id());
 
-        // The applicant's existing session can use the merchant at once, with the customer ID from the application.
+        // The applicant's existing session can use the merchant at once, with the customer that comes with it.
         JsonNode own = data(get(OWN + "/" + pending.id(), applicant));
         assertThat(own.path("merchantId").asText()).isEqualTo(merchant);
         assertThat(memberships(applicant)).singleElement().satisfies(membership -> {
             assertThat(membership.path("id").asText()).isEqualTo(merchant);
             assertThat(membership.path("name").asText()).isEqualTo(NAME);
+            assertThat(membership.path("customer").path("name").asText()).isEqualTo("Demo Customer");
         });
-        String customer = own.path("customerId").asText();
+        String customer = memberships(applicant).get(0).path("customer").path("id").asText();
+        assertThat(customer).isEqualTo(own.path("customerId").asText());
         assertThat(pay(applicant, merchant, customer).getStatusCode().value()).isEqualTo(201);
 
         // Nobody else gained access, the administrators included.
@@ -247,6 +249,11 @@ class OnboardingWorkflowIntegrationTest extends AbstractOnboardingIntegrationTes
         // Someone who already has a merchant applies for another business.
         data(decide("approve", recommended(applicant, MATCHING), null, secondAdmin));
         assertThat(memberships(applicant)).hasSize(2);
+        // Both customers have the same address. Each merchant comes with its own.
+        for (JsonNode merchant : memberships(applicant)) {
+            assertThat(pay(applicant, merchant.path("id").asText(), merchant.path("customer").path("id").asText())
+                    .getStatusCode().value()).isEqualTo(201);
+        }
         assertThat(data(get(OWN, applicant)).path("totalElements").asInt()).isEqualTo(4);
     }
 

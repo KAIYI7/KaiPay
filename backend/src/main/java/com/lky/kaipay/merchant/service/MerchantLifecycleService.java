@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public class MerchantLifecycleService {
 
     /** A merchant needs a customer before it can take a payment. Unique per merchant, so one address serves all. */
-    static final String DEFAULT_CUSTOMER_EMAIL = "demo-customer@example.invalid";
+    public static final String DEFAULT_CUSTOMER_EMAIL = "demo-customer@example.invalid";
     private static final String DEFAULT_CUSTOMER_NAME = "Demo Customer";
     private static final int MAX_NAME_LENGTH = 100;
 
