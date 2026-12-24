@@ -126,6 +126,7 @@ Let an uptime service look for the word `NO-ALARM` at `https://<your host name>/
 
 - nginx writes no log of requests. KaiPay's and the tunnel's logs are small and hold no addresses.
 - nginx and KaiPay keep visitors' addresses in memory only, to count their limits. Cloudflare sees them too.
+- The pages tell Cloudflare not to change them (`no-transform`), so it adds no script for its Web Analytics.
 - There is no backup. The passwords in `/var/lib/kaipay-demo/secrets` are made on the server and are used only between the containers. The tunnel token can be replaced in the Cloudflare dashboard.
 - If your provider copies the disk, such a copy can hold a day's made-up data for longer.
 

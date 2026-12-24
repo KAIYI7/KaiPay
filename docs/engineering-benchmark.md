@@ -26,4 +26,4 @@ PostgreSQL uniqueness and row locking remain the durable coordination mechanisms
 
 Consult the [architecture reality check](architecture-reality-check.md) and [failure handling](failure-handling-and-retries.md) for implementation/test links. [Authorization reconciliation](reconciliation.md) assesses retained simulator outcomes against payment authorization evidence; [internal accounting audit](internal-accounting-audit.md) examines retained capture/refund/journal structure through an operator CLI. Matching records do not establish bank acceptance, clearing, settlement or correct fee allocation.
 
-The application has a supervised local demonstration. Hosting remains postponed and external webhook delivery remains disabled. The tests and local demonstration are bounded evidence, not production scale measurements or external security certification.
+The application has a supervised local demonstration and a [public demo](https://kaipay.kybuilds.com) on a single computer. External webhook delivery remains disabled. The tests and both demonstrations are bounded evidence, not production scale measurements or external security certification.
