@@ -94,7 +94,22 @@ Sign-in is refused because its limit slows down password guessing. An API key an
 
 ### The address of a client
 
-Behind a proxy every request comes from the proxy, and all users would share one budget for signing in. `TRUSTED_PROXY` (`kaipay.security.trusted-proxy`) names the one exact IP address whose `X-KaiPay-Client-Address` header KaiPay believes, only for these limits. The proxy must replace that header with the address it sees, for example `proxy_set_header X-KaiPay-Client-Address $remote_addr;` in nginx, and clients must not reach KaiPay without it. The header is ignored from every other sender. If the trusted proxy sends none, several or anything but one IP address, the attempt is refused.
+Behind a proxy every request comes from the proxy, and all users would share one budget for signing in. `TRUSTED_PROXY` (`kaipay.security.trusted-proxy`) names the one exact IP address whose `X-KaiPay-Client-Address` header KaiPay believes, only for these limits and those of the [demo mode](#public-demo-mode). The proxy must replace that header with the address it sees, for example `proxy_set_header X-KaiPay-Client-Address $remote_addr;` in nginx, and clients must not reach KaiPay without it. The header is ignored from every other sender. If the trusted proxy sends none, several or anything but one IP address, the attempt is refused.
+
+## Public demo mode
+
+`PUBLIC_DEMO=true` (`kaipay.demo.enabled`) turns an installation into a demo that strangers can try without an account. It is off by default, and then nothing of it exists: its address is refused like any unknown one. Never switch it on where anything but made-up data is stored.
+
+- **A sandbox for each visitor.** `POST /v1/demo/start`, with a CSRF token, creates a merchant with a made-up name, its synthetic customer and one user, and signs the visitor in with a new session. It asks for nothing. The user has no usable password, so the session is the only way in. The ordinary access checks keep visitors apart.
+- **Everything else is closed.** [One filter](../backend/src/main/java/com/lky/kaipay/security/DemoModeFilter.java), before anything reads the request, lets through payments, captures, refunds, the ledger, the session and the start. Password sign-in, invitations, applications, keys, webhooks, payouts and every administrator route get a 403, whatever accounts the database has. A request body may have at most 2 KB.
+- **Limits.** 60 sandboxes at the same time and 3 for each visitor. 600 starts an hour and 5 for each visitor. 50 payments, captures and refunds in each sandbox, refused and repeated ones included. There is no limit for a day, because one person could use it up for everybody. The settings are under `kaipay.demo`.
+- **The end of a sandbox.** It ends after 20 minutes without a request (`SESSION_IDLE_TIMEOUT`), after two hours in any case, or when its visitor signs out or starts a new one. Then its place is free. Closing the browser tab doesn't end it.
+- **One visitor** is one IPv4 address or one IPv6 network of 64 bits. People who share an address share the limits. Behind a proxy, `TRUSTED_PROXY` is needed, or all visitors count as one.
+- **What it can't prevent.** Someone with many addresses can take all places for as long as they keep trying. Twenty are enough, and one home connection can have 256 IPv6 networks of 64 bits.
+- **What the operator must add.** KaiPay doesn't limit reading or asking for CSRF tokens, and each token without a session creates one, which lasts two minutes. So the proxy must limit the requests of each address. KaiPay deletes no data, and the limits allow up to 30,000 payments, captures and refunds an hour. So watch the disk, and empty the database regularly.
+- **It runs alone.** KaiPay refuses to start if the demo mode is combined with API keys, payer links, webhooks or shared state. The limits count in one process, and a restart ends all sandboxes.
+
+[Tests](../backend/src/test/java/com/lky/kaipay/security/DemoModeIntegrationTest.java) cover the demo mode, and [others](../backend/src/test/java/com/lky/kaipay/security/DemoModeOffIntegrationTest.java) check that an ordinary installation has none of it.
 
 ## Callback addresses
 

@@ -11,10 +11,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.web.filter.CorsFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -55,7 +57,10 @@ public class SecurityConfiguration {
     }
     @Bean public SecurityFilterChain securityFilterChain(HttpSecurity http, DemoIdentityStore identities,
                                                         ObjectMapper mapper, LoginAdmission admission,
-                                                        ClientAddress address) throws Exception {
+                                                        ClientAddress address,
+                                                        ObjectProvider<DemoSandboxes> demo) throws Exception {
+        // Only on the public demo server. Everywhere else its route is refused like any unknown one.
+        DemoSandboxes sandboxes = demo.getIfAvailable();
         http.cors(cors -> {})
             .csrf(csrf -> csrf.csrfTokenRepository(new HttpSessionCsrfTokenRepository())
                     .csrfTokenRequestHandler(new XorCsrfTokenRequestAttributeHandler()))
@@ -64,6 +69,7 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.POST, "/v1/auth/login", "/v1/auth/logout").permitAll()
                     // Anonymous on purpose: the person has no account yet. InvitationFormFilter owns its format.
                     .requestMatchers(HttpMethod.POST, InvitationFormFilter.PATH).permitAll()
+                    .requestMatchers(HttpMethod.POST, DemoModeFilter.START).access((user, request) -> new AuthorizationDecision(sandboxes != null))
                     .requestMatchers(HttpMethod.GET, "/v1/auth/me").authenticated()
                     .requestMatchers(HttpMethod.GET, "/v1/events/dlt", "/v1/events/outbox").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.GET, "/v1/ledger/journals", "/v1/ledger/journals/*").hasAnyRole("MERCHANT", "ADMIN")
@@ -153,6 +159,13 @@ public class SecurityConfiguration {
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new LoginAdmissionFilter(admission, address, mapper), UsernamePasswordAuthenticationFilter.class);
+        if (sandboxes != null) {
+            http.addFilterAfter(new DemoModeFilter(mapper), CorsFilter.class);
+            http.addFilterAfter(new DemoSandboxFilter(sandboxes, mapper), CsrfFilter.class);
+            http.logout(logout -> logout.addLogoutHandler((request, response, authentication) -> {
+                if (authentication != null && authentication.getPrincipal() instanceof DemoPrincipal visitor) sandboxes.end(visitor.id());
+            }));
+        }
         return http.build();
     }
     private static boolean authenticated() {

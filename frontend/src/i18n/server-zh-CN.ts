@@ -84,6 +84,10 @@ export const serverZhCN = {
     RETURN_URL_NOT_OPEN: '此请求已不再等待批准。',
     RETURN_URL_NOT_APPROVED: '此地址已不再是获批准的返回地址。',
 
+    DEMO_FULL: '演示的名额已满。请稍后再试。',
+    DEMO_VISITOR_LIMIT: '您的网络启动的沙箱过多。请稍后再试。',
+    DEMO_ACTIONS_USED_UP: '此沙箱的支付、请款和退款次数已用完。请重新开始以获取新的沙箱。',
+
     APPLICATION_ALREADY_OPEN: '您已有一份未完成的申请。',
     APPLICATION_NOT_FOUND: '找不到申请。',
     APPLICATION_CHANGED: '此申请已发生变化。请查看当前状态后再试。',

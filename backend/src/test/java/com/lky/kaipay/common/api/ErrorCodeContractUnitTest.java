@@ -38,6 +38,7 @@ class ErrorCodeContractUnitTest {
             Map.entry(ErrorCode.INTERNAL_ERROR, 500), Map.entry(ErrorCode.TEMPORARILY_UNAVAILABLE, 503),
             Map.entry(ErrorCode.INVALID_FORM, 400),
             Map.entry(ErrorCode.UNSUPPORTED_FORM_TYPE, 415), Map.entry(ErrorCode.CONCURRENT_REQUEST, 409),
+            Map.entry(ErrorCode.DEMO_FULL, 429), Map.entry(ErrorCode.DEMO_VISITOR_LIMIT, 429), Map.entry(ErrorCode.DEMO_ACTIONS_USED_UP, 422),
             Map.entry(ErrorCode.INVALID_JOURNAL, 400), Map.entry(ErrorCode.UNBALANCED_JOURNAL, 422));
 
     @Test

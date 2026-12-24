@@ -126,8 +126,22 @@ kaipay:
     secret-directory: ${WEBHOOK_SECRET_DIRECTORY:}
   security:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
-    # The one IP address whose X-KaiPay-Client-Address header names the client, for the sign-in, API and payer limits only.
+    # The one IP address whose X-KaiPay-Client-Address header names the client, for the sign-in, API, payer and demo limits only.
     trusted-proxy: ${TRUSTED_PROXY:}
+  demo:
+    # Only for the public demo server: anyone gets their own sandbox without an account, and everything a visitor does not
+    # need is closed, password sign-in included. Refused together with keys, webhooks, payer links or shared state.
+    enabled: ${PUBLIC_DEMO:false}
+    # Sandboxes in use at the same time, in all and for one visitor. One IPv6 /64 network counts as one visitor.
+    active: 60
+    active-per-visitor: 3
+    starts-per-hour: 5
+    # Bounds how fast the database can grow. KaiPay deletes nothing. Keep it well above "active", or it becomes a way to close the demo.
+    starts-per-hour-in-total: 600
+    # Payments, captures and refunds in one sandbox, refused and repeated ones included
+    actions: 50
+    # A sandbox ends after this time, or earlier with its idle session.
+    lifetime: 2h
   shared-state:
     # "redis" shares sessions and limits between instances. "none" keeps them in this process and opens no connection.
     mode: ${SHARED_STATE:none}
