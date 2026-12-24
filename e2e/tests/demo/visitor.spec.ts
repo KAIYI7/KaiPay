@@ -55,11 +55,13 @@ test('a visitor of the public demo pays, refunds and sees the ledger, and a seco
 
 test('the public demo works on a phone', { tag: '@every-browser' }, async ({ browserName, person }) => {
   // Playwright can't make Firefox a phone, only a small window with touch.
-  const visitor = await person({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: browserName !== 'firefox' });
+  const phone = { width: 390, height: 844 };
+  const visitor = await person({ viewport: phone, hasTouch: true, isMobile: browserName !== 'firefox' });
   const { page } = visitor;
+  // Not compared with the window's width, because Chromium makes a phone's window as wide as the page.
   const fits = async () => {
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: 'The page is wider than the phone' })
-      .toBeLessThanOrEqual(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: 'The page is wider than the phone' })
+      .toBeLessThanOrEqual(phone.width);
   };
   await start(visitor);
   await fits();
