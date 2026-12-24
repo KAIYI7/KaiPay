@@ -1,5 +1,9 @@
 package com.lky.kaipay.common.api;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.customer.domain.Customer;
@@ -10,14 +14,12 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -42,11 +44,12 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A caller's mistake or a lost race gets an answer that says so: not a 500, and no ERROR line in the log. */
-@ExtendWith(OutputCaptureExtension.class)
 class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
 
     private static final String KEY_TAKEN = "This idempotency key is already taken: the request that used it first is still running "
             + "or has completed. Look for its result before you use a new key.";
+
+    private static final Logger ROOT = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
 
     @Autowired private TestRestTemplate http;
     @Autowired private ObjectMapper mapper;
@@ -54,6 +57,13 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactions;
 
+    /** What the threads that answer requests log. Not read from the console: another test class may have switched that off. */
+    private final ListAppender<ILoggingEvent> requestLog = new ListAppender<>() {
+        @Override
+        protected void append(ILoggingEvent event) {
+            if (Thread.currentThread().getName().contains("-exec-")) super.append(event);
+        }
+    };
     private Merchant merchant;
     private Customer customer;
     private HttpHeaders browser;
@@ -65,6 +75,8 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
                 .email(UUID.randomUUID() + "@example.com").fullName("Request Errors").build());
         browser = security().merchantHeaders(merchant.getId());
         browser.setContentType(MediaType.APPLICATION_JSON);
+        requestLog.start();
+        ROOT.addAppender(requestLog);
     }
 
     /** Deliveries reference refunds, so they go first. */
@@ -76,9 +88,9 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
     }
 
     @AfterEach
-    void nothingWasLoggedAsAFailure(CapturedOutput output) {
-        // Only the threads that answer requests, because background work has its own reasons to log an error.
-        assertThat(output.getAll()).contains("-exec-").doesNotContainPattern("ERROR \\[traceId=[^\\n]*-exec-");
+    void noRequestLoggedAnError() {
+        ROOT.detachAppender(requestLog);
+        assertThat(requestLog.list).isNotEmpty().noneMatch(event -> event.getLevel() == Level.ERROR);
     }
 
     /** With an endpoint, the webhook intent writes the capture; without one, the commit does. They fail differently. */
