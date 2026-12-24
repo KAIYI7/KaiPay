@@ -96,8 +96,9 @@ services:
       SPRING_PROFILES_ACTIVE: local
       TRUSTED_PROXY: 127.0.0.1
 
-  # The public demo, as deploy/compose.yaml runs it: the same nginx files, addresses and settings. Only Cloudflare is
-  # missing. "tunnel" does its part: it ends HTTPS and names the visitor.
+  # The public demo with the nginx files, addresses and application settings of deploy/, but without that server's
+  # restrictions (users, read-only files, closed networks) and without Cloudflare. "tunnel" does Cloudflare's part: it
+  # ends HTTPS and names the visitor.
   certificate:
     image: *java
     profiles: [demo]

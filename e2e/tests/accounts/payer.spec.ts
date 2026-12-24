@@ -4,9 +4,9 @@ import { expect, send, signIn, test, withoutTraces, type Person } from '../../su
 const returnAddress = 'http://127.0.0.1:28281/orders/done';
 
 /** A change that this signed-in person could make with a button. */
-async function change<T>({ session }: Person, path: string, merchantId = '', data?: object): Promise<T> {
-  const { data: csrf } = await (await send(session(), 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
-  const answer = await send(session(), 'POST', path, {
+async function change<T>({ page }: Person, path: string, merchantId = '', data?: object): Promise<T> {
+  const { data: csrf } = await (await send(page.request, 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
+  const answer = await send(page.request, 'POST', path, {
     headers: { [csrf.headerName]: csrf.token, ...(merchantId && { 'X-Merchant-Id': merchantId }) }, data,
   });
   if (!answer.ok()) throw new Error(`${path} answered ${answer.status()}`);
@@ -35,12 +35,12 @@ test("a payer opens the merchant's private link, pays once and goes back to the 
     link = (await answer.json() as { data: { checkoutUrl: string } }).data.checkoutUrl;
   });
 
+  // No recording for the payer, because it would show the address of the page, and that is the private link.
   const { page } = payer;
   await withoutTraces(page, 'Opening the payment link', async () => {
     await page.goto(link);
     await expect(page.getByRole('heading', { name: account.merchantName })).toBeVisible();
   });
-  await payer.follow();
   await expect(page.getByText('RM 48.00', { exact: true })).toBeVisible();
   const back = page.getByRole('link', { name: `Back to ${account.merchantName}` });
   await expect(back).toBeVisible();
@@ -53,9 +53,10 @@ test("a payer opens the merchant's private link, pays once and goes back to the 
   await back.click();
   await expect(page.getByRole('heading', { name: "The merchant's own shop" })).toBeVisible();
   await expect(page).toHaveURL(`${returnAddress}?reference=${reference}`);
-  // Back on KaiPay's page, the payer finds the result and nothing to pay again.
-  await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Simulated payment approved.' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Pay / })).toHaveCount(0);
+  await withoutTraces(page, 'Going back to the payment page, to find the result and nothing to pay again,', async () => {
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Simulated payment approved.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Pay / })).toHaveCount(0);
+  });
   await server.dispose();
 });

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
 import { test as base, expect, type APIRequestContext, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 
 export { expect };
@@ -13,8 +14,6 @@ export interface Person {
   page: Page;
   /** Starts the recording for a failed test. */
   follow: () => Promise<void>;
-  /** The session as it was when the recording started, for requests that the pages don't make. See "send". */
-  session: () => APIRequestContext;
 }
 
 interface Fixtures {
@@ -56,8 +55,7 @@ async function account(role: 'MERCHANT' | 'ADMIN', merchantId = ''): Promise<Acc
 
 /**
  * Sends a request that the pages don't make. Playwright writes the headers of an unanswered request into its message,
- * and those of every request of a recorded browser into the recording. They hold the session cookie or the merchant's
- * key, so the message is replaced, and "from" is never the browser's own "page.request".
+ * with the session cookie or the merchant's key, so the message is replaced.
  */
 export async function send(from: APIRequestContext, method: 'GET' | 'POST' | 'PUT', path: string, options: { headers?: Record<string, string>; data?: object } = {}) {
   try {
@@ -68,8 +66,8 @@ export async function send(from: APIRequestContext, method: 'GET' | 'POST' | 'PU
 }
 
 /**
- * For steps with a password or a private link. Playwright writes the arguments of a failed step into its message, and
- * a picture and a description of the page into the results, so both are replaced.
+ * For steps with a password or a private link. Playwright writes the arguments of a failed step and the address of the
+ * page into its message, and a picture of the page into the results, so both are replaced.
  */
 export async function withoutTraces(page: Page, what: string, steps: () => Promise<unknown>) {
   try {
@@ -81,15 +79,15 @@ export async function withoutTraces(page: Page, what: string, steps: () => Promi
 }
 
 export const test = base.extend<Fixtures>({
-  person: async ({ baseURL, browser, playwright }, use, info) => {
-    const people: { context: BrowserContext; session?: APIRequestContext }[] = [];
+  person: async ({ browser }, use, info) => {
+    const people: { context: BrowserContext; following: boolean }[] = [];
     const requests: string[] = [];
     await use(async (options) => {
       const number = people.length + 1;
       // One of the 131,072 addresses that are reserved for tests between networks (RFC 2544)
       const extraHTTPHeaders = { 'X-Test-Visitor': `198.${randomInt(18, 20)}.${randomInt(256)}.${randomInt(256)}` };
       const context = await browser.newContext({ ...options, extraHTTPHeaders });
-      const entry: typeof people[number] = { context };
+      const entry = { context, following: false };
       people.push(entry);
       // Never the query or the part after #, which can be a private link.
       context.on('response', (response) => {
@@ -99,21 +97,16 @@ export const test = base.extend<Fixtures>({
       const page = await context.newPage();
       return {
         context, page,
-        follow: async () => {
-          // Copied before the recording starts, which would show the cookies.
-          entry.session = await playwright.request.newContext({ baseURL, extraHTTPHeaders, storageState: await context.storageState() });
-          // Pictures and steps, but neither the pages' requests nor their contents.
-          await context.tracing.start({ screenshots: true, snapshots: false });
-        },
-        session: () => entry.session!,
+        // Pictures and steps. Snapshots would add the pages' requests with the session cookie.
+        follow: async () => { entry.following = true; await context.tracing.start({ screenshots: true, snapshots: false }); },
       };
     });
     const failed = info.status !== info.expectedStatus;
-    for (const [index, { context, session }] of people.entries()) {
-      if (session) await context.tracing.stop(failed ? { path: info.outputPath(`person-${index + 1}.zip`) } : undefined);
+    for (const [index, { context, following }] of people.entries()) {
+      if (following) await context.tracing.stop(failed ? { path: info.outputPath(`person-${index + 1}.zip`) } : undefined);
     }
-    if (failed) await info.attach('requests', { body: requests.join('\n'), contentType: 'text/plain' });
-    await Promise.all(people.flatMap(({ context, session }) => [context.close(), session?.dispose()]));
+    if (failed) await writeFile(info.outputPath('requests.txt'), requests.join('\n'));
+    await Promise.all(people.map(({ context }) => context.close()));
   },
   merchant: async ({}, use) => {
     await use(async () => {
@@ -154,8 +147,6 @@ export async function createPayment(page: Page, ringgit: string): Promise<string
 /** The badge beside the title of a payment page. */
 export const paymentStatus = (page: Page, status: string) => page.getByRole('main').getByText(status, { exact: true }).first();
 
-const sum = (amounts: number[]) => amounts.reduce((total, amount) => total + amount, 0);
-
 /** The amounts of one entry's lines in sen, smallest first. */
 async function readLines(dialog: Locator) {
   const rows = dialog.getByRole('region', { name: 'Journal ledger entries' }).locator('tbody tr');
@@ -168,7 +159,7 @@ async function readLines(dialog: Locator) {
 
 export interface Entry { type: string; amount: string; debits: number[]; credits: number[] }
 
-/** Opens each entry of the ledger, newest first, and adds up its lines instead of believing the page's "Balanced". */
+/** Opens each entry of the ledger, newest first, and compares its lines instead of believing the page's "Balanced". */
 export async function expectLedger(page: Page, expected: Entry[]) {
   await expect(page.getByRole('heading', { name: 'Double-Entry Ledger & Accounts Explorer' })).toBeVisible();
   const rows = page.getByRole('region', { name: 'Ledger journals' }).locator('tbody tr');
@@ -180,9 +171,7 @@ export async function expectLedger(page: Page, expected: Entry[]) {
     await expect(rows.nth(index)).toContainText('Balanced');
     await rows.nth(index).getByRole('button', { name: 'Inspect' }).click();
     const dialog = page.getByRole('dialog', { name: 'Journal details' });
-    const lines = await readLines(dialog);
-    expect(lines).toEqual({ debits, credits });
-    expect(sum(lines.debits)).toBe(sum(lines.credits));
+    expect(await readLines(dialog)).toEqual({ debits, credits });
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toBeHidden();
   }

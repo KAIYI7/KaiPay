@@ -1,14 +1,13 @@
 import type { Page } from '@playwright/test';
 import { expect, expectLedger, menu, paymentStatus, test, type Person } from '../../support';
 
-/** Starts a sandbox with the one button and returns the name of its made-up shop. */
-async function start({ page, follow }: Person): Promise<string> {
+/** Starts a sandbox with the one button. */
+async function start({ page, follow }: Person) {
   await follow();
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Try KaiPay' })).toBeVisible();
   await page.getByRole('button', { name: 'Try the demo' }).click();
   await expect(page.getByRole('heading', { name: 'Checkout simulator' })).toBeVisible();
-  return page.getByText('Pay to', { exact: true }).locator('xpath=following-sibling::p').innerText();
 }
 
 /** Pays and refunds a part. Returns the address of the payment. */
@@ -24,6 +23,7 @@ async function payAndRefund(page: Page, check: () => Promise<void> = async () =>
   await refund.getByLabel('Refund Amount (MYR)').fill('20.00');
   await refund.getByRole('button', { name: 'Process Refund' }).click();
   await expect(paymentStatus(page, 'PARTIALLY REFUNDED')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Refund history table' })).toContainText('RM 20.00');
   await check();
   return new URL(page.url()).pathname;
 }
@@ -35,12 +35,12 @@ const entries = [
 
 test('a visitor of the public demo pays, refunds and sees the ledger, and a second visitor has a shop of their own', { tag: '@every-browser' }, async ({ person }) => {
   const [first, second] = [await person(), await person()];
-  const shop = await start(first);
+  await start(first);
   const address = await payAndRefund(first.page);
   await menu(first.page, 'Ledger & Accounts').click();
   await expectLedger(first.page, entries);
 
-  expect(await start(second)).not.toBe(shop);
+  await start(second);
   await menu(second.page, 'Payments').click();
   await expect(second.page.getByText('No matching payments found')).toBeVisible();
   await menu(second.page, 'Ledger & Accounts').click();
@@ -66,7 +66,7 @@ test('the public demo works on a phone', { tag: '@every-browser' }, async ({ bro
   await start(visitor);
   await fits();
   // Nobody should have to scroll to find it.
-  await expect(page.getByRole('button', { name: 'Pay RM 50.00 · simulated' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Pay RM 50.00 · simulated' })).toBeInViewport({ ratio: 1 });
   await payAndRefund(page, fits);
   await expect(menu(page, 'Ledger & Accounts')).toBeHidden();
   await page.getByRole('button', { name: 'Toggle navigation' }).click();

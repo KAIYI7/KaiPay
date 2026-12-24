@@ -16,7 +16,7 @@ test("a merchant can't see another merchant's payment, not even with its address
 
   // The pages hide it, and KaiPay itself refuses it: for the stranger's own merchant and in the owner's name.
   const read = (from: typeof owner, merchantId: string) =>
-    send(from.session(), 'GET', `/v1/payments/${payment}`, { headers: { 'X-Merchant-Id': merchantId } });
+    send(from.page.request, 'GET', `/v1/payments/${payment}`, { headers: { 'X-Merchant-Id': merchantId } });
   expect((await read(stranger, second.merchantId)).status()).toBe(404);
   expect((await read(stranger, first.merchantId)).status()).toBe(403);
   expect((await read(owner, first.merchantId)).status()).toBe(200);
@@ -48,10 +48,10 @@ test("an administrator sees the diagnostics and can't act as a merchant", async 
     await page.goto(address);
     await expect(page.getByText('You do not have permission to view this page.')).toBeVisible();
   }
-  const { data: csrf } = await (await send(office.session(), 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
+  const { data: csrf } = await (await send(page.request, 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
   const headers = { 'X-Merchant-Id': shopAccount.merchantId, [csrf.headerName]: csrf.token };
-  expect((await send(office.session(), 'GET', `/v1/payments/${payment}`, { headers })).status()).toBe(403);
-  const attempt = await send(office.session(), 'POST', '/v1/payments', {
+  expect((await send(page.request, 'GET', `/v1/payments/${payment}`, { headers })).status()).toBe(403);
+  const attempt = await send(page.request, 'POST', '/v1/payments', {
     headers: { ...headers, 'Idempotency-Key': `browser-test-${payment}` },
     data: { amountCents: 5000, currency: 'MYR', customerId: shopAccount.customerId },
   });

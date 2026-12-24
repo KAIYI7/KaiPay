@@ -12,6 +12,8 @@ const project = 'kaipay-e2e';
 const installations = ['accounts', 'demo'];
 process.chdir(here);
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(here, '.browsers');
+// No text copy of the page beside a failed test: it would hold a password that is still in the form.
+process.env.PLAYWRIGHT_NO_COPY_PROMPT = '1';
 // After Ctrl+C the running command ends, and the stack is still removed.
 let interrupted = false;
 process.on('SIGINT', () => { interrupted = true; });
@@ -24,7 +26,7 @@ function run(command, args, options = {}) {
 function must(command, args, options) {
   if (run(command, args, options).status !== 0) throw new Error(`Failed: ${command} ${args.slice(0, 3).join(' ')}`);
 }
-const playwright = (...args) => run(process.execPath, [join(here, 'node_modules/@playwright/test/cli.js'), ...args]).status;
+const playwright = (...args) => run(process.execPath, [join(here, 'node_modules/@playwright/test/cli.js'), ...args]).status ?? 1;
 const compose = (installation, ...args) => ['compose', '--progress', 'quiet', '-p', project, '-f', join(here, 'compose.yaml'), '--profile', installation, ...args];
 
 function removeStack() {
@@ -33,14 +35,22 @@ function removeStack() {
     { env: { E2E_DB_PASSWORD: 'unused', KAIPAY_JAR: here, ...process.env } });
 }
 
+function refuseExistingStack() {
+  const existing = spawnSync('docker', ['ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`], { encoding: 'utf8' });
+  if (existing.status !== 0) throw new Error('Docker does not answer.');
+  if (existing.stdout.trim()) throw new Error('A test stack exists already. If no other run uses it, remove it with "npm test -- clean".');
+}
+
 function findJar() {
   const target = join(backend, 'target');
-  const name = existsSync(target) && readdirSync(target).find((file) => /^KaiPay-.*\.jar$/.test(file));
-  if (!name) throw new Error('There is no packaged backend. Run "mvnw -DskipTests package" in backend/ first.');
-  const jar = join(target, name);
-  const newest = Math.max(...['pom.xml', ...readdirSync(join(backend, 'src/main'), { recursive: true }).map((file) => join('src/main', file))]
-    .map((file) => statSync(join(backend, file))).filter((file) => file.isFile()).map((file) => file.mtimeMs));
-  if (statSync(jar).mtimeMs < newest) throw new Error('The packaged backend is older than its source. Package it again.');
+  const changed = (file) => statSync(file).mtimeMs;
+  const [jar] = (existsSync(target) ? readdirSync(target) : []).filter((file) => /^KaiPay-.*\.jar$/.test(file))
+    .map((file) => join(target, file)).sort((a, b) => changed(b) - changed(a));
+  if (!jar) throw new Error('There is no packaged backend. Run "mvnw -DskipTests package" in backend/ first.');
+  // Folders count too: a deleted file changes only its folder.
+  const source = join(backend, 'src/main');
+  const newest = Math.max(...[join(backend, 'pom.xml'), ...readdirSync(source, { recursive: true }).map((file) => join(source, file))].map(changed));
+  if (changed(jar) < newest) throw new Error('The packaged backend is older than its source. Package it again.');
   return jar;
 }
 
@@ -57,17 +67,22 @@ function test(installation, jar, args) {
   const results = join(here, 'results', installation);
   rmSync(results, { recursive: true, force: true });
   mkdirSync(results, { recursive: true });
+  // Again, because building the pages took a while.
+  refuseExistingStack();
   let passed = false;
   try {
     must('docker', compose(installation, 'up', '--detach', '--wait', '--quiet-pull'), { env: environment });
     process.env.E2E_INSTALLATION = installation;
     passed = playwright('test', ...args) === 0;
   } finally {
-    if (!passed) {
-      const log = openSync(join(results, 'containers.log'), 'w');
-      run('docker', compose(installation, 'logs', '--no-color', '--timestamps'), { env: environment, stdio: ['ignore', log, log] });
+    try {
+      if (!passed) {
+        const log = openSync(join(results, 'containers.log'), 'w');
+        run('docker', compose(installation, 'logs', '--no-color', '--timestamps'), { env: environment, stdio: ['ignore', log, log] });
+      }
+    } finally {
+      removeStack();
     }
-    removeStack();
   }
   return passed;
 }
@@ -77,13 +92,17 @@ async function main([first, ...rest]) {
   if (first === 'clean') return removeStack();
   const chosen = installations.includes(first) ? [first] : installations;
   const args = chosen.length === 1 ? rest : process.argv.slice(2);
-  const existing = spawnSync('docker', ['ps', '-aq', '--filter', `label=com.docker.compose.project=${project}`], { encoding: 'utf8' });
-  if (existing.status !== 0) throw new Error('Docker does not answer.');
-  if (existing.stdout.trim()) throw new Error('A test stack exists already. If no other run uses it, remove it with "npm test -- clean".');
+  refuseExistingStack();
   const jar = findJar();
   await Promise.all(chosen.map(buildPages));
-  const failed = chosen.filter((installation) => !interrupted && !test(installation, jar, args));
-  return interrupted || failed.length ? 1 : 0;
+  let passed = true;
+  for (const installation of chosen) {
+    // Lets the handler of a Ctrl+C run, which waits while a command runs.
+    await new Promise(setImmediate);
+    if (interrupted) return 1;
+    passed = test(installation, jar, args) && passed;
+  }
+  return passed ? 0 : 1;
 }
 
 try {
