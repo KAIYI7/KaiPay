@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { MerchantMembership } from '../../context/AuthContext';
 import { MerchantProvider } from '../../context/MerchantContext';
 import { DEV_MERCHANTS } from '../../config/devMerchants';
 import { paymentsApi } from '../../api/paymentsApi';
@@ -9,11 +10,11 @@ import { PaymentSandboxPage } from './PaymentSandboxPage';
 
 const clients: QueryClient[] = [];
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); vi.restoreAllMocks(); });
-function mount() {
+function mount(memberships: MerchantMembership[] = DEV_MERCHANTS) {
   const create = vi.spyOn(paymentsApi, 'createPayment').mockImplementation(() => new Promise(() => {}));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   clients.push(client);
-  render(<QueryClientProvider client={client}><MerchantProvider memberships={DEV_MERCHANTS}>
+  render(<QueryClientProvider client={client}><MerchantProvider memberships={memberships}>
     <MemoryRouter><PaymentSandboxPage /></MemoryRouter>
   </MerchantProvider></QueryClientProvider>);
   return create;
@@ -38,6 +39,15 @@ describe('MYR payment sandbox', () => {
       expect(create).not.toHaveBeenCalled();
       expect(screen.getByText(/Enter a positive MYR amount/)).toBeTruthy();
     });
+
+  it('uses the customer that came with a newly created merchant', async () => {
+    const customer = { id: '66666666-6666-6666-6666-666666666666', name: 'Demo Customer' };
+    const create = mount([{ id: '55555555-5555-5555-5555-555555555555', name: 'Corner Books', customer }]);
+    expect((screen.getByLabelText('Customer (Tenant Scoped)') as HTMLSelectElement).selectedOptions[0].text).toBe('Demo Customer');
+    fireEvent.click(screen.getByRole('button', { name: /1\. Test Idempotent Replay/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][1]).toMatchObject({ customerId: customer.id });
+  });
 
   it('retains the RM25 payload conflict scenario in integer sen', async () => {
     const create = mount();

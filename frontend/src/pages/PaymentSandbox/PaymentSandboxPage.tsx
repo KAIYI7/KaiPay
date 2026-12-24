@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '../../api/paymentsApi';
-import { DEV_MERCHANTS } from '../../config/devMerchants';
+import { customersOf } from '../../config/devMerchants';
 import { useMerchant } from '../../context/MerchantContext';
 import { Payment } from '../../models/payment';
 import { ApiError } from '../../models/api';
@@ -20,8 +20,7 @@ export const PaymentSandboxPage: React.FC = () => {
   const { activeMerchant } = useMerchant();
   const { t, errorText, fieldText } = useLanguage();
   const queryClient = useQueryClient();
-  // Synthetic choices are hints for known seed data, never authorization.
-  const customers = DEV_MERCHANTS.find((merchant) => merchant.id === activeMerchant.id)?.defaultCustomers || [];
+  const customers = customersOf(activeMerchant);
 
   // Form State
   const [ringgit, setRinggit] = useState<string>('50.00');
@@ -101,7 +100,7 @@ export const PaymentSandboxPage: React.FC = () => {
 
   const customerOptions = customers.map((c) => ({
     value: c.id,
-    label: `${c.name} (${c.email})`,
+    label: c.email ? `${c.name} (${c.email})` : c.name,
   }));
 
   return (

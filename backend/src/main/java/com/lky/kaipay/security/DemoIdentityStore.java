@@ -1,5 +1,6 @@
 package com.lky.kaipay.security;
 
+import com.lky.kaipay.merchant.service.MerchantLifecycleService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -32,13 +33,21 @@ public class DemoIdentityStore implements UserDetailsService {
     }
     public List<MerchantMembership> memberships(UUID userId) {
         return jdbc.query("""
-                SELECT m.id,m.name FROM demo_merchant_memberships mm JOIN merchants m ON m.id=mm.merchant_id
+                SELECT m.id,m.name,c.id AS customer_id,c.full_name FROM demo_merchant_memberships mm
+                JOIN merchants m ON m.id=mm.merchant_id
+                LEFT JOIN customers c ON c.merchant_id=m.id AND c.email=?
                 WHERE mm.user_id=? AND m.status='ACTIVE' ORDER BY m.name,m.id
-                """, (rs, row) -> new MerchantMembership(rs.getObject("id", UUID.class), rs.getString("name")), userId);
+                """, (rs, row) -> {
+                    UUID customer = rs.getObject("customer_id", UUID.class);
+                    return new MerchantMembership(rs.getObject("id", UUID.class), rs.getString("name"),
+                            customer == null ? null : new DefaultCustomer(customer, rs.getString("full_name")));
+                }, MerchantLifecycleService.DEFAULT_CUSTOMER_EMAIL, userId);
     }
     /** Takes effect on the user's next request; joins the caller's transaction. */
     public void addMembership(UUID userId, UUID merchantId) {
         jdbc.update("INSERT INTO demo_merchant_memberships (user_id, merchant_id) VALUES (?, ?)", userId, merchantId);
     }
-    public record MerchantMembership(UUID id, String name) {}
+    /** customer is the synthetic customer the merchant was created with, or null if there is none, as for the seeded merchants. */
+    public record MerchantMembership(UUID id, String name, DefaultCustomer customer) {}
+    public record DefaultCustomer(UUID id, String name) {}
 }

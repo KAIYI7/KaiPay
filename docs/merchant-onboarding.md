@@ -26,7 +26,7 @@ Then:
 1. Sign in as the applicant. Without an active merchant, KaiPay opens **Merchant applications**. Fill in made-up details, tick both boxes and choose **Submit application**.
 2. Sign in as the first administrator and open **Merchant applications**. Open the application, then choose **Start review** and **Recommend approval**.
 3. Sign in as the second administrator, open the same application, choose **Approve** and confirm it.
-4. Sign in as the applicant again and open **Merchant applications**. It now shows the merchant ID and the customer ID. Copy the customer ID, choose **Open the Checkout simulator** and paste it there for the first payment.
+4. Sign in as the applicant again and open **Merchant applications**. It now shows the merchant ID and the customer ID. Choose **Open the Checkout simulator** for the first payment. The customer is already selected there.
 
 If the applicant stayed signed in during the approval, **Refresh** shows the result and **Load the merchant** adds it to the merchant list.
 
