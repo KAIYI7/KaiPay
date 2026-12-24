@@ -59,7 +59,8 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
         body?.message ? body.code : 'REQUEST_FAILED';
       if (response.status === 401 && !authRequest) unauthorizedListeners.forEach((listener) => listener());
       throw new ApiError({ status: response.status, error: response.statusText || 'HttpError',
-        code, message, path: endpoint, timestamp: new Date().toISOString(), validationErrors: body?.validationErrors });
+        code, message, path: endpoint, timestamp: new Date().toISOString(), validationErrors: body?.validationErrors,
+        retryAfterSeconds: Number(response.headers.get('Retry-After')) || undefined });
     }
     return response.status === 204 ? undefined as T : (body as ApiResponse<T>).data;
   } catch (error) {

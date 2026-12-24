@@ -5,12 +5,15 @@ import { paymentsApi } from '../../api/paymentsApi';
 import { refundApi } from '../../api/refundApi';
 import { webhookApi } from '../../api/webhookApi';
 import { isIntegrationPayment } from '../../utils/integration';
+import { DEMO_POLLING_MS, isDemo } from '../../config/demo';
+import { en } from '../../i18n/en';
 import { useMerchant } from '../../context/MerchantContext';
 import { RefundStatus } from '../../models/refund';
 import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
+import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { StateMachineStepper } from '../../components/payment/StateMachineStepper';
@@ -37,6 +40,8 @@ import {
 
 /** Worded only when it is shown, so that it follows a change of language. */
 interface Message { text: (language: ReturnType<typeof useLanguage>) => string }
+
+const demoReasons = ['returned', 'cancelled', 'duplicate'] as const;
 
 export const PaymentDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -88,6 +93,14 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const [queryResult, setQueryResult] = useState<Message | null>(null);
   const [querying, setQuerying] = useState(false);
 
+  // A payment without an answer from the bank would keep an abandoned demo sandbox in use.
+  const [pollingStopped, setPollingStopped] = useState(false);
+  useEffect(() => {
+    if (!isDemo()) return;
+    const timer = setTimeout(() => setPollingStopped(true), DEMO_POLLING_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
   // 1. Fetch Payment
   const {
     data: payment,
@@ -101,7 +114,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     enabled: !!id,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status === 'CREATED' || status === 'PROCESSING' ? 1000 : false;
+      return !pollingStopped && (status === 'CREATED' || status === 'PROCESSING') ? 1000 : false;
     },
   });
 
@@ -122,19 +135,19 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const deliveries = useQuery({
     queryKey: ['payment-deliveries', merchantId, id],
     queryFn: ({ signal }) => webhookApi.deliveries(merchantId, 0, undefined, signal, id!),
-    enabled: !!id,
+    enabled: !!id && !isDemo(),
   });
 
   // Query: re-read the payment, its refunds and its webhook deliveries.
   const handleQuery = async () => {
     setQuerying(true);
-    const results = await Promise.all([refetchPayment(), refetchRefunds(), deliveries.refetch()]);
+    const results = await Promise.all([refetchPayment(), refetchRefunds(), ...(isDemo() ? [] : [deliveries.refetch()])]);
     if (!isCurrentView.current) return;
-    const failed = (['payment', 'refunds', 'deliveries'] as const).filter((_, index) => results[index].isError);
+    const failed = (['payment', 'refunds', 'deliveries'] as const).filter((_, index) => results[index]?.isError);
     const at = new Date();
-    setQueryResult({ text: ({ t: { payment: texts }, formatTime }) => failed.length
+    setQueryResult({ text: ({ t, t: { payment: texts }, formatTime }) => failed.length
       ? texts.queryFailed(formatTime(at), failed.map((part) => texts.queryParts[part]).join(texts.listSeparator))
-      : texts.queried(formatTime(at)) });
+      : isDemo() ? t.demo.queried(formatTime(at)) : texts.queried(formatTime(at)) });
     setQuerying(false);
   };
 
@@ -416,11 +429,11 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   <h3 className="text-sm font-bold text-amber-300">{t.payment.inFlight}</h3>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
-                    {t.payment.polling}
+                    {pollingStopped ? t.demo.pollingStopped : t.payment.polling}
                   </span>
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  {t.payment.inFlightHelp}
+                  {pollingStopped ? t.demo.pollingStoppedHelp : t.payment.inFlightHelp}
                 </p>
               </div>
             </div>
@@ -671,7 +684,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       </Card>
 
       {/* Webhook deliveries for this payment */}
-      <Card title={t.payment.deliveries} subtitle={t.payment.deliveriesHelp}>
+      {!isDemo() && <Card title={t.payment.deliveries} subtitle={t.payment.deliveriesHelp}>
         {deliveries.isLoading ? <div className="py-6 flex justify-center"><Spinner /></div> :
           deliveries.isError ? <p role="alert" className="text-xs text-rose-300">{t.payment.deliveriesFailed}</p> :
             !deliveries.data?.content.length ? <p className="text-xs text-slate-400">{t.payment.noDeliveries}</p> :
@@ -686,7 +699,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 ))}
               </ul>}
         <p className="mt-3 text-xs text-slate-400"><Link to="/webhooks" className="text-emerald-300 underline">{t.payment.allDeliveries}</Link></p>
-      </Card>
+      </Card>}
 
       {/* JSON Metadata Card */}
       <Card
@@ -752,6 +765,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 <Input
                   label={t.payment.captureKey}
                   value={captureIdempotencyKey}
+                  readOnly={isDemo()}
                   onChange={(e) => setCaptureIdempotencyKey(e.target.value)}
                   className="font-mono text-xs"
                 />
@@ -877,18 +891,26 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Input
+                  {/* No free text in the demo. KaiPay stores the English text in every language. */}
+                  {isDemo() ? <Select
+                    label={t.payment.refundReason}
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    options={[{ value: '', label: t.payment.noReason }, ...demoReasons.map((reason) => (
+                      { value: en.demo.refundReasons[reason], label: t.demo.refundReasons[reason] }))]}
+                  /> : <Input
                     label={t.payment.refundReason}
                     placeholder={t.payment.refundReasonExample}
                     value={refundReason}
                     onChange={(e) => setRefundReason(e.target.value)}
-                  />
+                  />}
                 </div>
 
                 <div className="space-y-1.5">
                   <Input
                     label={t.payment.idempotencyKey}
                     value={refundIdempotencyKey}
+                    readOnly={isDemo()}
                     onChange={(e) => setRefundIdempotencyKey(e.target.value)}
                     className="font-mono text-xs"
                   />

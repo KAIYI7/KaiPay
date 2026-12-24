@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { MerchantProvider, useMerchant } from './context/MerchantContext';
 import { LanguageProvider, useLanguage } from './i18n/language';
 import { ApiError } from './models/api';
+import { isDemo, isDemoPath } from './config/demo';
 import { StaleSessionError } from './api/fetchClient';
 import { AppLayout } from './components/layout/AppLayout';
 import { DashboardPage } from './pages/Dashboard/DashboardPage';
@@ -28,6 +29,7 @@ import { ReviewPage, ReviewQueuePage } from './pages/Onboarding/ReviewPage';
 import { InvitationsPage } from './pages/Invitations/InvitationsPage';
 import { SetupPage } from './pages/Setup/SetupPage';
 import { PayPage } from './pages/Pay/PayPage';
+import { StartPage } from './pages/Demo/StartPage';
 
 // A new QueryClient is allocated for every authenticated lifetime, even when
 // another account shares the same merchant. Unmounted mutation callbacks cannot
@@ -63,8 +65,10 @@ function MerchantView({ children }: { children: React.ReactNode }) {
 function SessionApp() {
   const { user, initializing, revision } = useAuth();
   const { t } = useLanguage();
+  const { pathname } = useLocation();
   useEffect(() => { if (!user && !initializing) clearDraft(); }, [user, initializing]);
   if (initializing) return <p className="p-8 text-slate-300">{t.session.initializing}</p>;
+  if (isDemo() && !user?.merchants.length) return <StartPage />;
   // Every address shows the sign-in page while signed out, except the page for using a setup code. A new revision,
   // from signing in or out in another tab, empties that form.
   if (!user) return <Routes>
@@ -72,7 +76,9 @@ function SessionApp() {
     <Route path="*" element={<LoginPage />} />
   </Routes>;
   const isMerchant = user.roles.includes('MERCHANT');
-  const home = !isMerchant ? '/events/outbox' : user.merchants.length ? '/dashboard' : '/applications';
+  const home = isDemo() ? '/checkout-simulator' : !isMerchant ? '/events/outbox' : user.merchants.length ? '/dashboard' : '/applications';
+  // The other pages would only show the refusals of the demo server.
+  if (isDemo() && !isDemoPath(pathname)) return <Navigate to={home} replace />;
   return <PrincipalQueries key={revision}>
     <MerchantProvider memberships={user.merchants}>
       <Routes>
@@ -115,5 +121,5 @@ function Languages({ children }: { children: React.ReactNode }) {
 }
 const Portal = () => <AuthProvider><Languages><BrowserRouter><SessionApp /></BrowserRouter></Languages></AuthProvider>;
 /** Decided before any sign-in code runs: a payer has no session, and a merchant's in the same browser is left alone. */
-export const App: React.FC = () => /^\/pay\/?$/.test(window.location.pathname)
+export const App: React.FC = () => !isDemo() && /^\/pay\/?$/.test(window.location.pathname)
   ? <LanguageProvider payer><PayPage /></LanguageProvider> : <Portal />;

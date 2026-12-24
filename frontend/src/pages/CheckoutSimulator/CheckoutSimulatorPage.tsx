@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '../../api/paymentsApi';
+import { isDemo } from '../../config/demo';
 import { customersOf } from '../../config/devMerchants';
 import { MerchantMembership } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
@@ -182,7 +183,9 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
         const reason = errorText(payError.failure, t.checkout.payIncomplete);
         return payError.retryable
           ? { title: t.checkout.states.unconfirmed, detail: t.checkout.states.unconfirmedHelp(reason), tone: 'bad' }
-          : { title: t.checkout.states.refused, detail: t.checkout.states.refusedHelp(reason), tone: 'bad' };
+          // A new checkout doesn't help a demo sandbox that has used up its actions.
+          : { title: t.checkout.states.refused, tone: 'bad',
+            detail: payError.failure instanceof ApiError && payError.failure.code === 'DEMO_ACTIONS_USED_UP' ? reason : t.checkout.states.refusedHelp(reason) };
       }
       return { title: t.checkout.states.ready, detail: payReason || t.checkout.states.readyHelp(amountText, merchantName), tone: 'neutral' };
     }
@@ -221,6 +224,103 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
   const showRetryCapture = !!payment && payment.status === 'AUTHORIZED' && !!captureError?.retryable && !!captureKey;
   const locked = !!intent;
 
+  const controls = (
+    <Card title={t.checkout.controls} subtitle={t.checkout.controlsHelp}>
+      <fieldset disabled={locked} className="space-y-5" aria-describedby={locked ? 'controls-locked' : undefined}>
+        <Input label={t.checkout.orderAmount} inputMode="decimal" value={ringgit}
+          onChange={(event) => setRinggit(isDemo() ? event.target.value.replace(/[^0-9.]/g, '') : event.target.value)}
+          className="font-mono tabular-nums" helperText={t.checkout.orderAmountHelp} />
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-xs font-medium text-slate-300">{t.checkout.outcome}</legend>
+          {SCENARIOS.map((item) => (
+            <label key={item.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 has-[:checked]:border-emerald-500/70 has-[:checked]:bg-emerald-950/30">
+              <input type="radio" name="scenario" value={item.id} checked={scenario === item.id} onChange={() => setScenario(item.id)}
+                className={`mt-1 h-4 w-4 accent-emerald-600 ${focusRing} focus-visible:outline-amber-400`} />
+              <span><span className="font-medium">{t.checkout.outcomes[item.id].label}</span><span className="block text-xs text-slate-400">{t.checkout.outcomes[item.id].detail}</span></span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="space-y-2">
+          <legend className="mb-1.5 text-xs font-medium text-slate-300">{t.checkout.afterApproval}</legend>
+          {([['sale', t.checkout.sale], ['authorize', t.checkout.authorizeOnly]] as const).map(([value, label]) => (
+            <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 has-[:checked]:border-emerald-500/70 has-[:checked]:bg-emerald-950/30">
+              <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)}
+                className={`h-4 w-4 accent-emerald-600 ${focusRing} focus-visible:outline-amber-400`} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        {customers.length > 0
+          ? <Select label={t.checkout.customer} value={customerId} onChange={(event) => setCustomerId(event.target.value)}
+            options={customers.map((customer) => ({ value: customer.id, label: t.checkout.synthetic(customer.name) }))} />
+          : <Input label={t.checkout.customerId} value={customerId} onChange={(event) => setCustomerId(event.target.value)}
+            helperText={t.checkout.customerIdHelp} />}
+      </fieldset>
+      {locked && <p id="controls-locked" className="mt-4 text-xs text-slate-400">{t.checkout.locked}</p>}
+    </Card>
+  );
+  const preview = (
+    <section aria-labelledby="preview-title" className="space-y-2">
+      <p id="preview-title" className="text-xs font-medium uppercase tracking-wider text-slate-400">{t.checkout.preview}</p>
+      <div className="overflow-hidden rounded-2xl bg-white text-slate-900 shadow-xl">
+        <p className="border-b border-amber-300 bg-amber-100 px-5 py-2 text-xs font-bold tracking-wide text-amber-900">
+          {t.checkout.banner}
+        </p>
+        <div className="space-y-5 p-5">
+          <div className="flex items-center gap-3">
+            <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs text-slate-600">{t.checkout.payTo}</p>
+              <p className="truncate font-semibold">{merchantName}</p>
+            </div>
+          </div>
+          <div>
+            <p className="text-xs text-slate-600">{t.checkout.amount}</p>
+            <p className="whitespace-nowrap text-4xl font-bold tabular-nums tracking-tight">{amountText}</p>
+            <p className="mt-1 text-xs text-slate-600">{t.checkout.orderReference(<span className="font-mono text-slate-800">{intent?.body.metadata?.orderId as string || orderId}</span>)}</p>
+          </div>
+          <div className="rounded-xl border-2 border-slate-900 p-3">
+            <p className="text-sm font-semibold">{t.checkout.instrument}</p>
+            <p className="text-xs text-slate-600">{t.checkout.instrumentHelp}</p>
+          </div>
+          {!payment && (
+            <div>
+              <button type="button" onClick={() => void pay()} disabled={!canPay} aria-describedby={payReason ? 'pay-reason' : canPay ? undefined : 'checkout-status'}
+                className={`min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-500 ${focusRing} focus-visible:outline-blue-700`}>
+                {paying ? t.checkout.processing : payLabel}
+              </button>
+              {payReason && <p id="pay-reason" className="mt-2 text-xs text-rose-800">{payReason}</p>}
+            </div>
+          )}
+          <div id="checkout-status" role="status" aria-live="polite" className={`rounded-xl border-l-4 border px-4 py-3 ${toneClass}`}>
+            <p className="font-semibold">{status.title}</p>
+            <p className="mt-0.5 text-sm">{status.detail}</p>
+          </div>
+          {(payment || payError) && (
+            <div className="flex flex-wrap gap-3">
+              {showRetryCapture && (
+                <button type="button" onClick={retryCapture} disabled={capturing}
+                  className={`min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:bg-slate-400 ${focusRing} focus-visible:outline-blue-700`}>
+                  {t.checkout.retryCapture}
+                </button>
+              )}
+              {payment && (
+                <Link to={`/payments/${payment.id}`}
+                  className={`inline-flex min-h-11 items-center rounded-lg border border-slate-400 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100 ${focusRing} focus-visible:outline-blue-700`}>
+                  {t.checkout.manage}
+                </Link>
+              )}
+              <button type="button" onClick={newCheckout} disabled={paying && !payment} aria-describedby={paying && !payment ? 'checkout-status' : undefined}
+                className={`min-h-11 rounded-lg border border-slate-400 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 ${focusRing} focus-visible:outline-blue-700`}>
+                {t.checkout.newCheckout}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -231,98 +331,8 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
       </div>
 
       <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-2">
-        <Card title={t.checkout.controls} subtitle={t.checkout.controlsHelp}>
-          <fieldset disabled={locked} className="space-y-5" aria-describedby={locked ? 'controls-locked' : undefined}>
-            <Input label={t.checkout.orderAmount} inputMode="decimal" value={ringgit} onChange={(event) => setRinggit(event.target.value)}
-              className="font-mono tabular-nums" helperText={t.checkout.orderAmountHelp} />
-            <fieldset className="space-y-2">
-              <legend className="mb-1.5 text-xs font-medium text-slate-300">{t.checkout.outcome}</legend>
-              {SCENARIOS.map((item) => (
-                <label key={item.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 has-[:checked]:border-emerald-500/70 has-[:checked]:bg-emerald-950/30">
-                  <input type="radio" name="scenario" value={item.id} checked={scenario === item.id} onChange={() => setScenario(item.id)}
-                    className={`mt-1 h-4 w-4 accent-emerald-600 ${focusRing} focus-visible:outline-amber-400`} />
-                  <span><span className="font-medium">{t.checkout.outcomes[item.id].label}</span><span className="block text-xs text-slate-400">{t.checkout.outcomes[item.id].detail}</span></span>
-                </label>
-              ))}
-            </fieldset>
-            <fieldset className="space-y-2">
-              <legend className="mb-1.5 text-xs font-medium text-slate-300">{t.checkout.afterApproval}</legend>
-              {([['sale', t.checkout.sale], ['authorize', t.checkout.authorizeOnly]] as const).map(([value, label]) => (
-                <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 has-[:checked]:border-emerald-500/70 has-[:checked]:bg-emerald-950/30">
-                  <input type="radio" name="mode" value={value} checked={mode === value} onChange={() => setMode(value)}
-                    className={`h-4 w-4 accent-emerald-600 ${focusRing} focus-visible:outline-amber-400`} />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
-            {customers.length > 0
-              ? <Select label={t.checkout.customer} value={customerId} onChange={(event) => setCustomerId(event.target.value)}
-                options={customers.map((customer) => ({ value: customer.id, label: t.checkout.synthetic(customer.name) }))} />
-              : <Input label={t.checkout.customerId} value={customerId} onChange={(event) => setCustomerId(event.target.value)}
-                helperText={t.checkout.customerIdHelp} />}
-          </fieldset>
-          {locked && <p id="controls-locked" className="mt-4 text-xs text-slate-400">{t.checkout.locked}</p>}
-        </Card>
-
-        <section aria-labelledby="preview-title" className="space-y-2">
-          <p id="preview-title" className="text-xs font-medium uppercase tracking-wider text-slate-400">{t.checkout.preview}</p>
-          <div className="overflow-hidden rounded-2xl bg-white text-slate-900 shadow-xl">
-            <p className="border-b border-amber-300 bg-amber-100 px-5 py-2 text-xs font-bold tracking-wide text-amber-900">
-              {t.checkout.banner}
-            </p>
-            <div className="space-y-5 p-5">
-              <div className="flex items-center gap-3">
-                <img src="/logo.svg" alt="" className="h-9 w-9 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs text-slate-600">{t.checkout.payTo}</p>
-                  <p className="truncate font-semibold">{merchantName}</p>
-                </div>
-              </div>
-              <div>
-                <p className="text-xs text-slate-600">{t.checkout.amount}</p>
-                <p className="whitespace-nowrap text-4xl font-bold tabular-nums tracking-tight">{amountText}</p>
-                <p className="mt-1 text-xs text-slate-600">{t.checkout.orderReference(<span className="font-mono text-slate-800">{intent?.body.metadata?.orderId as string || orderId}</span>)}</p>
-              </div>
-              <div className="rounded-xl border-2 border-slate-900 p-3">
-                <p className="text-sm font-semibold">{t.checkout.instrument}</p>
-                <p className="text-xs text-slate-600">{t.checkout.instrumentHelp}</p>
-              </div>
-              {!payment && (
-                <div>
-                  <button type="button" onClick={() => void pay()} disabled={!canPay} aria-describedby={payReason ? 'pay-reason' : canPay ? undefined : 'checkout-status'}
-                    className={`min-h-12 w-full rounded-xl bg-slate-900 px-4 py-3 text-base font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-500 ${focusRing} focus-visible:outline-blue-700`}>
-                    {paying ? t.checkout.processing : payLabel}
-                  </button>
-                  {payReason && <p id="pay-reason" className="mt-2 text-xs text-rose-800">{payReason}</p>}
-                </div>
-              )}
-              <div id="checkout-status" role="status" aria-live="polite" className={`rounded-xl border-l-4 border px-4 py-3 ${toneClass}`}>
-                <p className="font-semibold">{status.title}</p>
-                <p className="mt-0.5 text-sm">{status.detail}</p>
-              </div>
-              {(payment || payError) && (
-                <div className="flex flex-wrap gap-3">
-                  {showRetryCapture && (
-                    <button type="button" onClick={retryCapture} disabled={capturing}
-                      className={`min-h-11 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white disabled:bg-slate-400 ${focusRing} focus-visible:outline-blue-700`}>
-                      {t.checkout.retryCapture}
-                    </button>
-                  )}
-                  {payment && (
-                    <Link to={`/payments/${payment.id}`}
-                      className={`inline-flex min-h-11 items-center rounded-lg border border-slate-400 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100 ${focusRing} focus-visible:outline-blue-700`}>
-                      {t.checkout.manage}
-                    </Link>
-                  )}
-                  <button type="button" onClick={newCheckout} disabled={paying && !payment} aria-describedby={paying && !payment ? 'checkout-status' : undefined}
-                    className={`min-h-11 rounded-lg border border-slate-400 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 ${focusRing} focus-visible:outline-blue-700`}>
-                    {t.checkout.newCheckout}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
+        {/* On a phone, a visitor of the demo would have to look for the Pay button below all the options. */}
+        {isDemo() ? <>{preview}{controls}</> : <>{controls}{preview}</>}
       </div>
 
       {payment && (

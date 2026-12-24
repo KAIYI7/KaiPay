@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { paymentsApi } from '../../api/paymentsApi';
+import { isDemo, newPaymentPath } from '../../config/demo';
 import { useMerchant } from '../../context/MerchantContext';
 import { PaymentStatus } from '../../models/payment';
 import { Card } from '../../components/common/Card';
@@ -83,7 +84,7 @@ export const PaymentsListPage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
             {t.common.refresh}
           </Button>
-          <Link to="/sandbox">
+          <Link to={newPaymentPath()}>
             <Button variant="primary" size="sm" className="gap-1.5 text-xs">
               <PlusCircle className="w-4 h-4" />
               {t.payments.create}
@@ -128,7 +129,7 @@ export const PaymentsListPage: React.FC = () => {
           <div className="py-16 text-center">
             <p className="text-sm font-medium text-slate-300">{t.payments.none}</p>
             <p className="text-xs text-slate-500 mt-1">
-              {statusFilter ? t.payments.noneWithStatus(statusFilter) : t.payments.noneHelp}
+              {statusFilter ? t.payments.noneWithStatus(statusFilter) : (isDemo() ? t.demo.noPayments : t.payments.noneHelp)}
             </p>
           </div>
         )}
