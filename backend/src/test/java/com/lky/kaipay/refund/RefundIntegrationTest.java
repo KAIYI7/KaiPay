@@ -545,7 +545,7 @@ class RefundIntegrationTest extends AbstractPostgresIntegrationTest {
         Payment other = createCapturedPayment(10000L);
         RefundRace race = runRefundRace(first, other, 3000L, 3000L, "Return", "Return");
         assertThat(race.loser().getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(race.loser().getBody()).contains("Concurrent request conflict");
+        assertThat(race.loser().getBody()).contains("This idempotency key is already taken");
         assertThat(paymentRepository.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
         assertThat(paymentRepository.findById(other.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.CAPTURED);
         assertThat(refundRepository.findByPaymentId(other.getId())).isEmpty();

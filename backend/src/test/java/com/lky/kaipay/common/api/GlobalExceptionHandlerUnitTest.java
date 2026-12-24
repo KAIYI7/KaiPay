@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class GlobalExceptionHandlerUnitTest {
 
-    private static final String CONFLICT_MESSAGE = "Concurrent request conflict: an operation with this idempotency key is already in progress or completed.";
+    private static final String CONFLICT_MESSAGE = "This idempotency key is already taken: the request that used it first is still running or has completed. Look for its result before you use a new key.";
     private static final String INTERNAL_MESSAGE = "An unexpected internal server error occurred";
     private static final String SECRET = "customer-secret-123";
 
@@ -55,6 +55,17 @@ class GlobalExceptionHandlerUnitTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(body).doesNotContain(SECRET, "unrelated_private_constraint", "sensitive_table", state, "idempotency");
+    }
+
+    @Test
+    void unrelatedViolationThatNoRepositoryTranslatedIsStillAnInternalError() throws Exception {
+        var violation = new ConstraintViolationException(SECRET, new SQLException(SECRET, "23505"), "insert", "unrelated_private_constraint");
+        String body = mvcFor(violation).perform(get("/failure"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.message").value(INTERNAL_MESSAGE))
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(body).doesNotContain(SECRET, "unrelated_private_constraint");
     }
 
     @Test

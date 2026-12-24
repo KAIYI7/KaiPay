@@ -11,7 +11,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -27,6 +27,8 @@ import java.util.UUID;
 @RequestMapping("/v1/ledger")
 @RequiredArgsConstructor
 public class LedgerController {
+
+    private static final List<String> SORTABLE = List.of("postedAt");
 
     private final MerchantApplicationService merchantBalanceService;
     private final JournalApplicationService journalApplicationService;
@@ -50,10 +52,7 @@ public class LedgerController {
     ) {
         log.info("Listing journals: merchantId={}, page={}, size={}", merchantId, page, size);
 
-        Sort sort = direction.equalsIgnoreCase("asc")
-                ? Sort.by(sortBy).ascending()
-                : Sort.by(sortBy).descending();
-        Pageable pageable = com.lky.kaipay.common.api.BoundedPageRequest.of(page, size, sort);
+        Pageable pageable = com.lky.kaipay.common.api.BoundedPageRequest.of(page, size, sortBy, direction, SORTABLE);
 
         Page<JournalResponse> response = journalApplicationService.list(merchantId, pageable);
         return ResponseEntity.ok(ApiResponse.success("Journals retrieved successfully", response));

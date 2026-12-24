@@ -24,6 +24,7 @@ public enum ErrorCode {
     MISSING_HEADER(BAD_REQUEST),
     UNSUPPORTED_QUERY_PARAMETER(BAD_REQUEST),
     PAGE_OUT_OF_RANGE(BAD_REQUEST),
+    ROUTE_NOT_FOUND(NOT_FOUND),
     /** Not signed in and wrong credentials on purpose have the same code, as they have the same message. */
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
     FORBIDDEN(HttpStatus.FORBIDDEN),

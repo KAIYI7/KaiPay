@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -24,6 +25,8 @@ import java.util.UUID;
 @RequestMapping("/v1/payments")
 @RequiredArgsConstructor
 public class PaymentController {
+
+    private static final List<String> SORTABLE = List.of("createdAt", "updatedAt", "amountCents", "status");
 
     private final MerchantApplicationService paymentService;
 
@@ -48,10 +51,8 @@ public class PaymentController {
             @org.springframework.web.bind.annotation.RequestParam(name = "direction", defaultValue = "desc") String direction
     ) {
         log.info("Listing payments for merchant {} with status filter: {}, page: {}, size: {}", merchantId, status, page, size);
-        org.springframework.data.domain.Sort sort = direction.equalsIgnoreCase("asc")
-                ? org.springframework.data.domain.Sort.by(sortBy).ascending()
-                : org.springframework.data.domain.Sort.by(sortBy).descending();
-        org.springframework.data.domain.Pageable pageable = com.lky.kaipay.common.api.BoundedPageRequest.of(page, size, sort);
+        org.springframework.data.domain.Pageable pageable =
+                com.lky.kaipay.common.api.BoundedPageRequest.of(page, size, sortBy, direction, SORTABLE);
         org.springframework.data.domain.Page<PaymentResponse> response = paymentService.listPayments(merchantId, status, pageable);
         return ResponseEntity.ok(ApiResponse.success("Payments retrieved successfully", response));
     }

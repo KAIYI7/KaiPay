@@ -432,7 +432,7 @@ export const zhCN: Messages = {
     replayTitle: '幂等重放（HTTP 201/200 缓存结果）',
     replayNote: '后端从数据库缓存中返回了已有的支付，没有创建任何重复记录。',
     conflictTitle: '幂等冲突（HTTP 409 Conflict）',
-    conflictNote: (constraint) => <>SHA-256 数据哈希与原交易不一致，或者在唯一约束 {constraint} 上发生了并发冲突。</>,
+    conflictNote: (constraint) => <>此键已被使用：SHA-256 数据哈希与原交易不一致，或者唯一约束 {constraint} 拒绝了使用此键的第二笔支付。</>,
     keyValue: (key) => `键：${key}`,
     created: '支付创建成功（HTTP 201）',
     createdHelp: (status) => <>已写入新的支付，状态为 {status}，并保存了幂等快照。</>,

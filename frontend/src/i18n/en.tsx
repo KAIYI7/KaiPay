@@ -436,7 +436,7 @@ export const en = {
     replayTitle: 'Idempotent Replay (HTTP 201/200 Cached Result)',
     replayNote: 'The backend returned the existing payment from the database cache with 0 duplicate records created.',
     conflictTitle: 'Idempotency Conflict (HTTP 409 Conflict)',
-    conflictNote: (constraint: ReactNode) => <>The SHA-256 payload hash did not match the original transaction or a concurrent collision occurred on unique constraint {constraint}.</>,
+    conflictNote: (constraint: ReactNode) => <>The key is already in use: the SHA-256 payload hash did not match the original transaction, or unique constraint {constraint} refused a second payment with this key.</>,
     keyValue: (key: string) => `Key: ${key}`,
     created: 'Payment Created Successfully (HTTP 201)',
     createdHelp: (status: ReactNode) => <>New payment aggregate inserted with status {status} and idempotency snapshot saved.</>,

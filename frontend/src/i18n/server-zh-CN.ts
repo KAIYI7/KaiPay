@@ -18,6 +18,7 @@ export const serverZhCN = {
     MISSING_HEADER: '缺少必需的请求头。',
     UNSUPPORTED_QUERY_PARAMETER: '不支持此查询参数，或参数为空。',
     PAGE_OUT_OF_RANGE: '页码或每页数量超出允许范围。',
+    ROUTE_NOT_FOUND: '此地址不存在。',
     UNAUTHORIZED: '请登录后继续。',
     FORBIDDEN: '您没有权限执行此操作。',
     RATE_LIMITED: '暂时无法使用。请稍后再试。',
@@ -46,7 +47,7 @@ export const serverZhCN = {
     INTEGRATION_PAYMENT_READ_ONLY: '此支付由 API 集成创建，在此只读。',
     RESERVED_IDEMPOTENCY_KEY: '此幂等键的前缀保留给集成 API 使用。',
     IDEMPOTENCY_CONFLICT: '此幂等键已用于另一个内容不同的请求。',
-    CONCURRENT_REQUEST: '并发请求冲突：使用此幂等键的操作正在进行或已经完成。',
+    CONCURRENT_REQUEST: '另一个请求已先更改此支付，或已使用此幂等键。请先查看其结果，再决定下一步。',
 
     INVALID_JOURNAL: '日记账或账户不符合账本规则。',
     UNBALANCED_JOURNAL: '日记账借贷不平衡。',
