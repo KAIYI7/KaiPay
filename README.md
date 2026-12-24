@@ -1,3 +1,5 @@
+<img src="frontend/public/logo.svg" alt="KaiPay logo" width="72" height="72">
+
 # KaiPay: Simulated Payments & Double-Entry Ledger
 
 [![CI](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/KAIYI7/KaiPay/actions/workflows/ci.yml)

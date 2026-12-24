@@ -19,6 +19,7 @@ export function LoginPage() {
   if (notice === 'unavailable') return <main className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-6">
     <div className="max-w-sm w-full space-y-4">
       <LanguageSwitch />
+      <img src="/logo.svg" alt="" className="h-12 w-12" />
       <h1 className="text-2xl font-semibold">{t.session.unavailable}</h1>
       <p role="status">{t.session.notices.unavailable}</p>
       <button className="bg-emerald-700 rounded px-4 py-2" disabled={transitioning} onClick={() => void refresh()}>{t.common.retry}</button>
@@ -27,6 +28,7 @@ export function LoginPage() {
   return <main className="min-h-screen bg-slate-950 text-slate-100 grid place-items-center p-6">
     <form className="max-w-sm w-full space-y-4" onSubmit={submit}>
       <LanguageSwitch />
+      <img src="/logo.svg" alt="" className="h-12 w-12" />
       <h1 className="text-2xl font-semibold">{t.signIn.title}</h1>
       <p className="text-sm text-slate-400">{t.signIn.simulated}</p>
       {notice && <p role="status">{t.session.notices[notice]}</p>}{failed && <p role="alert">{t.signIn.failed}</p>}
