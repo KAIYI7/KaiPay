@@ -25,6 +25,8 @@ switched_off() { [ -f "$state/off" ]; }
 alone() { # Two of these at once would undo each other's work.
   exec 9> "$data/lock"
   flock -w 600 9 || stop_with "Another command is still running"
+  # The one before may have changed the version.
+  [ ! -f "$settings" ] || load
 }
 close() { rm -f "$state/open" "$state/planned"; }
 delete_all() { compose down --volumes; }
@@ -46,7 +48,7 @@ reset() {
   # With the containers go their logs, with the volumes every payment.
   compose rm --stop --force --volumes kaipay kafka postgres
   docker volume rm --force kaipay-public-demo_postgres kaipay-public-demo_kafka > /dev/null
-  docker builder prune --force > /dev/null
+  docker builder prune --force > /dev/null || true
   disk_full && stop_with "Reset: the disk is still more than $limit% full, so the demo stays closed"
   say "Reset: starting with empty volumes"
   compose up -d --no-build --wait --wait-timeout 420 kaipay
@@ -84,16 +86,22 @@ update() {
     KAIPAY_VERSION=$before
   fi
   flock -u 9 # The reset needs the lock.
-  run_reset || stop_with "To go back: demo update $before"
+  if ! run_reset; then
+    [ "$before" != "$KAIPAY_VERSION" ] || stop_with "To go back, update to an older commit"
+    stop_with "To go back: demo update $before"
+  fi
+  alone # Another update can have come in between.
   tidy "$before"
-  [ "$KAIPAY_VERSION" = "$version" ] || stop_with "The build failed. The demo has the version from before, $before"
+  [ "$KAIPAY_VERSION" = "$version" ] || stop_with "The demo has the version $KAIPAY_VERSION, because the build failed or another update came later"
   say "The demo has the version $version"
 }
 build() { # build <commit>: the images are named after it, and the settings change only if both are there
-  # Going back needs no build, so it brings back exactly what ran.
-  docker image inspect kaipay-public-demo-{app,web}:"$1" > /dev/null 2>&1 || KAIPAY_VERSION=$1 compose build --pull kaipay web || return
+  # Going back needs no build, so it brings back exactly what ran. The present version is built again, for renewed base images.
+  if [ "$1" = "$KAIPAY_VERSION" ] || ! docker image inspect kaipay-public-demo-{app,web}:"$1" > /dev/null 2>&1; then
+    KAIPAY_VERSION=$1 compose build --pull kaipay web || return
+  fi
   KAIPAY_VERSION=$1 compose pull --quiet postgres kafka $(tunnel && echo tunnel) || return
-  sed -i "s/^KAIPAY_VERSION=.*/KAIPAY_VERSION=$1/" "$settings"
+  sed -i "s/^KAIPAY_VERSION=.*/KAIPAY_VERSION=$1/" "$settings" || return
   KAIPAY_VERSION=$1
 }
 tidy() { # tidy <commit>: only the images of this version and of the present one stay

@@ -32,7 +32,7 @@ You need a server with Ubuntu 24.04, 4 GB of memory and 40 GB of disk, a login w
    sudo /opt/kaipay-demo/deploy/demo.sh install demo.example.com
    ```
 
-   If your provider uses another port than 22 for SSH, run `sudo ufw allow <port>/tcp` before this. To change the host name later, run the command again.
+   If your provider uses another port than 22 for SSH, run `sudo ufw allow <port>/tcp` before this. To change the host name later, run the command again, change the name in step 3 and run `sudo demo on`.
 
 3. In the Cloudflare dashboard, let the tunnel send your host name to `http://web:8080`. The dashboard also shows a command with the tunnel's token. Copy only the long text at its end. Start the command below, paste the token, then press Enter and Ctrl+D.
 
@@ -84,7 +84,7 @@ Every five minutes, a check closes the site if the disk is more than 80% full. T
 
 ## Noticing a failure
 
-Let an uptime service look for the word `NO-ALARM` at `https://<your host name>/up` every five minutes, with GET. The word is there if KaiPay answers, or during a reset of up to 15 minutes. It says nothing about PostgreSQL and Kafka. If payments hang, run `sudo demo reset`. If the server itself restarts at night for an update, expect one false alarm. An update also causes one.
+Let an uptime service look for the word `NO-ALARM` at `https://<your host name>/up` every five minutes, with GET. The word is there if KaiPay answers, or during a reset of up to 25 minutes. It says nothing about PostgreSQL and Kafka. If payments hang, run `sudo demo reset`. If the server itself restarts at night for an update, expect one false alarm. An update also causes one.
 
 ## What it keeps
 
@@ -97,5 +97,5 @@ Let an uptime service look for the word `NO-ALARM` at `https://<your host name>/
 
 - nginx allows each visitor 10 requests a second, and one a second of those that can start a session. One visitor is one IPv4 address or one IPv6 network of 64 bits, as in KaiPay.
 - KaiPay allows 30,000 payments, captures and refunds an hour. Calculated from a test with 3,000 of them, an hour needs up to 0.3 GB of disk, or 0.6 GB with the largest requests.
-- Security updates for Ubuntu, Docker included, install themselves. Those for Java, nginx, PostgreSQL, Kafka and the tunnel come with `demo update`, if the version in these files was raised or its image was renewed.
+- Security updates for Ubuntu, Docker included, install themselves. Those for Java, nginx, PostgreSQL, Kafka and the tunnel come with `demo update`, if the version in these files was raised or its image was renewed. For renewed images alone, update to the commit that `demo status` shows.
 - Someone with many addresses can fill all places. `demo reset` ends all sandboxes, and `demo off` stops the demo.

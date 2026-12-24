@@ -8,7 +8,8 @@ Requires=docker.service
 Type=oneshot
 ExecStart=/usr/local/sbin/demo _reset
 ExecStopPost=/usr/local/sbin/demo _ended
-TimeoutStartSec=15min
+# Up to ten minutes of it for another command to end
+TimeoutStartSec=25min
 
 # Also whenever Docker starts, so after every restart of the server: the containers don't come back by themselves.
 [Install]
