@@ -468,6 +468,7 @@ The repository contains unit, component and real PostgreSQL/Kafka integration te
 | Simulated payout lifecycle, competing runs, crash recovery and visibility | [Payout tests](backend/src/test/java/com/lky/kaipay/payout) |
 | Read-only structural accounting checks and HTTP nonexposure | [Accounting audit tests](backend/src/test/java/com/lky/kaipay/ledger/audit) |
 | Browser role/session isolation, historical currency and report views | [Frontend tests](frontend/src) — mocked HTTP component evidence, distinct from a live browser/backend demonstration |
+| Payment, refund and ledger, separate merchants, sign-out, languages, the payer's page and the public demo in a real browser | [Browser tests](e2e/README.md) — the real pages, backend, PostgreSQL and Kafka in Chromium, and the main flows also in Firefox and WebKit |
 
 Run backend verification with **JDK 25**, Maven and working Docker/Testcontainers:
 
@@ -527,6 +528,7 @@ KaiPay/
 │   └── vite.config.ts                   # Port 28081 configuration & proxy rules
 ├── docker-compose.yml                   # Postgres 16 (25432), Kafka 3.8 (29092), Kafka-UI (28048)
 ├── load-test/                           # Repeatable load test on its own disposable stack
+├── e2e/                                 # Browser tests on their own disposable stack
 ├── docs/                                # Technical documentation suite
 │   ├── architecture-reality-check.md    # Source-linked implementation review
 │   ├── event-catalog.md                 # Domain event schemas and topic topology
