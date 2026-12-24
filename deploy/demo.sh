@@ -70,7 +70,7 @@ run_reset() { # As a service, a reset goes on if the connection to the server br
 }
 
 update() {
-  local version=$1 before=$KAIPAY_VERSION
+  local version=$1 before=$KAIPAY_VERSION failed=
   [[ $version =~ ^[0-9a-f]{40}$ ]] || stop_with "Give the whole commit ID, 40 characters"
   git -C "$here" fetch --quiet origin master
   git -C "$here" merge-base --is-ancestor "$version" origin/master || stop_with "This commit is not on master"
@@ -81,6 +81,7 @@ update() {
   if git -C "$here" checkout --quiet --detach "$version" && build "$version"; then
     "$here/demo.sh" _units
   else
+    failed=1
     say "Update: the build failed, going back"
     git -C "$here" checkout --quiet --detach "$before"
     KAIPAY_VERSION=$before
@@ -92,7 +93,8 @@ update() {
   fi
   alone # Another update can have come in between.
   tidy "$before"
-  [ "$KAIPAY_VERSION" = "$version" ] || stop_with "The demo has the version $KAIPAY_VERSION, because the build failed or another update came later"
+  [ -z "$failed" ] || stop_with "The build or a download failed. The demo has the version $KAIPAY_VERSION"
+  [ "$KAIPAY_VERSION" = "$version" ] || stop_with "The demo has the version $KAIPAY_VERSION, because another update came later"
   say "The demo has the version $version"
 }
 build() { # build <commit>: the images are named after it, and the settings change only if both are there
