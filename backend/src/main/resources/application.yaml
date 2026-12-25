@@ -1,6 +1,6 @@
 # =============================================================================
 # KaiPay Application Configuration
-# Dedicated Port Allocation (Isolated from Payd & Host Services):
+# Dedicated ports, chosen to avoid other services on the same computer:
 #   - KaiPay API Server: 28080
 #   - KaiPay PostgreSQL: 25432 (mapped to container 5432)
 #   - KaiPay Apache Kafka: 29092 (mapped to container 9092)
