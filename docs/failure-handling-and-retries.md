@@ -73,6 +73,21 @@ Once a minute, [PaymentRecovery](../backend/src/main/java/com/lky/kaipay/payment
 
 Each time is recorded in `payment_event_resends`, whose rows can't be changed later, and logged as a warning with the payment ID. Several instances can search at once: the row in the outbox is locked, and the others pass it by.
 
+Administrators see every payment without a final state under **Unfinished payments**, or with `GET /v1/events/unfinished` (`page`, and `size` up to 100), the oldest first. Each has its state, what is known of the provider's answer, how often its event was sent again, and what happens next:
+
+| `next` | Meaning |
+| --- | --- |
+| `IN_OUTBOX` | The event waits to be sent to Kafka |
+| `SEND_AGAIN` | If the payment is still unfinished at `nextAt`, its event is sent again then, or later if more than 20 are due: each instance sends at most 20 a minute. Without an answer only while it is younger than 24 hours. |
+| `NO_ANSWER` | No further try: the provider was asked at least three times and never answered |
+| `TOO_OLD` | No further try: no answer, and it is older than 24 hours, or will be when its next turn comes |
+| `USED_UP` | No further try: sent again as often as allowed. The last delivery may still be on its way. |
+| `SWITCHED_OFF` | No further try: the setting is `0` |
+| `UNCLEAR_RECORD` | No further try: an old record, or records that contradict each other |
+| `NO_EVENT` | No further try: the event is missing or incomplete, or was given up before Kafka |
+
+The list only shows them. It has no amounts and no customer data, and nothing on it sends an event. [A test](../backend/src/test/java/com/lky/kaipay/payment/recovery/UnfinishedPaymentsIntegrationTest.java) compares it with the search for 5,376 combinations.
+
 Limits:
 
 - A payment can become final hours late. The merchant sees CREATED or PROCESSING until then.

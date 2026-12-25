@@ -71,7 +71,7 @@ public class SecurityConfiguration {
                     .requestMatchers(HttpMethod.POST, InvitationFormFilter.PATH).permitAll()
                     .requestMatchers(HttpMethod.POST, DemoModeFilter.START).access((user, request) -> new AuthorizationDecision(sandboxes != null))
                     .requestMatchers(HttpMethod.GET, "/v1/auth/me").authenticated()
-                    .requestMatchers(HttpMethod.GET, "/v1/events/dlt", "/v1/events/outbox").hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/v1/events/dlt", "/v1/events/outbox", "/v1/events/unfinished").hasRole("ADMIN")
                     .requestMatchers(HttpMethod.GET, "/v1/ledger/journals", "/v1/ledger/journals/*").hasAnyRole("MERCHANT", "ADMIN")
                     .requestMatchers(HttpMethod.GET, "/v1/payments", "/v1/payments/*", "/v1/payments/*/refunds",
                             "/v1/ledger/balance", "/v1/merchants/balance").hasRole("MERCHANT")

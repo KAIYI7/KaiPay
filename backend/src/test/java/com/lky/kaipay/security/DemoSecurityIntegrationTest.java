@@ -90,7 +90,7 @@ class DemoSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
             "POST /v1/payments", "POST /v1/payments/00000000-0000-0000-0000-000000000001/capture",
             "GET /v1/payments/00000000-0000-0000-0000-000000000001/refunds", "POST /v1/payments/00000000-0000-0000-0000-000000000001/refunds",
             "GET /v1/merchants/balance", "GET /v1/ledger/balance", "GET /v1/ledger/journals",
-            "GET /v1/ledger/journals/00000000-0000-0000-0000-000000000001", "GET /v1/events/dlt", "GET /v1/events/outbox"})
+            "GET /v1/ledger/journals/00000000-0000-0000-0000-000000000001", "GET /v1/events/dlt", "GET /v1/events/outbox", "GET /v1/events/unfinished"})
     void everyExistingRouteRejectsAnonymousIncludingForgedTenant(String route) {
         String[] parts = route.split(" ", 2);
         HttpHeaders headers = new HttpHeaders();
@@ -239,7 +239,7 @@ class DemoSecurityIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test void merchantCannotUseOperationalEndpointsAndAdminCannotImpersonate() {
         var merchant = security().login(accountA);
         var admin = security().login(security().provision("ADMIN", true));
-        for (String path : List.of("/v1/events/dlt", "/v1/events/dlt?paymentId=" + UUID.randomUUID(), "/v1/events/outbox")) {
+        for (String path : List.of("/v1/events/dlt", "/v1/events/dlt?paymentId=" + UUID.randomUUID(), "/v1/events/outbox", "/v1/events/unfinished")) {
             assertThat(request(path, HttpMethod.GET, null, merchantHeaders(merchant, merchantA)).getStatusCode().value()).isEqualTo(403);
             assertThat(request(path, HttpMethod.GET, null, admin.headers()).getStatusCode().value()).isEqualTo(200);
         }

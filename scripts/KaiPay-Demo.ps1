@@ -862,7 +862,7 @@ function Show-Status {
     } catch { Write-Warning "Docker dependency status unknown. $($_.Exception.Message)" }
     Write-Host "Frontend $webUrl"
     Write-Host "API $apiUrl/v1/auth/csrf"
-    Write-Host "Admin diagnostics $webUrl/events/outbox and $webUrl/events/dlt"
+    Write-Host "Admin diagnostics $webUrl/events/outbox, $webUrl/events/dlt and $webUrl/events/unfinished"
 }
 
 function Start-Runtime {

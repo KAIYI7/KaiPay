@@ -4,7 +4,7 @@ import { useMerchant } from '../../context/MerchantContext';
 import { useLanguage } from '../../i18n/language';
 import { NavLink } from 'react-router-dom';
 import { isDemo, isDemoPath } from '../../config/demo';
-import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus, Plug, Undo2 } from 'lucide-react';
+import { LayoutDashboard, CreditCard, ShoppingCart, FlaskConical, Layers, AlertOctagon, BookOpen, Webhook, ListChecks, Banknote, ClipboardList, UserPlus, Plug, Undo2, Hourglass } from 'lucide-react';
 
 export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ open, onNavigate }) => {
   const { user } = useAuth();
@@ -23,6 +23,7 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
     { label: t.layout.webhooks, path: '/webhooks', icon: Webhook },
     { label: 'Outbox Stream', path: '/events/outbox', icon: Layers },
     { label: 'DLT Explorer', path: '/events/dlt', icon: AlertOctagon },
+    { label: 'Unfinished payments', path: '/events/unfinished', icon: Hourglass },
   ].filter((item) => item.path.startsWith('/events') ? isAdmin : isMerchant && !onlyApplications);
   paymentCoreItems.push({ label: t.layout.applications, path: isAdmin ? '/admin/applications' : '/applications', icon: ClipboardList });
   if (isAdmin) paymentCoreItems.push({ label: 'Merchant users', path: '/admin/invitations', icon: UserPlus },

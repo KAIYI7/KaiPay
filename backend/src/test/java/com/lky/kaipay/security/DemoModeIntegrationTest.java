@@ -384,7 +384,7 @@ class DemoModeIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET /v1/events/outbox", "GET /v1/events/dlt", "GET /v1/admin/invitations", "POST /v1/admin/invitations",
+    @ValueSource(strings = {"GET /v1/events/outbox", "GET /v1/events/dlt", "GET /v1/events/unfinished", "GET /v1/admin/invitations", "POST /v1/admin/invitations",
             "GET /v1/admin/payouts", "GET /v1/admin/callbacks", "GET /v1/merchant-integration", "POST /v1/merchant-integration/keys",
             "GET /v1/onboarding/applications", "POST /v1/onboarding/applications", "GET /v1/payouts", "GET /v1/webhooks/deliveries",
             "GET /v1/reconciliation/runs", "GET /v1/merchants/balance", "GET /v1/anything", "PUT /v1/payments", "DELETE /v1/payments",
