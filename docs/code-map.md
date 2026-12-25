@@ -24,16 +24,16 @@ In the test names, `IntegrationTest` means real PostgreSQL, and Kafka where the 
 | What happens when a request is sent twice? | [IdempotencyService](../backend/src/main/java/com/lky/kaipay/payment/service/IdempotencyService.java) | [PaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) |
 | What if Kafka is away? | [OutboxEventPublisher](../backend/src/main/java/com/lky/kaipay/outbox/service/OutboxEventPublisher.java) | [OutboxKafkaOutageIntegrationTest](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxKafkaOutageIntegrationTest.java) |
 | What if an event arrives twice? | [AuthorizationRecoveryService](../backend/src/main/java/com/lky/kaipay/payment/service/AuthorizationRecoveryService.java) | [PaymentDeduplicationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentDeduplicationIntegrationTest.java) |
-| How does the simulated bank decide? | [SimulatedAuthorizationOperation](../backend/src/main/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationOperation.java) | [SimulatedAuthorizationOperationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationOperationIntegrationTest.java) |
+| How does the simulated bank decide? | [SimulatedAuthorizationOperation](../backend/src/main/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationOperation.java) | [MockBankAcquirerClientUnitTest](../backend/src/test/java/com/lky/kaipay/payment/service/acquirer/MockBankAcquirerClientUnitTest.java) |
 | What if all attempts are used up? | [PaymentRecovery](../backend/src/main/java/com/lky/kaipay/payment/recovery/PaymentRecovery.java) | [PaymentRecoveryOutageIntegrationTest](../backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java) |
 | How do debits and credits stay equal? | [LedgerService](../backend/src/main/java/com/lky/kaipay/ledger/service/LedgerService.java) | [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java) |
 | Can two refunds together exceed the payment? | [RefundService](../backend/src/main/java/com/lky/kaipay/refund/service/RefundService.java) | [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java) |
-| Who may call which address? | [SecurityConfiguration](../backend/src/main/java/com/lky/kaipay/security/SecurityConfiguration.java) | [DemoSecurityIntegrationTest](../backend/src/test/java/com/lky/kaipay/security/DemoSecurityIntegrationTest.java) |
+| Who may call which address? | [SecurityConfiguration](../backend/src/main/java/com/lky/kaipay/security/SecurityConfiguration.java) for the browser, [IntegrationSecurityConfiguration](../backend/src/main/java/com/lky/kaipay/integration/IntegrationSecurityConfiguration.java) for API keys and payer links | [DemoSecurityIntegrationTest](../backend/src/test/java/com/lky/kaipay/security/DemoSecurityIntegrationTest.java) |
 | What keeps merchants apart? | [ResourceAccess](../backend/src/main/java/com/lky/kaipay/security/ResourceAccess.java), called by [MerchantApplicationService](../backend/src/main/java/com/lky/kaipay/security/MerchantApplicationService.java) | [DemoSecurityIntegrationTest](../backend/src/test/java/com/lky/kaipay/security/DemoSecurityIntegrationTest.java) |
 | How do two instances share sessions? | [SharedStateConfiguration](../backend/src/main/java/com/lky/kaipay/sharedstate/SharedStateConfiguration.java) | [SharedStateIntegrationTest](../backend/src/test/java/com/lky/kaipay/sharedstate/SharedStateIntegrationTest.java) |
 | How does a merchant's server use the API? | [IntegrationPaymentController](../backend/src/main/java/com/lky/kaipay/integration/IntegrationPaymentController.java) | [IntegrationPaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/integration/IntegrationPaymentIntegrationTest.java) |
 | How are webhooks signed and sent? | [WebhookWorker](../backend/src/main/java/com/lky/kaipay/webhook/delivery/WebhookWorker.java), [WebhookSigner](../backend/src/main/java/com/lky/kaipay/webhook/delivery/WebhookSigner.java) | [webhook/delivery](../backend/src/test/java/com/lky/kaipay/webhook/delivery) |
-| Which pages does the dashboard have? | [App.tsx](../frontend/src/App.tsx) | [Browser tests](../e2e/README.md) |
+| Which pages does the dashboard have? | [App.tsx](../frontend/src/App.tsx) | [Browser tests](../e2e/README.md) of the main flows |
 
 ## Backend packages
 
@@ -62,6 +62,7 @@ The database schema is in [`db/migration`](../backend/src/main/resources/db/migr
 | [`e2e`](../e2e/README.md) | Browser tests against the real application |
 | [`load-test`](../load-test/README.md) | Load test and the checks after it. [Results](load-testing.md) |
 | [`deploy`](../deploy/README.md) | The public demo server |
+| [`.github/workflows`](../.github/workflows) | The checks of every pull request: backend, frontend and browser tests |
 | [`scripts`](../scripts) | The launcher of the local demo. [How it works](demo-launcher-policy.md) |
 | [`tests`](../tests) | Tests of that launcher only |
 | [`experimental-bridge`](../experimental-bridge/README.md), [`android-bridge`](../android-bridge/README.md) | A separate experiment with wallet notifications. The payment application doesn't use it |
