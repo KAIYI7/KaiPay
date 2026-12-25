@@ -20,6 +20,7 @@ final class BridgeFilter implements Filter {
     private static final String UUID_PATH = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
     // Integration references are canonical lowercase UUIDs; any other spelling is an unlisted route.
     static final String INTEGRATION_PATH = "/api/integrations/checkouts/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    static final String WATCH_PATH = INTEGRATION_PATH.replace("/checkouts/", "/watches/");
     private static final String LIVE_INVALIDATE = "/api/notification-candidates/" + UUID_PATH + "/invalidate";
     /** Request attribute carrying the rejection code; set only from compiled constants or a BridgeFailure code. */
     static final String REJECTION = BridgeFilter.class.getName() + ".rejection";
@@ -31,10 +32,10 @@ final class BridgeFilter implements Filter {
     @Override public void doFilter(ServletRequest input, ServletResponse output, FilterChain chain) throws IOException, ServletException {
         HttpServletRequest request = (HttpServletRequest) input;
         HttpServletResponse response = (HttpServletResponse) output;
-        // Observed mode only: one allowlisted code per rejected POST on a live-device route, so that a transport probe can
+        // Observed and watch mode only: one allowlisted code per rejected POST on a live-device route, so that a transport probe can
         // tell an authenticated 422 from a 401. Decided from method and exact canonical path before any other check.
         String path = request.getRequestURI();
-        boolean liveRoute = access.observedMode() && "POST".equals(request.getMethod()) && path != null
+        boolean liveRoute = (access.observedMode() || access.watchMode()) && "POST".equals(request.getMethod()) && path != null
                 && (path.equals("/api/notification-candidates") || path.matches(LIVE_INVALIDATE));
         try { filter(request, response, chain); }
         finally {
@@ -52,6 +53,9 @@ final class BridgeFilter implements Filter {
             error(request, response, 403, "TLS_REQUIRED"); return;
         }
         String path = request.getRequestURI();
+        // Watch mode has no pages, checkouts or receiver actions: only its own routes exist.
+        if (access.watchMode() && !path.matches(WATCH_PATH) && !path.equals("/api/health") && !path.equals("/api/notification-candidates")
+                && !path.matches(LIVE_INVALIDATE)) { error(request, response, 404, "NOT_FOUND"); return; }
         boolean publicResource = path.equals("/") || path.equals("/demo.js") || path.equals("/demo.css")
                 || path.equals("/checkout") || path.equals("/checkout.js");
         if (path.matches("/api/checkout/" + UUID_PATH + "(?:/qr)?")) {
@@ -61,7 +65,7 @@ final class BridgeFilter implements Filter {
                     || !access.payers.authorized(java.util.UUID.fromString(path.substring("/api/checkout/".length(), "/api/checkout/".length() + 36)), request.getHeader("Authorization"))) {
                 error(request, response, 401, "UNAUTHORIZED"); return;
             }
-        } else if (path.matches(INTEGRATION_PATH)) {
+        } else if (path.matches(access.watchMode() ? WATCH_PATH : INTEGRATION_PATH)) {
             // Explicit role mapping: only the integration credential, never the receiver default.
             if (!access.integrationEnabled()) { error(request, response, 404, "INTEGRATION_DISABLED"); return; }
             if (Collections.list(request.getHeaders("Authorization")).size() != 1

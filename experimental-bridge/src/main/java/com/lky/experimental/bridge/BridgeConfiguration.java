@@ -38,9 +38,16 @@ class BridgeConfiguration {
     }
 
     @Bean @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true")
+    @org.springframework.context.annotation.Conditional(WatchMode.Off.class)
     ObservationService observations(SnapshotStore store, BridgeAccess access, Environment env) {
         return new ObservationService(store, Clock.systemUTC(), access.deviceId,
                 env.getProperty("bridge.review-period-seconds", Integer.class, 1800), access.integrationEnabled(), access.observedAmountMinor, access.observedCheckoutCount);
+    }
+
+    @Bean @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true")
+    @org.springframework.context.annotation.Conditional(WatchMode.On.class)
+    AmountWatchService amountWatches(SnapshotStore store, BridgeAccess access) {
+        return new AmountWatchService(store, Clock.systemUTC(), access.deviceId);
     }
 
     /** Printed once the process is serving, after every startup refusal has passed. */
@@ -65,13 +72,15 @@ final class BridgeAccess {
     final Integer observedAmountMinor;
     /** Null unless multi-checkout observed-evidence mode is configured: the owner-set total of checkouts per store. */
     final Integer observedCheckoutCount;
+    /** Watch mode: the process counts notifications per amount and has no checkouts at all. */
+    private final boolean watches;
 
     BridgeAccess(Environment env) { this(env, new PayerTokens()); }
 
     BridgeAccess(Environment env, PayerTokens payers) {
         this.payers = java.util.Objects.requireNonNull(payers);
         enabled = env.getProperty("bridge.enabled", Boolean.class, false);
-        if (!enabled) { device = new byte[0]; receiver = new byte[0]; liveDevice = new byte[0]; integration = new byte[0]; deviceId = null; observedAmountMinor = null; observedCheckoutCount = null; return; }
+        if (!enabled) { device = new byte[0]; receiver = new byte[0]; liveDevice = new byte[0]; integration = new byte[0]; deviceId = null; observedAmountMinor = null; observedCheckoutCount = null; watches = false; return; }
         String deviceToken = env.getProperty("bridge.device-token", "");
         String receiverToken = env.getProperty("bridge.receiver-token", "");
         if (!deviceToken.matches("[A-Za-z0-9_-]{32,256}") || !receiverToken.matches("[A-Za-z0-9_-]{32,256}") || deviceToken.equals(receiverToken))
@@ -131,14 +140,24 @@ final class BridgeAccess {
             if (deviceId == null) throw new IllegalStateException("Observed mode requires the live device credential and UUID");
             observedCheckoutCount = Integer.parseInt(count);
         }
+        String watching = env.getProperty(WatchMode.PROPERTY, "");
+        watches = WatchMode.on(env);
+        if (!watching.isEmpty() && !watches) throw new IllegalStateException("Observed watches must be exactly true, or absent");
+        if (watches) {
+            if (observedMode()) throw new IllegalStateException("Set either observed watches or observed checkouts, not both");
+            if (integration.length == 0) throw new IllegalStateException("Watch mode requires the integration credential");
+            if (deviceId == null) throw new IllegalStateException("Watch mode requires the live device credential and UUID");
+        }
     }
 
     boolean integrationEnabled() { return integration.length > 0; }
     boolean observedMode() { return observedAmountMinor != null || observedCheckoutCount != null; }
     boolean multiCheckout() { return observedCheckoutCount != null; }
+    boolean watchMode() { return watches; }
 
     /** One text-free line from the effective configuration; it never carries a credential, path or identifier. */
     String modeLine(boolean qrConfigured) {
+        if (watches) return "BRIDGE_MODE mode=WATCH qr=none live=true integration=true";
         return "BRIDGE_MODE mode=" + (observedMode() ? "OBSERVED" : integrationEnabled() ? "SYNTHETIC" : "NON_INTEGRATION")
                 + " amount=" + (observedAmountMinor != null ? observedAmountMinor.toString()
                         : multiCheckout() ? "unpinned checkouts=" + observedCheckoutCount : "none")

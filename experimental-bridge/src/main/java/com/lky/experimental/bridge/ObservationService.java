@@ -439,7 +439,7 @@ final class ObservationService {
     static void amount(Integer amount) {
         if (amount == null || amount <= 0 || amount > MAX_AMOUNT) throw new BridgeFailure(422, "AMOUNT_INVALID");
     }
-    private static void validate(Candidate event, boolean live) {
+    static void validate(Candidate event, boolean live) {
         if (event == null || event.eventId() == null || event.notificationId() == null || event.sequence() == null
                 || event.sequence() < 1 || event.sequence() > 1_000_000 || event.observedAt() == null || event.source() == null)
             throw new BridgeFailure(422, "EVENT_INVALID");

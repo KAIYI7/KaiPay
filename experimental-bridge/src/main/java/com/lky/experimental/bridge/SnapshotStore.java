@@ -39,26 +39,28 @@ final class SnapshotStore implements AutoCloseable {
         lock = acquired;
     }
 
-    Model.Snapshot load() {
+    Model.Snapshot load() { return load(Model.Snapshot.class, new Model.Snapshot(List.of(), List.of())); }
+
+    <T> T load(Class<T> type, T empty) {
         try {
-            if (!Files.exists(path)) return new Model.Snapshot(List.of(), List.of());
+            if (!Files.exists(path)) return empty;
             if (Files.size(path) > MAX_BYTES) throw new IOException("Capacity");
-            return mapper.readValue(path.toFile(), Model.Snapshot.class);
+            return mapper.readValue(path.toFile(), type);
         } catch (Exception ignored) {
             throw new IllegalStateException("Experimental store unavailable");
         }
     }
 
-    int serializedSize(Model.Snapshot snapshot) {
+    int serializedSize(Object snapshot) {
         try { return mapper.writeValueAsBytes(snapshot).length; }
         catch (Exception ignored) { throw new BridgeFailure(503, "STORE_UNAVAILABLE"); }
     }
 
-    boolean hasEvidenceHeadroom(Model.Snapshot snapshot) {
+    boolean hasEvidenceHeadroom(Object snapshot) {
         return serializedSize(snapshot) <= MAX_BYTES - EVIDENCE_HEADROOM;
     }
 
-    void save(Model.Snapshot snapshot) {
+    void save(Object snapshot) {
         Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
         try {
             byte[] bytes = mapper.writeValueAsBytes(snapshot);

@@ -97,4 +97,11 @@ public final class Model {
         Observation withDisposition(Disposition next) { return new Observation(candidate, next, requestId, acceptedAt); }
     }
     public record Snapshot(List<PaymentRequest> requests, List<Observation> observations) {}
+    // Watch mode. Its store has its own shape, so a process of another mode refuses it, and the reverse.
+    public enum WatchStatus { WATCHING, ENDED }
+    public record AmountWatch(UUID id, UUID reference, int amountMinor, Instant createdAt, Instant expiresAt) {}
+    public record WatchSnapshot(List<AmountWatch> watches, List<Observation> observations) {}
+    // Explicit allowlist for the integration credential: two counts, and nothing about any single notification.
+    public record WatchView(UUID reference, UUID watchId, int amountMinor, WatchStatus status, int seen, int unclear,
+                            Instant createdAt, Instant expiresAt, EvidenceMode evidenceMode) {}
 }
