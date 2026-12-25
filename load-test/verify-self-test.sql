@@ -41,6 +41,7 @@ WITH faults (expected, fault) AS (VALUES
     ('refunds do not match the payment', $f$UPDATE payments SET status = 'REFUNDED' WHERE id = (SELECT id FROM payments WHERE status = 'CAPTURED' LIMIT 1)$f$),
     ('competing refunds did not end with exactly two', $f$INSERT INTO refunds (payment_id, merchant_id, amount_cents, currency, idempotency_key) SELECT payment_id, merchant_id, 100, currency, 'third' FROM refunds LIMIT 1$f$),
     ('event was not published', $f$UPDATE payment_events_outbox SET status = 'QUARANTINED' WHERE id = (SELECT id FROM payment_events_outbox LIMIT 1)$f$),
+    ('event had to be sent again', $f$INSERT INTO payment_event_resends SELECT id, 1, aggregate_id::uuid, 'CREATED', 'NONE', published_at FROM payment_events_outbox LIMIT 1$f$),
     ('payment, capture or refund without exactly one event', $f$DELETE FROM payment_events_outbox WHERE id = (SELECT id FROM payment_events_outbox LIMIT 1)$f$),
     ('payment, capture or refund without exactly one event', $f$UPDATE payment_events_outbox SET aggregate_id = (SELECT max(aggregate_id) FROM payment_events_outbox WHERE event_type = 'PaymentRefundedEvent')
         WHERE id = (SELECT id FROM payment_events_outbox WHERE event_type = 'PaymentRefundedEvent' ORDER BY aggregate_id LIMIT 1)$f$),

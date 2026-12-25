@@ -65,7 +65,7 @@ ReconciliationCli <runUUID> <merchantUUID> AUTHORIZATION_V1 AUTHORIZATION_V1.0 <
 
 Use UTC timestamps at microsecond precision. Operator aliases allow 1–100 letters, digits, underscores or hyphens. Reasons are `DEMO_REVIEW`, `INCIDENT_REVIEW` or `VERIFICATION`. The asserted alias attributes the DB operator's command; it does not authenticate a human identity. A report replay returns its stored build/group context even if the current environment changed. Use a new run UUID for reassessment under a new supported ruleset or diagnostic group.
 
-Runs use an atomic transaction for the completed report and all observations. Failure before commit leaves no partial report. If commit acknowledgment is lost, retry the same run UUID and exact input to discover the committed result safely. No background retry/recovery service is installed.
+Runs use an atomic transaction for the completed report and all observations. Failure before commit leaves no partial report. If commit acknowledgment is lost, retry the same run UUID and exact input to discover the committed result safely. Nothing repeats a run by itself.
 
 Initial limits are a 15-second execution deadline, two-second statement timeout and 500ms lock timeout. These are bounded demo controls, not performance, throughput or settlement guarantees. Operators must choose smaller creation intervals if a cohort exceeds limits. Reports are not purged automatically; retention and restricted database access are operator responsibilities.
 

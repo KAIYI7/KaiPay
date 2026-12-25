@@ -43,6 +43,8 @@ public abstract class AbstractPostgresIntegrationTest {
         // Payout rows reference journals and merchants that other test classes delete.
         securityJdbc.update("DELETE FROM payout_items");
         securityJdbc.update("DELETE FROM payouts");
+        // Notes about events that were sent again restrict the deletion of outbox rows.
+        securityJdbc.update("DELETE FROM payment_event_resends");
         // Status events restrict merchant deletion too.
         securityJdbc.update("DELETE FROM merchant_status_events");
     }

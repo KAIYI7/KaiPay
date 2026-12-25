@@ -81,6 +81,8 @@ UNION ALL SELECT 'competing refunds did not end with exactly two', count(*)
   FROM captured p LEFT JOIN refunded r ON r.payment_id = p.id WHERE p.amount_cents = 1000 AND r.refunds IS DISTINCT FROM 2
 -- Events
 UNION ALL SELECT 'event was not published', count(*) FROM payment_events_outbox WHERE status <> 'PUBLISHED'
+-- Possible only in long steps: after ten minutes recovery would finish the payment, and hide the defect that left it behind.
+UNION ALL SELECT 'event had to be sent again', count(*) FROM payment_event_resends
 UNION ALL SELECT 'payment, capture or refund without exactly one event', count(*)
   FROM (SELECT 'PaymentInitiatedEvent' AS event_type, id::text AS source FROM payments
         UNION ALL SELECT 'PaymentCapturedEvent', id::text FROM captured

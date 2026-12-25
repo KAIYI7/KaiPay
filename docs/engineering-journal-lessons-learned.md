@@ -22,7 +22,7 @@ A marker written after authorization prevents repeat processing after finalizati
 
 [AuthorizationRecoveryService](../backend/src/main/java/com/lky/kaipay/payment/service/AuthorizationRecoveryService.java) first commits PROCESSING together with a durable intent. The [simulator](../backend/src/main/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationTransactionService.java) commits its evaluation separately. Finalization then validates that retained result and commits payment state, marker and any enrolled webhook intent. A later valid delivery can reuse an existing result. Ambiguous historical PROCESSING records without intent are quarantined.
 
-The simulator uses the same PostgreSQL database. This demonstrates restart recovery across distinct local transaction boundaries, not external-bank exactly-once effects. Recovery is delivery-driven; there is no background sweep or DLT replay API.
+The simulator uses the same PostgreSQL database. This demonstrates restart recovery across distinct local transaction boundaries, not external-bank exactly-once effects. Recovery is delivery-driven. When a payment is still unfinished ten minutes after its event was sent, [PaymentRecovery](../backend/src/main/java/com/lky/kaipay/payment/recovery/PaymentRecovery.java) sends the original event again from the outbox instead of repairing the payment itself, so all the rules above still apply. There is no DLT replay API.
 
 ## 4. Retry isolation trades ordering for progress
 
