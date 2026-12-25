@@ -64,4 +64,5 @@ The database schema is in [`db/migration`](../backend/src/main/resources/db/migr
 | [`deploy`](../deploy/README.md) | The public demo server |
 | [`.github/workflows`](../.github/workflows) | The checks of every pull request: backend, frontend and browser tests |
 | [`scripts`](../scripts) | The launcher of the local demo and its tests. [How it works](demo-launcher-policy.md) |
+| [`docs`](.) | The documents, listed in [the README](../README.md#11-public-documentation-catalog) |
 | [`experimental-bridge`](../experimental-bridge/README.md), [`android-bridge`](../android-bridge/README.md) | A separate experiment with wallet notifications. The payment application doesn't use it |
