@@ -213,7 +213,7 @@ A watch answers with exactly `reference`, `watchId`, `amountMinor`, `status` (`W
 **What a count does not show.**
 
 - *Too high:* somebody else paid the same amount, or the wallet app removed a notification and posted it again.
-- *Too low:* the phone or this computer was offline for hours (the companion stops after ten delivery attempts, until its retry button is pressed), a payment came before the watch, or the wallet app changed one notification instead of posting a second one.
+- *Too low:* the phone or this computer was offline for hours (the companion stops after ten delivery attempts, until its retry button is pressed), a payment came before the watch, the phone's clock is behind so that a payment right after the start looks earlier, or the wallet app changed one notification instead of posting a second one.
 
 The store has its own format: a watch process refuses a store of any other mode, and every other mode refuses a watch store. A restart on the same store keeps the counts. Use a fresh store for every session. Stop with Ctrl+C and clear `Env:BRIDGE_INTEGRATION_OBSERVED_WATCHES` with the rest of the environment. Never start the payer gateway with this mode.
 
