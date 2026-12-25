@@ -26,9 +26,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  * breaks and new ones are refused until {@link #restore()}. It reads PostgreSQL's message format, so the driver must
  * not use TLS or named prepared statements, whose later executions carry no SQL. {@link #jdbcUrl()} sees to both.
  */
-final class BreakablePostgresProxy implements AutoCloseable {
+public final class BreakablePostgresProxy implements AutoCloseable {
 
-    enum Break {
+    public enum Break {
         /** The statement never reaches the server and the connections are reset. */
         BEFORE_STATEMENT,
         /** The server carries the statement out, but the connections are reset before its answer arrives. */
@@ -46,7 +46,7 @@ final class BreakablePostgresProxy implements AutoCloseable {
     private final AtomicReference<Trigger> armed = new AtomicReference<>();
     private volatile boolean down;
 
-    BreakablePostgresProxy(PostgreSQLContainer database) {
+    public BreakablePostgresProxy(PostgreSQLContainer database) {
         this.database = database;
         try {
             listener = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
@@ -56,18 +56,18 @@ final class BreakablePostgresProxy implements AutoCloseable {
         Thread.ofVirtual().start(this::accept);
     }
 
-    String jdbcUrl() {
+    public String jdbcUrl() {
         return "jdbc:postgresql://127.0.0.1:" + listener.getLocalPort() + "/" + database.getDatabaseName()
                 + "?sslmode=disable&prepareThreshold=0";
     }
 
-    CountDownLatch breakAt(String earlier, String statement, Break how) {
+    public CountDownLatch breakAt(String earlier, String statement, Break how) {
         var trigger = new Trigger(earlier, statement, how, new CountDownLatch(1));
         armed.set(trigger);
         return trigger.broken();
     }
 
-    void restore() {
+    public void restore() {
         armed.set(null);
         down = false;
     }

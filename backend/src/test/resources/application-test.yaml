@@ -10,3 +10,6 @@ kaipay:
   onboarding:
     # Other suites leave merchants behind in the shared database; the limit is tested with its own value.
     max-active-merchants: 100000
+  recovery:
+    # Suites share one database and leave old payments behind. The tests of the recovery call it themselves.
+    max-resends: 0

@@ -25,7 +25,7 @@ class ReconciliationCoreIntegrationTest {
     @AfterAll static void stop(){DB.stop();}
     @BeforeEach void fixtures()throws Exception{
         // These diagnostic tables deliberately have no merchant/payment FK and do not cascade.
-        execute("TRUNCATE payment_events_outbox,consumed_events,dead_letter_events");
+        execute("TRUNCATE payment_event_resends,payment_events_outbox,consumed_events,dead_letter_events");
         execute("TRUNCATE merchants CASCADE");
         execute("INSERT INTO merchants(id,name,api_key_hash) VALUES (?,'Reconciliation synthetic A','synthetic-a'),(?,'Reconciliation synthetic B','synthetic-b')",A,B);
         execute("INSERT INTO customers(id,merchant_id,email,full_name) VALUES (?,?,'fixture@example.test','Synthetic')",CUSTOMER,A);

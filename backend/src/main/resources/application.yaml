@@ -162,6 +162,9 @@ kaipay:
     retry-initial-delay-ms: 1000
     retry-max-delay-ms: 60000
     send-timeout-ms: 4000
+  recovery:
+    # How often KaiPay sends the event of an unfinished payment again: after 10 minutes, 1 hour and 6 hours. 0 switches it off.
+    max-resends: 3
 
 logging:
   pattern:

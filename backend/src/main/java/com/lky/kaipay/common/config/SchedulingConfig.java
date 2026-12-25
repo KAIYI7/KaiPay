@@ -7,6 +7,7 @@ import org.springframework.boot.task.SimpleAsyncTaskSchedulerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration
 @EnableScheduling
@@ -18,6 +19,14 @@ public class SchedulingConfig {
     }
     @Bean SimpleAsyncTaskSchedulerCustomizer safeAsyncScheduledFailures() {
         return scheduler -> scheduler.setErrorHandler(SchedulingConfig::reportFailure);
+    }
+    /** A thread of its own: a slow search for unfinished payments must not delay the publisher. */
+    @Bean ThreadPoolTaskScheduler recoveryScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("recovery-");
+        scheduler.setErrorHandler(SchedulingConfig::reportFailure);
+        return scheduler;
     }
     private static void reportFailure(Throwable failure) {
         log.error("Scheduled task failed: {}", FailureDiagnostics.summary(failure));

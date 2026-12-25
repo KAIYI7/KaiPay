@@ -32,7 +32,7 @@ These triggers describe simulator evaluation, not transport timing guarantees. U
 
 When a connection breaks during a commit, KaiPay cannot know whether the commit took effect. The next attempt reads what the database kept, so the payment still gets one authorization, one consumption marker and at most one webhook intent.
 
-The three attempts bridge a short interruption, not a long outage. Each waits up to 30 seconds for a database connection. If the last one fails too, the event goes to the DLT and the payment keeps its last committed state. That is CREATED or PROCESSING, or already the final state if only the answer to the last commit was lost.
+The three attempts bridge a short interruption, not a long outage. Each waits up to 30 seconds for a database connection. If the last one fails too, the event goes to the DLT and the payment keeps its last committed state. That is CREATED or PROCESSING, or already the final state if only the answer to the last commit was lost. KaiPay then usually [finishes the payment later](#payments-that-stay-unfinished).
 
 ```text
 Initiation topic -> preparation -> simulator -> finalization -> acknowledge
@@ -56,7 +56,33 @@ Capture/refund notifications are acknowledged and skipped by this authorization 
 | After finalization, before acknowledgment | Final-state/result/consumption evidence is validated; no new simulator authorization is created. |
 | Historical PROCESSING with no durable operation | Ambiguous legacy activity is quarantined; no provider outcome is invented. |
 
-No background recovery sweep or DLT replay API is installed; either would be a possible next step for payments whose attempts are used up. Recovery requires an eligible later delivery; broker retention loss, unavailable evidence or database corruption can prevent it. [Authorization reconciliation](reconciliation.md) can report outstanding finalization but never performs it.
+The later delivery comes from Kafka or, once the attempts are used up, from the search below. [Authorization reconciliation](reconciliation.md) can report outstanding finalization but never performs it.
+
+## Payments that stay unfinished
+
+Once a minute, [PaymentRecovery](../backend/src/main/java/com/lky/kaipay/payment/recovery/PaymentRecovery.java) looks for payments that are still CREATED or PROCESSING long after their event was sent, usually because an outage used up all three attempts. It sends their original event again. It does not finish them itself. It sets the payment's own outbox row back to PENDING, and the publisher and the consumer then do what they always do, with the same event ID and the same provider record. So there is no second way to authorize a payment, and a delivery that arrives twice is as harmless as any other duplicate. It also helps when Kafka lost an event that was already published, because it needs no dead letter.
+
+| Rule | Value |
+| --- | --- |
+| Waiting time after the event was last sent | 10 minutes, then 1 hour, then 6 hours |
+| How often | At most three times. `kaipay.recovery.max-resends` changes that, and `0` switches the search off. |
+| The provider's answer is stored, only the payment is not finished | Sent again at any age |
+| No answer yet | Sent again only within 24 hours after the payment was created, so that no authorization appears days after the customer left |
+| Provider asked three times without an answer (RM7,777.00) | Left alone. Silence is not a refusal. |
+| Records from before the durable simulator, or without an answer and not in MYR | Left alone |
+
+Each time is recorded in `payment_event_resends`, whose rows can't be changed later, and logged as a warning with the payment ID. Several instances can search at once: the row in the outbox is locked, and the others pass it by.
+
+Limits:
+
+- A payment can become final hours late. The merchant sees CREATED or PROCESSING until then.
+- The 24 hours are checked when the event goes back into the outbox. If Kafka is away for longer after that, the authorization comes later still.
+- A payment that is unfinished after three more times stays so, and so does one without an answer after 24 hours. KaiPay has no outcome "expired". After a defect was fixed, a higher `kaipay.recovery.max-resends` gives such payments another time, within the same rules.
+- The search can't tell a lost event from one that still waits in Kafka because the consumer is stopped or behind. Sending that one again does no harm, but uses up one of the three times.
+- An event that KaiPay can never process adds a dead letter each time, so up to four for one payment.
+- It must not hide a defect, so the [load test](../load-test/README.md) fails if any event had to be sent again.
+
+There is no DLT replay. A dead letter can be missing, repeated or broken, while the original event is stored together with its payment.
 
 ## Dead-letter diagnostics and outbox failures
 
@@ -66,4 +92,4 @@ ADMIN can read `/v1/events/dlt` and filter by payment ID. Browser responses reda
 
 The separate [outbox publisher](../backend/src/main/java/com/lky/kaipay/outbox/service/OutboxEventPublisher.java) retains retryable publication failures with due times and capped exponential backoff. Record-too-large failures are quarantined. A crash after Kafka accepts but before the outbox database commit can publish a duplicate. `SKIP LOCKED` avoids waiting on already-claimed rows; it does not eliminate all contention or guarantee FIFO. See [architecture reality check](architecture-reality-check.md) for scheduling details.
 
-Source-backed regressions cover [recovery](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java), [redelivery](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentGatewayRedeliveryIntegrationTest.java), [main-partition progress](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentHeadOfLinePartitionIntegrationTest.java), [broken database connections](../backend/src/test/java/com/lky/kaipay/DatabaseConnectionLossIntegrationTest.java) and [DLT persistence failure](../backend/src/test/java/com/lky/kaipay/payment/consumer/DltPersistenceRecoveryIntegrationTest.java). These establish the tested scenarios, not production availability.
+Source-backed regressions cover [recovery](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java), [redelivery](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentGatewayRedeliveryIntegrationTest.java), [main-partition progress](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentHeadOfLinePartitionIntegrationTest.java), [broken database connections](../backend/src/test/java/com/lky/kaipay/DatabaseConnectionLossIntegrationTest.java), [outages that use up all attempts](../backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java), [the search for unfinished payments](../backend/src/test/java/com/lky/kaipay/payment/recovery/PaymentRecoveryIntegrationTest.java) and [DLT persistence failure](../backend/src/test/java/com/lky/kaipay/payment/consumer/DltPersistenceRecoveryIntegrationTest.java). These establish the tested scenarios, not production availability.

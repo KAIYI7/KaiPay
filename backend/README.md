@@ -9,7 +9,7 @@ Use JDK 25. The committed Maven wrapper supplies Maven 3.9.16; a separate Maven 
 .\mvnw.cmd verify
 ```
 
-Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V19; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys, V17 merchant callbacks, V18 payer checkouts and V19 merchant return addresses. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
+Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNAPSHOT.jar`. The current migration inventory is V1–V20; V7 introduces identities required for account provisioning, V8 durable simulator operations, V9 MYR defaults, V10 webhooks, V11 authorization reports, V12 simulated payouts, V13 merchant status history, V14 merchant applications, V15 merchant user invitations, V16 merchant integration keys, V17 merchant callbacks, V18 payer checkouts, V19 merchant return addresses and V20 events that were sent again. Starting the configured application applies pending migrations, so use a fresh disposable database for a demonstration and review compatibility before upgrading retained data. Migrations and application startup create no user accounts.
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
@@ -48,8 +48,8 @@ A second port, `127.0.0.1:28090` (`MANAGEMENT_PORT` changes it), then answers `G
 | Metric | Meaning |
 | --- | --- |
 | `http_server_requests_seconds` | Request time by route template, method and status. Requests that end before routing, such as a sign-in or a 401, are `UNKNOWN`. |
-| `kaipay_authorization_duration_seconds` | Time from creating a payment to authorized, declined or failed |
-| `kaipay_outbox_pending`, `kaipay_outbox_oldest_age_seconds` | Events that wait to be published, and the age of the oldest |
+| `kaipay_authorization_duration_seconds` | Time from creating a payment to authorized, declined or failed. At least ten minutes, and possibly days, for one that was finished only after its event was [sent again](../docs/failure-handling-and-retries.md#payments-that-stay-unfinished). |
+| `kaipay_outbox_pending`, `kaipay_outbox_oldest_age_seconds` | Events that wait to be published, and the age of the oldest. The age counts from the creation of the event, so it jumps for a moment when an old event is [sent again](../docs/failure-handling-and-retries.md#payments-that-stay-unfinished). |
 | `kaipay_outbox_quarantined`, `kaipay_dead_letters` | Events that were given up before and after Kafka |
 | `kafka_consumer_fetch_manager_records_lag` | Events that wait to be consumed, by partition. Appears up to a minute after startup or after a partition moves. |
 | `kaipay_shared_state_failures_total` | Redis calls that failed, or were skipped because Redis had not answered a moment ago. Only with [shared state](../docs/security.md#several-instances) |
