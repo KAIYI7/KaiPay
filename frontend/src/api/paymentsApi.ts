@@ -58,5 +58,3 @@ export const paymentsApi = {
     });
   },
 };
-
-export const paymentApi = paymentsApi;

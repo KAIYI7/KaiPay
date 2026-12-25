@@ -138,7 +138,7 @@ For an isolated instance:
   `logs/kaipay-demo/instance.compose.yml` (written by any launcher action, e.g.
   `-Action Status`, once `instance.json` exists), with project name equal to the
   instance name and the checkout as project directory. The disposable rehearsal
-  `tests/demo-launcher-isolated-startup.e2e.ps1` shows the full sequence.
+  `scripts/tests/demo-launcher-isolated-startup.e2e.ps1` shows the full sequence.
 - Browser sessions are host-scoped cookies, so two instances on `127.0.0.1`
   share them. Use a separate browser profile or private window for the isolated
   instance, or signing in to one signs the other out.
