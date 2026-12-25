@@ -71,7 +71,7 @@ KaiPay is a **simulated-payment demo**: no real provider or money movement is su
 | Languages | Merchant pages and the payer page in English and Simplified Chinese; administrator pages in English. No Chinese reader has reviewed the translation yet | [Languages and glossary](docs/translation-glossary.md), [error codes](docs/error-codes.md) |
 | Internal accounting audit | Standalone read-only operator CLI; transient JSON, no API/UI or repair | [Accounting audit contract](docs/internal-accounting-audit.md) |
 
-For a first visit, open the [public demo](https://kaipay.kybuilds.com). To see the other features, follow the [local demonstration walkthrough](docs/local-demo.md). For transaction boundaries and limits, start with the [source-linked architecture review](docs/architecture-reality-check.md).
+For a first visit, open the [public demo](https://kaipay.kybuilds.com). To see the other features, follow the [local demonstration walkthrough](docs/local-demo.md). To read the code, start with the [code map](docs/code-map.md). For transaction boundaries and limits, see the [source-linked architecture review](docs/architecture-reality-check.md).
 
 KaiPay demonstrates production-style solutions to these engineering challenges:
 
@@ -501,6 +501,8 @@ The frontend build includes TypeScript checking. Testcontainers uses PostgreSQL 
 
 ## 10. Project Directory Layout
 
+The [code map](docs/code-map.md) says which file to open for which question.
+
 ```
 KaiPay/
 ├── backend/                             # Spring Boot 4.1.4 application (Java 25)
@@ -509,13 +511,15 @@ KaiPay/
 │   │   ├── consumer/                    # Deduplication service & consumed_events tracking
 │   │   ├── customer/                    # Customer entity & repository
 │   │   ├── dlt/                         # DLT admin controller, entity & repository
+│   │   ├── integration/                 # API keys, API for merchants' servers, payer's payment link
 │   │   ├── ledger/                      # Double-entry ledger service, journals, accounts
 │   │   ├── merchant/                    # Merchant tenant entity and controller
 │   │   ├── onboarding/                  # Merchant applications, admin review & atomic approval
 │   │   ├── outbox/                      # Transactional outbox publisher & admin controller
-│   │   ├── payment/                     # Payment aggregate, FSM, consumer & acquirer client
+│   │   ├── payment/                     # Payment aggregate, FSM, consumer, acquirer client & recovery
 │   │   ├── refund/                      # Refund service, controller, and pessimistic locking
 │   │   ├── security/                    # Identities, invitations, sessions, CSRF, memberships
+│   │   ├── sharedstate/                 # Optional Redis: sessions and limits for several instances
 │   │   ├── webhook/                     # Durable signed notification infrastructure
 │   │   ├── payout/                      # Simulated itemized payouts: operator command and read-only APIs
 │   │   └── reconciliation/              # Manual authorization reports and read-only APIs
@@ -536,7 +540,14 @@ KaiPay/
 ├── docker-compose.yml                   # Postgres 16 (25432), Kafka 3.8 (29092), Kafka-UI (28048)
 ├── load-test/                           # Repeatable load test on its own disposable stack
 ├── e2e/                                 # Browser tests on their own disposable stack
+├── deploy/                              # Files of the public demo server
+├── scripts/                             # Launcher of the local demo
+├── tests/                               # Tests of that launcher only
+├── experimental-bridge/                 # Separate experiment: receiver of wallet notifications
+├── android-bridge/                      # Separate experiment: its Android app
+├── .github/workflows/                   # CI: backend, frontend and browser tests
 ├── docs/                                # Technical documentation suite
+│   ├── code-map.md                      # Which file to open for which question
 │   ├── architecture-reality-check.md    # Source-linked implementation review
 │   ├── event-catalog.md                 # Domain event schemas and topic topology
 │   ├── failure-handling-and-retries.md  # Non-blocking retries, DLT, and deduplication
@@ -566,10 +577,17 @@ For implementation reviews, event contracts, accounting models, and engineering 
 
 | Document | Description |
 | :--- | :--- |
+| **[Code Map](docs/code-map.md)** | Which file to open for which question, a short tour, and what each package contains. |
 | **[Architecture Reality Check](docs/architecture-reality-check.md)** | Source-linked review of implementation behavior, transaction boundaries, and limitations. |
 | **[Domain Event Catalog](docs/event-catalog.md)** | Formal schema specifications for `EventEnvelope<T>`, domain events, topic topologies, and serialization rules. |
 | **[Failure Handling & Non-Blocking Retries](docs/failure-handling-and-retries.md)** | Failure taxonomy, Spring Kafka `@RetryableTopic` + `@DltHandler` mechanics, and consumer deduplication algorithms. |
 | **[Double-Entry Financial Ledger](docs/double-entry-ledger.md)** | Chart of accounts, mathematical balance proofs ($\sum \text{Debits} = \sum \text{Credits}$), 3-way journals, and balance queries. |
+| **[Security and Access](docs/security.md)** | Sign-in, sessions, roles, separation between merchants, limits, several instances and the public demo mode. |
+| **[Integration API](docs/integration-api.md)** | How a merchant's own server creates payments, and the payer's private link. |
+| **[Merchant Onboarding](docs/merchant-onboarding.md)** | Simulated merchant applications and their approval by two administrators. |
+| **[Error Codes](docs/error-codes.md)** | The codes in error answers and what they mean. |
+| **[Languages and Glossary](docs/translation-glossary.md)** | How the English and Chinese pages are translated. |
+| **[Local Demo](docs/local-demo.md)** and **[Demo Launcher](docs/demo-launcher-policy.md)** | A walkthrough on your own computer, and the rules of the script that starts it. |
 | **[Load Testing](docs/load-testing.md)** | Measured throughput and waiting times on a laptop, what limits them, a second instance against a larger batch, and what happens when an instance or Redis fails. |
 | **[Public Demo Server](deploy/README.md)** | How the public demo runs behind a Cloudflare Tunnel, its nightly reset, its limits, and what it keeps. |
 | **[Engineering Benchmark](docs/engineering-benchmark.md)** | Architectural tradeoffs, current limitations, and proposed improvements. |
