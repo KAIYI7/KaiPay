@@ -29,6 +29,8 @@ test("an administrator sees the diagnostics and can't act as a merchant", async 
   // The simulated bank refuses this amount for good, which leaves a dead letter.
   const payment = await createPayment(shop.page, '6666.00');
   await expect(paymentStatus(shop.page, 'FAILED')).toBeVisible();
+  // It never answers for this one, which stays unfinished.
+  const silent = await createPayment(shop.page, '7777.00');
 
   await signIn(office, await administrator());
   const { page } = office;
@@ -41,6 +43,13 @@ test("an administrator sees the diagnostics and can't act as a merchant", async 
   const letters = page.getByRole('region', { name: 'Dead letter events' }).locator('tbody tr');
   await expect(letters).toHaveCount(1);
   await expect(letters).toContainText(payment.slice(0, 8));
+
+  await menu(page, 'Unfinished payments').click();
+  const unfinished = page.getByRole('region', { name: 'Unfinished payments table' }).locator('tbody tr').filter({ hasText: silent.slice(0, 8) });
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await expect(unfinished).toContainText('No further try. The simulated provider was asked at least three times and never answered.', { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
 
   await expect(menu(page, 'Payments')).toHaveCount(0);
   await expect(menu(page, 'Testing Sandbox')).toHaveCount(0);
@@ -57,5 +66,5 @@ test("an administrator sees the diagnostics and can't act as a merchant", async 
   });
   expect(attempt.status()).toBe(403);
   await menu(shop.page, 'Payments').click();
-  await expect(shop.page.getByText('Found 1 payments')).toBeVisible();
+  await expect(shop.page.getByText('Found 2 payments')).toBeVisible();
 });

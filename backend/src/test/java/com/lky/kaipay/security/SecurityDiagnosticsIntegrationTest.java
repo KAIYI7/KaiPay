@@ -78,7 +78,7 @@ class SecurityDiagnosticsIntegrationTest extends AbstractPostgresIntegrationTest
         String cookie = browser.cookie;
         String csrf = browser.token;
         assertSafe(admin.username(), admin.password(), cookie, csrf);
-        for (String route : List.of("/v1/events/dlt", "/v1/events/outbox", "/v1/ledger/journals")) {
+        for (String route : List.of("/v1/events/dlt", "/v1/events/outbox", "/v1/events/unfinished", "/v1/ledger/journals")) {
             entries.clear();
             var response = request(route, HttpMethod.GET, browser.headers());
             assertThat(response.getStatusCode().value()).isEqualTo(200);

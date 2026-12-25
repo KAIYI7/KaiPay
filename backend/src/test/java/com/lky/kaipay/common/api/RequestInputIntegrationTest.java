@@ -119,7 +119,7 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/v1/payments", "/v1/ledger/journals", "/v1/events/dlt", "/v1/events/outbox"})
+    @ValueSource(strings = {"/v1/payments", "/v1/ledger/journals", "/v1/events/dlt", "/v1/events/outbox", "/v1/events/unfinished"})
     void paginationRejectsUnboundedOrInvalidResultsBeforeQuery(String route) throws Exception {
         HttpHeaders identity = route.startsWith("/v1/events/") ? security().adminHeaders() : headers();
         for (String query : new String[] {"?size=0", "?size=101", "?size=2147483647", "?page=-1"}) {

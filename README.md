@@ -75,7 +75,7 @@ KaiPay demonstrates production-style solutions to these engineering challenges:
 - **Double-Entry Financial Ledger**: Capture/refund workflows append journals and validate balanced entries ($\sum \text{Debits} = \sum \text{Credits}$) using integer minor units (MYR sen; `BIGINT amount_cents`). Privileged database writes remain outside that application invariant.
 - **Pessimistic Locking on Financial Aggregates**: Guards against concurrent partial and full refund race conditions (`SELECT ... FOR UPDATE`) to prevent over-refunding.
 - **Two-Person Merchant Approval**: One administrator recommends an application and another must approve it. The merchant, its access and the decision commit together, so a failed or repeated approval leaves no extra merchant.
-- **Role-Scoped Visibility**: Merchants see their payments, ledger, simulated payouts, webhook history and stored authorization reports, and set up API keys, a callback and a return address for their own server. Administrators approve callback and return addresses and read outbox/DLT diagnostics, global journals and explicitly scoped payouts and authorization reports. Browser diagnostics omit raw payloads and exception details.
+- **Role-Scoped Visibility**: Merchants see their payments, ledger, simulated payouts, webhook history and stored authorization reports, and set up API keys, a callback and a return address for their own server. Administrators approve callback and return addresses and read outbox/DLT diagnostics, unfinished payments, global journals and explicitly scoped payouts and authorization reports. Browser diagnostics omit raw payloads and exception details.
 
 ---
 
@@ -194,9 +194,9 @@ Versions come from [backend dependency management](backend/pom.xml), the [fronte
   - **`RM9,999.00`**: Business decline (`INSUFFICIENT_FUNDS`), transitioning payment to `DECLINED`.
 - **Double-Entry Financial Ledger**: Multi-tenant chart of accounts, capture and reversing refund journals, percentage fee reversal and a fixed capture component that is not explicitly reversed. Small-payment caps and per-refund rounding affect the net result.
 - **Merchant Access**: Persisted user memberships authorize requested merchant context; resource ownership checks scope payments, refunds, balances and journals. Administrators have separate diagnostic access.
-- **Interactive UI**: Merchant dashboards and lifecycle controls, plus separate administrator outbox/DLT inspectors. Outbox/DLT views poll periodically and omit raw payloads and exception details.
+- **Interactive UI**: Merchant dashboards and lifecycle controls, plus separate administrator outbox/DLT inspectors and a list of unfinished payments. Outbox/DLT views poll periodically and omit raw payloads and exception details.
 
-Simulator outcomes and evaluation counts live in PostgreSQL; a retry, event ID or consumer group cannot create a second authorization identity for a payment. New simulated financial activity supports only MYR using integer sen (100 sen = RM1.00). The existing `amountCents` / `amount_cents` names mean sen for MYR. Currency must exactly match the stored payment. Authorization recovery never captures, refunds or posts ledger entries. DLT is evidence-only; there is no recovery scheduler, automatic DLT replay, terminal-state reopening or real-provider integration.
+Simulator outcomes and evaluation counts live in PostgreSQL; a retry, event ID or consumer group cannot create a second authorization identity for a payment. New simulated financial activity supports only MYR using integer sen (100 sen = RM1.00). The existing `amountCents` / `amount_cents` names mean sen for MYR. Currency must exactly match the stored payment. Authorization recovery never captures, refunds or posts ledger entries. DLT is evidence-only; there is no automatic DLT replay, terminal-state reopening or real-provider integration.
 
 Historical financial rows retain their original currency and amount; they are never converted or relabeled. Exact stored idempotent responses and historical authorization evidence remain replayable without new activity. New capture/refund, authorization intent and unresolved simulator evaluation require MYR. A conflicting historical account is preserved and blocks new posting through that identity; no automatic account migration is provided. Balance KPI projections cover MYR only; journal/payment/refund history displays its original units, and mixed-currency journal totals are unavailable. Legacy deliveries without currency retain their original USD interpretation and must match stored evidence. V9 changes only defaults for future omitted account/entry/refund currencies; apply upgrades separately under operator control.
 
@@ -449,6 +449,7 @@ Sign in with the individual account just provisioned. Follow the [merchant walkt
 - **Merchant Balance Endpoint**: `GET http://localhost:28080/v1/ledger/balance` (requires an authenticated merchant session and assigned `X-Merchant-Id`)
 - **Transactional Outbox Event Stream**: `GET http://localhost:28080/v1/events/outbox` (ADMIN session)
 - **Dead Letter Topic (DLT) Events**: `GET http://localhost:28080/v1/events/dlt` (ADMIN session)
+- **Unfinished Payments**: `GET http://localhost:28080/v1/events/unfinished` (ADMIN session)
 
 Kafka advertises separate host and container listeners so both the local backend and Kafka-UI can connect. These local management ports are unauthenticated; keep them on loopback. Sign out and stop the frontend/backend with Ctrl+C when finished. From the same repository root/project, `docker compose down` stops its infrastructure while retaining PostgreSQL data. Remove volumes only after confirming they are disposable and task-owned; never use a broad Docker prune for this walkthrough.
 

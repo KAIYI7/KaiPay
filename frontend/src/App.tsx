@@ -15,6 +15,7 @@ import { PaymentSandboxPage } from './pages/PaymentSandbox/PaymentSandboxPage';
 import { CheckoutSimulatorPage } from './pages/CheckoutSimulator/CheckoutSimulatorPage';
 import { OutboxStreamPage } from './pages/OutboxStream/OutboxStreamPage';
 import { DltExplorerPage } from './pages/DltExplorer/DltExplorerPage';
+import { UnfinishedPage } from './pages/Unfinished/UnfinishedPage';
 import { LedgerPage } from './pages/Ledger/LedgerPage';
 import { LoginPage } from './pages/Login/LoginPage';
 import { IntegrationPage } from './pages/Integration/IntegrationPage';
@@ -99,6 +100,7 @@ function SessionApp() {
           <Route element={<RoleRoutes role="ADMIN" />}>
             <Route path="/events/outbox" element={<OutboxStreamPage />} />
             <Route path="/events/dlt" element={<DltExplorerPage />} />
+            <Route path="/events/unfinished" element={<UnfinishedPage />} />
             <Route path="/admin/payouts" element={<PayoutsPage admin />} />
             <Route path="/admin/reconciliation" element={<ReconciliationPage admin />} />
             <Route path="/admin/applications" element={<ReviewQueuePage />} />
