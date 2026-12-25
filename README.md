@@ -44,6 +44,12 @@ A narrated walkthrough of [merchant onboarding](docs/merchant-onboarding.md) and
 
 All payments are simulated and both apps run on one laptop; no real funds are moved. Codes and secrets are hidden. Waiting times are cut, and sign-ins, SettleTable's settings, entering the bill, restarting KaiPay and the outage before the last step are off camera.
 
+**5. [Pay with KaiPay: Paying a Restaurant Share in SettleTable (1:22)](https://youtu.be/oS5BfM3TRqU)**
+
+A narrated walkthrough of [KaiPay's payment page](docs/integration-api.md#payer-checkout) used by a separate app. A diner opens the page from a SettleTable bill, pays and returns; another pays and closes the tab, and the organizer still sees the result; a third payment is declined. The merchant's view shows the three payments and the signed message sent for each.
+
+All payments are simulated and both apps run on one laptop; no real funds are moved. Creating the bill, connecting the two apps, inviting the diners, opening two of the payment pages and sign-ins are off camera.
+
 ---
 
 ## 1. Project Overview
