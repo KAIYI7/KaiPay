@@ -4,6 +4,7 @@ import static com.lky.experimental.bridge.Model.*;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-@RestController @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true")
+@RestController @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true") @Conditional(WatchMode.Off.class)
 class BridgeController {
     private final ObservationService service;
     private final byte[] page;
@@ -62,7 +63,8 @@ class BridgeController {
 
     // A successful sample proves only this receiver-authorized process responded now.
     // Do not inspect payment state or infer phone connectivity from backend availability.
-    @GetMapping("/api/health") OperationalHealth health() {
+    @GetMapping("/api/health") OperationalHealth health() { return sampleHealth(); }
+    static OperationalHealth sampleHealth() {
         return new OperationalHealth(java.time.Instant.now().toString(), "RUNNING", "UNKNOWN", "UNKNOWN", "UNKNOWN", "UNKNOWN");
     }
     record OperationalHealth(String sampledAt, String backendProcess, String androidListener,

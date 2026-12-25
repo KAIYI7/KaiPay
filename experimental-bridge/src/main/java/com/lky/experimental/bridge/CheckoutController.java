@@ -4,6 +4,7 @@ import static com.lky.experimental.bridge.Model.*;
 import java.io.IOException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.http.HttpStatus;
 
-@RestController @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true")
+@RestController @ConditionalOnProperty(name = "bridge.enabled", havingValue = "true") @Conditional(WatchMode.Off.class)
 class CheckoutController {
     private final ObservationService service;
     private final BridgeAccess access;

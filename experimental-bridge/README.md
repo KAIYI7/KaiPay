@@ -190,6 +190,32 @@ Set `BRIDGE_INTEGRATION_OBSERVED_CHECKOUT_COUNT` (`bridge.integration.observed-c
 
 The receiver page and its script describe several checkouts instead of one; the single-checkout mode's pages and script are unchanged. Stop with Ctrl+C and clear `Env:BRIDGE_INTEGRATION_OBSERVED_CHECKOUT_COUNT` with the rest of the environment.
 
+## Watch mode
+
+A separate mode that **counts** payments of an amount instead of matching one payment to one checkout. It suits friends who each owe the same share: everyone pays the full amount, and the count shows how many of those payments the owner's phone has seen. It never says who paid. The sender's name is only in the owner's wallet app, so a person has to check it there. As everywhere in this experiment, a notification is UNVERIFIED evidence, and nothing here moves money or changes a financial record.
+
+Set `BRIDGE_INTEGRATION_OBSERVED_WATCHES` (`bridge.integration.observed-watches`) to exactly `true`. Startup refuses any other value, either observed-checkout setting next to it, a receiving QR, and a missing integration credential, live-device credential or live-device UUID. The process prints `BRIDGE_MODE mode=WATCH qr=none live=true integration=true`.
+
+There are no checkouts, no pages, no review and no confirmation in this mode. Only these routes exist; everything else is `404 NOT_FOUND`:
+
+| Route | Credential | Result |
+| --- | --- | --- |
+| `PUT /api/integrations/watches/{reference}` | integration | Body `{"amountMinor":<sen>,"currency":"MYR"}`. `201` for a new watch, `200` for the same reference and amount (also after the end), `409 REFERENCE_CONFLICT` for another amount, `409 SAME_AMOUNT_HELD` while another watch on the amount is open, `409 REQUEST_CAPACITY` after 100 watches in one store. |
+| `GET /api/integrations/watches/{reference}` | integration | `200`, or `404 REFERENCE_NOT_FOUND` |
+| `POST /api/notification-candidates` | live device | See below |
+| `POST /api/notification-candidates/{id}/invalidate` | live device | The notification leaves `seen` and is counted in `unclear`. Also accepted after the watch ended. |
+| `GET /api/health` | receiver | As in the other modes |
+
+A watch answers with exactly `reference`, `watchId`, `amountMinor`, `status` (`WATCHING` or `ENDED`), `seen`, `unclear`, `createdAt`, `expiresAt` and `evidenceMode` (`OBSERVED_NOTIFICATION`). It lasts 24 hours; nothing extends or shortens it, so its amount stays held for that long.
+
+**What counts.** A `TNG_NOTIFICATION_CANDIDATE` is stored only if a watch on its amount is open and the phone saw it during that watch; otherwise it gets `422 GENUINE_DISABLED` and nothing is stored. The phone's time decides, so late delivery counts as long as the watch is still open. `seen` is the number of different notifications, not of events: an exact retry gets the stored answer, and a second event of one notification makes it `unclear` whatever amount it carries. The phone gets the usual acknowledgement, its candidate and a `disposition`: `MATCHED` for a counted one, `UPDATE_IGNORED` for a further event, `INVALIDATED` after a change. Up to 1000 events are stored.
+
+**What a count does not show.**
+
+- *Too high:* somebody else paid the same amount, or the wallet app removed a notification and posted it again.
+- *Too low:* the phone or this computer was offline for hours (the companion stops after ten delivery attempts, until its retry button is pressed), a payment came before the watch, or the wallet app changed one notification instead of posting a second one.
+
+The store has its own format: a watch process refuses a store of any other mode, and every other mode refuses a watch store. A restart on the same store keeps the counts. Use a fresh store for every session. Stop with Ctrl+C and clear `Env:BRIDGE_INTEGRATION_OBSERVED_WATCHES` with the rest of the environment. Never start the payer gateway with this mode.
 
 ## Optional remote payer gateway
 
