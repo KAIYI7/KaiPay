@@ -19,7 +19,7 @@ Outside local development, inject `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `K
 
 The root `.env.example` is a reference, not an automatically loaded Spring configuration file. Neither Java/Maven nor the account CLI sources `.env`; Compose's own `.env` handling does not export variables into your terminal. Set variables separately in every terminal that needs them. No ignored secret file is required for the shipped local profile.
 
-The default session cookie is Secure, HttpOnly, host-only, and SameSite=Strict. Idle expiry defaults to 20 minutes; `SESSION_IDLE_TIMEOUT` can change it to a positive duration of at least one minute. Only cookie session tracking is supported. Sessions are in memory: restarting the backend logs everyone out; there is no multi-instance session guarantee. Account disablement, deletion, password rotation, or role changes invalidate existing sessions on their next request. Merchant memberships and active merchant status are checked for each business operation.
+The default session cookie is Secure, HttpOnly, host-only, and SameSite=Strict. Idle expiry defaults to 20 minutes; `SESSION_IDLE_TIMEOUT` can change it to a positive duration of at least one minute. Only cookie session tracking is supported. By default sessions are in the memory of one instance: restarting the backend logs everyone out. Several instances can [share them](../docs/security.md#several-instances), which is off by default. Account disablement, deletion, password rotation, or role changes invalidate existing sessions on their next request. Merchant memberships and active merchant status are checked for each business operation.
 
 For local HTTP development only, explicitly enable the `local` profile:
 
