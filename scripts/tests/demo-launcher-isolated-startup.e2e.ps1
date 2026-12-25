@@ -6,7 +6,7 @@
 # resources it created after rechecking their labels. The upgrade stage lets the
 # launcher rebuild the copied backend, so Maven uses the shared local repository and
 # may download missing dependencies.
-#   pwsh -NoProfile -File tests/demo-launcher-isolated-startup.e2e.ps1 [-RepositoryRoot <checkout>]
+#   pwsh -NoProfile -File scripts/tests/demo-launcher-isolated-startup.e2e.ps1 [-RepositoryRoot <checkout>]
 # RepositoryRoot supplies committed sources, the existing backend artifact and the
 # installed frontend dependencies; none of them is modified.
 param(
@@ -25,7 +25,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 # Run as an ordinary terminal would: Vite colours its output unless NO_COLOR is set.
 # This process is disposable (pwsh -File), so the caller's environment is unaffected.
 Remove-Item Env:NO_COLOR, Env:FORCE_COLOR -ErrorAction SilentlyContinue
-$candidate = Split-Path -Parent $PSScriptRoot
+$candidate = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (!$RepositoryRoot) { $RepositoryRoot = $candidate }
 if (!(Test-Path -LiteralPath (Join-Path $RepositoryRoot 'backend/pom.xml') -PathType Leaf)) { throw 'Cannot locate the KaiPay checkout; pass -RepositoryRoot.' }
 $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)

@@ -541,8 +541,7 @@ KaiPay/
 ├── load-test/                           # Repeatable load test on its own disposable stack
 ├── e2e/                                 # Browser tests on their own disposable stack
 ├── deploy/                              # Files of the public demo server
-├── scripts/                             # Launcher of the local demo
-├── tests/                               # Tests of that launcher only
+├── scripts/                             # Launcher of the local demo, and its tests
 ├── experimental-bridge/                 # Separate experiment: receiver of wallet notifications
 ├── android-bridge/                      # Separate experiment: its Android app
 ├── .github/workflows/                   # CI: backend, frontend and browser tests

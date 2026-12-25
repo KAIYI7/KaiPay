@@ -1,8 +1,8 @@
-# Run with PowerShell 7.4+: pwsh -NoProfile -File tests/demo-launcher-policy.Tests.ps1
+# Run with PowerShell 7.4+: pwsh -NoProfile -File scripts/tests/demo-launcher-policy.Tests.ps1
 # No Docker, network, database, service, or real installation identifiers are used.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $launcher = Join-Path $root 'scripts/KaiPay-Demo.ps1'
 $source = [IO.File]::ReadAllText($launcher)
 $tokens = $null; $errors = $null

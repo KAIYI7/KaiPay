@@ -1,7 +1,7 @@
 # Disposable PostgreSQL integration test. This test creates and deletes only its
 # uniquely labelled temporary containers; it never uses an existing volume.
 # Run only against a locally controlled Docker engine.
-#   pwsh -NoProfile -File tests/demo-launcher-postgres.integration.ps1 [-RepositoryRoot <checkout>] [-JdkHome <jdk25>]
+#   pwsh -NoProfile -File scripts/tests/demo-launcher-postgres.integration.ps1 [-RepositoryRoot <checkout>] [-JdkHome <jdk25>]
 # RepositoryRoot supplies the existing backend artifact (for its JDBC driver).
 param(
     [string]$RepositoryRoot,
@@ -10,7 +10,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $source = [IO.File]::ReadAllText((Join-Path $root 'scripts/KaiPay-Demo.ps1'))
 $tokens = $null; $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
