@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.customer.domain.Customer;
 import com.lky.kaipay.merchant.domain.Merchant;
+import com.lky.kaipay.payment.api.dto.CreatePaymentRequest;
 import com.lky.kaipay.payout.AbstractPayoutIntegrationTest;
 import com.lky.kaipay.refund.api.dto.CreateRefundRequest;
 import jakarta.persistence.EntityManager;
@@ -57,7 +58,7 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactions;
 
-    /** What the threads that answer requests log. Not read from the console: another test class may have switched that off. */
+    /** What the threads that answer requests log. Not read from the console, which other threads and test classes also use. */
     private final ListAppender<ILoggingEvent> requestLog = new ListAppender<>() {
         @Override
         protected void append(ILoggingEvent event) {
@@ -108,6 +109,7 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
         refused(later, 409, "CONCURRENT_REQUEST", "Another request changed this at the same moment. Check the result before you try again.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM journals WHERE source_id = ?", Long.class, payment.toString())).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_events_outbox WHERE aggregate_id = ?", Long.class, payment.toString())).isEqualTo(1);
+        assertThat(successesLogged()).isEmpty();
         var again = post(capture, "second", null);
         assertThat(again.getStatusCode().value()).isEqualTo(200);
         assertThat(mapper.readTree(again.getBody()).path("data").path("status").asText()).isEqualTo("CAPTURED");
@@ -126,6 +128,46 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
         refused(later, 409, "CONCURRENT_REQUEST", KEY_TAKEN);
         assertThat(jdbc.queryForList("SELECT payment_id FROM refunds", UUID.class)).containsExactly(one);
         assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?", String.class, other)).isEqualTo("CAPTURED");
+        assertThat(successesLogged()).isEmpty();
+    }
+
+    @Test
+    void theLaterOfTwoSimultaneousPaymentsWithOneKeyIsAConflict() throws Exception {
+        var request = CreatePaymentRequest.builder().amountCents(5000L).currency("MYR").customerId(customer.getId()).build();
+
+        var later = whileUncommitted(() -> paymentService.createPayment(merchant.getId(), "shared-key", request), () -> pay("shared-key"));
+
+        refused(later, 409, "CONCURRENT_REQUEST", KEY_TAKEN);
+        assertThat(payments()).isEqualTo(1);
+        assertThat(successesLogged()).isEmpty();
+    }
+
+    @Test
+    void whatIsDoneIsLogged() throws Exception {
+        String created = mapper.readTree(pay("logged").getBody()).path("data").path("id").asText();
+        assertThat(successesLogged()).singleElement().asString().startsWith("Created payment " + created + " ");
+        requestLog.list.clear();
+
+        UUID payment = authorized(merchant, 5000);
+        assertThat(post("/v1/payments/" + payment + "/capture", "logged", null).getStatusCode().value()).isEqualTo(200);
+
+        assertThat(successesLogged()).satisfiesExactly(
+                capture -> assertThat(capture).startsWith("Captured payment " + payment + " "),
+                journal -> assertThat(journal).startsWith("Posted journal JNL-").contains("sourceId=" + payment));
+    }
+
+    /** The body itself is valid, so only its type is refused. */
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded", "application/xml"})
+    void aBodyThatIsNotSentAsJsonIsRefusedByItsType(String type) throws Exception {
+        String payment = mapper.writeValueAsString(Map.of("amountCents", 5000, "currency", "MYR", "customerId", customer.getId()));
+        browser.setContentType(MediaType.parseMediaType(type));
+
+        refused(post("/v1/payments", "typed", payment), 415, "UNSUPPORTED_BODY_TYPE", "Send the request body as application/json");
+        assertThat(payments()).isZero();
+
+        browser.setContentType(MediaType.APPLICATION_JSON);
+        assertThat(post("/v1/payments", "typed", payment).getStatusCode().value()).isEqualTo(201);
     }
 
     @Test
@@ -161,7 +203,12 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
             assertThat(values("/v1/payments", field, "asc")).as(field).hasSize(3).isSorted();
             assertThat(values("/v1/payments", field, "desc")).as(field).hasSize(3).isSortedAccordingTo(Comparator.reverseOrder());
         }
-        assertThat(values("/v1/ledger/journals", "postedAt", "desc")).hasSize(3).isSortedAccordingTo(Comparator.reverseOrder());
+        for (HttpHeaders reader : List.of(browser, security().adminHeaders())) {
+            browser = reader;
+            var oldestFirst = values("/v1/ledger/journals", "postedAt", "asc");
+            assertThat(oldestFirst).hasSize(3).doesNotHaveDuplicates().isSorted();
+            assertThat(values("/v1/ledger/journals", "postedAt", "desc")).containsExactlyElementsOf(oldestFirst.reversed());
+        }
     }
 
     @Test
@@ -236,6 +283,11 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
         headers.addAll(browser);
         headers.set("Idempotency-Key", key);
         return http.exchange(path, HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private List<String> successesLogged() {
+        return requestLog.list.stream().map(ILoggingEvent::getFormattedMessage)
+                .filter(line -> line.matches("(Created payment|Captured payment|Posted journal) .*")).toList();
     }
 
     private long payments() {

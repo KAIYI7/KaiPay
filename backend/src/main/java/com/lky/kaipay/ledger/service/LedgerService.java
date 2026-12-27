@@ -2,6 +2,7 @@ package com.lky.kaipay.ledger.service;
 
 import com.lky.kaipay.common.exception.InvalidJournalException;
 import com.lky.kaipay.common.exception.UnbalancedJournalException;
+import com.lky.kaipay.common.observability.AfterCommit;
 import com.lky.kaipay.ledger.domain.Account;
 import com.lky.kaipay.ledger.domain.AccountType;
 import com.lky.kaipay.ledger.domain.EntryType;
@@ -117,8 +118,8 @@ public class LedgerService {
         }
 
         Journal savedJournal = journalRepository.save(journal);
-        log.info("Posted journal {} for sourceType={}, sourceId={}, eventId={}, totalAmountCents={}",
-                savedJournal.getJournalNumber(), sourceType, sourceId, eventId, totalDebit);
+        AfterCommit.log(() -> log.info("Posted journal {} for sourceType={}, sourceId={}, eventId={}, totalAmountCents={}",
+                savedJournal.getJournalNumber(), sourceType, sourceId, eventId, totalDebit));
 
         return savedJournal;
     }
@@ -305,12 +306,12 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public Page<Journal> getMerchantJournals(UUID merchantId, Pageable pageable) {
-        return journalRepository.findByMerchantIdOrderByPostedAtDesc(merchantId, pageable);
+        return journalRepository.findByMerchantId(merchantId, pageable);
     }
 
     @Transactional(readOnly = true)
     public Page<Journal> getAllJournals(Pageable pageable) {
-        return journalRepository.findAllByOrderByPostedAtDesc(pageable);
+        return journalRepository.findAll(pageable);
     }
 
     @Transactional(readOnly = true)

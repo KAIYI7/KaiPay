@@ -33,6 +33,7 @@ class ErrorCodeContractUnitTest {
     /** The same for the codes that are written without one of those exceptions. */
     private static final Map<ErrorCode, Integer> STATUS_BY_CODE = Map.ofEntries(
             Map.entry(ErrorCode.VALIDATION_FAILED, 400), Map.entry(ErrorCode.MALFORMED_REQUEST_BODY, 400),
+            Map.entry(ErrorCode.UNSUPPORTED_BODY_TYPE, 415),
             Map.entry(ErrorCode.INVALID_PARAMETER, 400), Map.entry(ErrorCode.MISSING_HEADER, 400),
             Map.entry(ErrorCode.UNAUTHORIZED, 401), Map.entry(ErrorCode.FORBIDDEN, 403), Map.entry(ErrorCode.RATE_LIMITED, 429),
             Map.entry(ErrorCode.INTERNAL_ERROR, 500), Map.entry(ErrorCode.TEMPORARILY_UNAVAILABLE, 503),
