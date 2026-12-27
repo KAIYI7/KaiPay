@@ -9,6 +9,7 @@ import com.lky.kaipay.payout.AbstractPayoutIntegrationTest;
 import com.lky.kaipay.payout.service.PayoutService;
 import com.lky.kaipay.webhook.delivery.WebhookWorker;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.logging.LoggingSystemProperty;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 
@@ -35,6 +36,7 @@ class PayoutCliIntegrationTest extends AbstractPayoutIntegrationTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String LOGGING_SYSTEM = "org.springframework.boot.logging.LoggingSystem";
+    private static final String CONSOLE_THRESHOLD = LoggingSystemProperty.CONSOLE_THRESHOLD.getEnvironmentVariableName();
 
     private List<String> database(String... extra) {
         List<String> properties = new ArrayList<>(List.of("--spring.datasource.url=" + postgres.getJdbcUrl(),
@@ -46,19 +48,25 @@ class PayoutCliIntegrationTest extends AbstractPayoutIntegrationTest {
 
     /**
      * In this JVM, a command context must not reconfigure or clean up the test JVM's logging when it starts and
-     * closes; stdout purity is checked in a child JVM instead.
+     * closes; stdout purity is checked in a child JVM instead. Spring Boot also keeps the command's console threshold
+     * as a system property, which would silence every application context that a later test class starts.
      */
     private static <T> T inThisJvm(Supplier<T> action) {
-        String previous = System.getProperty(LOGGING_SYSTEM);
+        Map<String, String> previous = new HashMap<>();
+        for (String property : List.of(LOGGING_SYSTEM, CONSOLE_THRESHOLD)) {
+            previous.put(property, System.getProperty(property));
+        }
         System.setProperty(LOGGING_SYSTEM, "none");
         try {
             return action.get();
         } finally {
-            if (previous == null) {
-                System.clearProperty(LOGGING_SYSTEM);
-            } else {
-                System.setProperty(LOGGING_SYSTEM, previous);
-            }
+            previous.forEach((property, value) -> {
+                if (value == null) {
+                    System.clearProperty(property);
+                } else {
+                    System.setProperty(property, value);
+                }
+            });
         }
     }
 
@@ -100,6 +108,18 @@ class PayoutCliIntegrationTest extends AbstractPayoutIntegrationTest {
             }
             return null;
         });
+    }
+
+    @Test
+    void theCommandDoesNotSwitchOffTheConsoleOfThisJvm() {
+        inThisJvm(() -> {
+            try (var context = PayoutCli.start(database())) {
+                assertThat(context.isActive()).isTrue();
+                assertThat(System.getProperty(CONSOLE_THRESHOLD)).isEqualTo("OFF");
+            }
+            return null;
+        });
+        assertThat(System.getProperty(CONSOLE_THRESHOLD)).isNotEqualTo("OFF");
     }
 
     @Test
