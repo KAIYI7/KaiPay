@@ -86,6 +86,8 @@ public class RefundService {
             throw new InvalidRefundException(ErrorCode.REFUND_EXCEEDS_BALANCE, "Refund amount exceeds refundable balance of " + maxRefundable + " sen");
         }
 
+        long feeRefund = ledgerService.feeToReturn(paymentId, totalRefunded, request.getAmountCents());
+
         // 5. Create and save Refund entity
         Refund refund = Refund.builder()
                 .payment(payment)
@@ -149,7 +151,7 @@ public class RefundService {
         paymentEventOutboxRepository.save(outboxRecord);
 
         // 8. Post reversing journal
-        ledgerService.recordPaymentRefund(payment, savedRefund, envelope.getEventId());
+        ledgerService.recordPaymentRefund(payment, savedRefund, feeRefund, envelope.getEventId());
         webhookIntents.refunded(payment, savedRefund, envelope.getEventId(), envelope.getTimestamp());
 
         return RefundResponse.fromEntity(savedRefund);

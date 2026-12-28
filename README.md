@@ -198,7 +198,7 @@ Versions come from [backend dependency management](backend/pom.xml), the [fronte
   - **`RM7,777.00`**: Persistent gateway timeout exhausting the delivery's 3 attempts and routing to DLT; payment remains `PROCESSING` with unresolved durable evidence.
   - **`RM6,666.00`**: Durable definitive no-acceptance result; atomically finalizes `FAILED` and a consumer marker before non-retryable diagnostic routing to DLT.
   - **`RM9,999.00`**: Business decline (`INSUFFICIENT_FUNDS`), transitioning payment to `DECLINED`.
-- **Double-Entry Financial Ledger**: Multi-tenant chart of accounts, capture and reversing refund journals, percentage fee reversal and a fixed capture component that is not explicitly reversed. Small-payment caps and per-refund rounding affect the net result.
+- **Double-Entry Financial Ledger**: Multi-tenant chart of accounts, capture and reversing refund journals, percentage fee reversal and a fixed capture component that is not explicitly reversed. A refund in parts gives back the same fee as one full refund.
 - **Merchant Access**: Persisted user memberships authorize requested merchant context; resource ownership checks scope payments, refunds, balances and journals. Administrators have separate diagnostic access.
 - **Interactive UI**: Merchant dashboards and lifecycle controls, plus separate administrator outbox/DLT inspectors and a list of unfinished payments. Outbox/DLT views poll periodically and omit raw payloads and exception details.
 
@@ -253,9 +253,9 @@ $$\sum \text{Debits} = \sum \text{Credits}$$
 - $\text{NetMerchantCents} = \text{GrossAmount} - \text{FeeCents}$
 
 #### Refund Fee Policy
-- Variable processing fee (2.9%) is refunded proportionally: $\text{FeeRefundCents} = \text{round}(\text{RefundAmount} \times 2.9\%)$.
+- Variable processing fee (2.9%) is refunded proportionally and rounded on the total: $\text{FeeRefundCents} = \text{round}(\text{RefundedSoFar} \times 2.9\%) - \text{FeeAlreadyReturned}$, at least 0 and at most the refund itself. $\text{RefundedSoFar}$ includes this refund. Any split ends at the fee of one full refund.
 - The fixed simulated fee (30 sen / RM0.30) is retained on refunds. This is a demonstration formula, not actual Malaysian provider, interchange or network pricing.
-- In the example below, full refund leaves the merchant at -RM0.30 and platform at +RM0.30. Small captures cap the original fee at gross; separately rounded partial refunds can differ from one full refund. Fixed-fee retention is not a universal net-balance formula.
+- In the example below, full refund leaves the merchant at -RM0.30 and platform at +RM0.30. Small captures cap the original fee at gross. Fixed-fee retention is not a universal net-balance formula.
 
 #### Exact Capture & Refund Journal Entries (RM120.00 Capture, RM40.00 Partial Refund, RM80.00 Remaining Refund)
 

@@ -19,7 +19,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,6 +44,9 @@ class LedgerRepositoryIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private MerchantRepository merchantRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Merchant merchant;
 
@@ -216,8 +222,9 @@ class LedgerRepositoryIntegrationTest extends AbstractPostgresIntegrationTest {
     @Test
     @DisplayName("Journal pagination follows the requested order")
     void testJournalPagination() {
+        Instant first = Instant.parse("2026-01-01T00:00:00Z");
         for (int i = 0; i < 5; i++) {
-            journalRepository.save(
+            Journal journal = journalRepository.save(
                     Journal.builder()
                             .journalNumber("JRN-PAGE-" + i + "-" + UUID.randomUUID())
                             .sourceType(JournalSourceType.PAYMENT_CAPTURE)
@@ -227,6 +234,8 @@ class LedgerRepositoryIntegrationTest extends AbstractPostgresIntegrationTest {
                             .description("Journal description " + i)
                             .build()
             );
+            // Two saves can fall into one tick of the clock, and equal times have no order.
+            jdbc.update("UPDATE journals SET posted_at = ? WHERE id = ?", Timestamp.from(first.plusSeconds(i)), journal.getId());
         }
 
         Sort oldestFirst = Sort.by("postedAt").ascending();

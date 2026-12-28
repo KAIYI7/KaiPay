@@ -46,12 +46,15 @@ For RM100.00 (10,000 sen), the fee is 320 sen and merchant net is 9,680 sen:
 | Platform fee revenue | — | RM3.20 |
 | Total | RM100.00 | RM100.00 |
 
-[RefundService](../backend/src/main/java/com/lky/kaipay/refund/service/RefundService.java) commits the refund, payment state, reversing journal and outbox notification together, with an enrolled webhook intent when applicable. The percentage component is reversed per refund; the capture's fixed fee is not explicitly reversed:
+[RefundService](../backend/src/main/java/com/lky/kaipay/refund/service/RefundService.java) commits the refund, payment state, reversing journal and outbox notification together, with an enrolled webhook intent when applicable. Each refund gives back the percentage component; the capture's fixed fee is not explicitly reversed:
 
 ```text
-feeRefund = min(refundGross, round(refundGross * 0.029))
+feeDue = round(refundedSoFar * 0.029) - feeAlreadyReturned
+feeRefund = max(0, min(refundGross, feeDue))
 merchantRefundShare = refundGross - feeRefund
 ```
+
+`refundedSoFar` is the total of the payment's refunds, this one included. `feeAlreadyReturned` is read from the journals of its earlier refunds, while the payment is locked. The total is rounded, not each part, so a payment refunded in any number of parts gives back the same fee as one full refund. A single part can therefore give back up to a sen more or less than 2.9% of its own amount.
 
 A RM50.00 partial refund of that capture produces:
 
@@ -64,7 +67,7 @@ A RM50.00 partial refund of that capture produces:
 
 A single full RM100.00 refund reverses RM2.90 of fee and debits the merchant RM97.10. Against the original RM96.80 credit, the merchant position is minus RM0.30. This illustrates the configured simulator policy; it does not reimburse real gateway costs.
 
-The minus-30-sen example is not a universal formula for all payment sizes or refund splits. Capture fees are capped at gross for small payments, and independently rounded partial refunds can differ from a single full refund. Zero-value journal lines are omitted, so a journal does not always have exactly three entries. Each actual journal must remain balanced.
+The minus-30-sen example is not a universal formula for all payment sizes. Capture fees are capped at gross for small payments. Refunds used to be rounded one by one, so a payment refunded in parts before that changed can have given back a different fee: with very many tiny parts, even more than was charged. Those journals stay as they are. A further refund of such a payment gives back only what is still due, and never takes a returned fee back. Zero-value journal lines are omitted, so a journal does not always have exactly three entries. Each actual journal must remain balanced.
 
 ## Payout journals
 

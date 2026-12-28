@@ -189,7 +189,7 @@ class LedgerServiceIntegrationTest extends AbstractPostgresIntegrationTest {
         );
 
         UUID refundEventId = UUID.randomUUID();
-        Journal refundJournal = ledgerService.recordPaymentRefund(payment, refund, refundEventId);
+        Journal refundJournal = ledgerService.recordPaymentRefund(payment, refund, 145, refundEventId);
 
         assertThat(refundJournal.getId()).isNotNull();
         assertThat(refundJournal.getSourceType()).isEqualTo(JournalSourceType.PAYMENT_REFUND);

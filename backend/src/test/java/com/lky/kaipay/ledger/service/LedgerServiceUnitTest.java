@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -331,6 +333,23 @@ class LedgerServiceUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{1} after {0} that gave back {2}: {3}")
+    @CsvSource({
+            "0, 5000, 0, 145",
+            "0, 17, 0, 0",
+            "17, 1, 0, 1",        // 18 in all, 0.522
+            "18, 18, 1, 0",       // 36 in all, 1.044
+            "5000, 5000, 145, 145",
+            "3600, 1000, 200, 0", // The old rule gave back more than the 133 due by now.
+            "9996, 4, 0, 4",      // 290 are due, but the refund is 4.
+    })
+    void aRefundGivesBackTheFeeDueOnTheTotal(long refundedBefore, long amount, long returned, long expected) {
+        UUID paymentId = UUID.randomUUID();
+        when(ledgerEntryRepository.sumFeeReturned(paymentId)).thenReturn(returned);
+
+        assertThat(ledgerService.feeToReturn(paymentId, refundedBefore, amount)).isEqualTo(expected);
+    }
+
     @Nested
     @DisplayName("recordPaymentRefund")
     class RecordPaymentRefundTests {
@@ -373,7 +392,7 @@ class LedgerServiceUnitTest {
                     .thenReturn(Optional.empty());
             when(journalRepository.save(any(Journal.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-            Journal journal = ledgerService.recordPaymentRefund(payment, refund, eventId);
+            Journal journal = ledgerService.recordPaymentRefund(payment, refund, 145, eventId);
 
             assertThat(journal).isNotNull();
             assertThat(journal.getSourceType()).isEqualTo(JournalSourceType.PAYMENT_REFUND);
