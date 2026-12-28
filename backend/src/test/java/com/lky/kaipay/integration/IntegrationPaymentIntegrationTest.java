@@ -153,6 +153,13 @@ class IntegrationPaymentIntegrationTest extends AbstractPostgresIntegrationTest 
             assertThat(request(HttpMethod.PUT, ref, body, headers("first", SECRET)).getStatusCode()).as(body).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(count("payments")).isZero();
     }
+    @Test void aStoredPaymentIsAnsweredAsJsonWhateverTypeIsAskedFor() throws Exception {
+        UUID ref = UUID.randomUUID();
+        var h = headers("first", SECRET); h.set("Accept", "text/xml");
+        var payment = data(request(HttpMethod.PUT, ref, "{\"amountCents\":100,\"currency\":\"MYR\"}", h));
+        assertThat(data(request(HttpMethod.GET, ref, null, h)).get("paymentId")).isEqualTo(payment.get("paymentId"));
+        assertThat(count("payments")).isEqualTo(1);
+    }
     @Test void actualConcurrentEquivalentCreatesAllReturnSameIdentity() throws Exception {
         UUID ref = UUID.randomUUID(); var barrier = new CyclicBarrier(4); var calls = new AtomicInteger();
         doAnswer(invocation -> {

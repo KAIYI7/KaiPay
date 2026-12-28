@@ -57,6 +57,7 @@ class DatabaseIntegrityClassifierUnitTest {
         first.initCause(second);
 
         assertThat(DatabaseIntegrityClassifier.isIdempotencyConflict(first)).isFalse();
+        assertThat(DatabaseIntegrityClassifier.isUnstorableCharacter(first)).isFalse();
     }
 
     private ConstraintViolationException violation(String state, String constraint) {

@@ -38,6 +38,10 @@ public class MerchantApplicationService {
         if (key.startsWith(IntegrationPaymentStore.KEY_PREFIX)) {
             throw new InvalidRequestException(ErrorCode.RESERVED_IDEMPOTENCY_KEY, "Idempotency-Key must not start with " + IntegrationPaymentStore.KEY_PREFIX);
         }
+        // The consumer refuses an event with a blank key, so such a payment would stay CREATED for good.
+        if (key.isBlank()) {
+            throw new InvalidRequestException(ErrorCode.INVALID_PARAMETER, "Idempotency-Key must not be blank");
+        }
         requireStorable(key, PAYMENT_KEY_LENGTH);
         return payments.createPayment(merchant, key, request);
     }

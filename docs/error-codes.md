@@ -24,10 +24,10 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). |
+| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). There is no list of fields if a text contains a character that can't be stored (NUL). |
 | `MALFORMED_REQUEST_BODY` | 400 | The body is missing, is not valid JSON or has a value of the wrong type |
 | `UNSUPPORTED_BODY_TYPE` | 415 | The request body was not sent as `application/json` |
-| `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type, is not one of the allowed values, or is too long |
+| `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type, is not one of the allowed values, is blank, or is too long |
 | `MISSING_HEADER` | 400 | A required header is missing |
 | `UNSUPPORTED_QUERY_PARAMETER` | 400 | A query parameter is unknown, or empty where that is refused |
 | `PAGE_OUT_OF_RANGE` | 400 | The page number or page size is outside the allowed range |
@@ -158,7 +158,7 @@ Only while the [demo mode](security.md#public-demo-mode) is on. With 429, `Retry
 
 ## Fields
 
-A `VALIDATION_FAILED` error lists the fields in `validationErrors`, each with `field`, `code` and `message`.
+A `VALIDATION_FAILED` error usually lists the fields in `validationErrors`, each with `field`, `code` and `message`.
 
 | Field code | Meaning |
 | --- | --- |

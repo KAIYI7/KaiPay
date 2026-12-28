@@ -68,7 +68,9 @@ class MetricsIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test void onlyTheMetricsAnswerOnTheManagementPort() throws Exception {
-        assertThat(management("GET", "/actuator/prometheus").statusCode()).isEqualTo(200);
+        var metrics = management("GET", "/actuator/prometheus");
+        assertThat(metrics.statusCode()).isEqualTo(200);
+        assertThat(metrics.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/plain");
         for (String path : new String[]{"/actuator", "/actuator/health", "/actuator/env", "/actuator/prometheus/other",
                 "/v1/auth/csrf", "/v1/payments", "/"}) {
             var response = management("GET", path);

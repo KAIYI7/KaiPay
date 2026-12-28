@@ -26,7 +26,7 @@ import java.util.Arrays;
  */
 final class DemoModeFilter extends OncePerRequestFilter {
     static final String START = "/v1/demo/start";
-    /** The pages send less than 500 bytes. Payment metadata and the refund reason have no limit of their own. */
+    /** The pages send less than 500 bytes. Payment metadata has no limit of its own. */
     static final int MAX_BODY_BYTES = 2048;
     /** For a session without a visitor. The start page asks for a new token right before it uses it. */
     static final int ANONYMOUS_SESSION_SECONDS = 120;
