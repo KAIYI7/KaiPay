@@ -37,6 +37,8 @@ public class IdempotencyService {
 
     public String computeRequestHash(CreatePaymentRequest request) {
         try {
+            // As JSON: the text of a Java map is the same for {"a":"1, b=2"} and {"a":"1","b":"2"}.
+            String metadata = request.getMetadata() != null ? objectMapper.writeValueAsString(request.getMetadata()) : "";
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             String normalizedPayload = String.format(
                     "amount=%d;currency=%s;customer=%s;method=%s;metadata=%s",
@@ -44,12 +46,14 @@ public class IdempotencyService {
                     request.getCurrency(),
                     request.getCustomerId(),
                     request.getPaymentMethodId() != null ? request.getPaymentMethodId() : "",
-                    request.getMetadata() != null ? request.getMetadata().toString() : ""
+                    metadata
             );
             byte[] hashBytes = digest.digest(normalizedPayload.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(hashBytes);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 algorithm not available", e);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize payment metadata", e);
         }
     }
 

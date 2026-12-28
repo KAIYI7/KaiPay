@@ -16,6 +16,7 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.DataException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
@@ -140,9 +141,13 @@ public class GlobalExceptionHandler {
         return respond(ErrorCode.CONCURRENT_REQUEST, "Another request changed this at the same moment. Check the result before you try again.", request);
     }
 
-    /** Spring's exception, or Hibernate's own from a flush that no repository translates. */
-    @ExceptionHandler({DataIntegrityViolationException.class, ConstraintViolationException.class})
+    /** Spring's exception, or one of Hibernate's own from a flush that no repository translates. */
+    @ExceptionHandler({DataIntegrityViolationException.class, ConstraintViolationException.class, DataException.class})
     public ResponseEntity<ErrorResponse> handleDataIntegrityViolationException(Exception ex, HttpServletRequest request) {
+        if (DatabaseIntegrityClassifier.isUnstorableCharacter(ex)) {
+            log.warn("Text with a character that cannot be stored: {}", FailureDiagnostics.summary(ex));
+            return respond(ErrorCode.VALIDATION_FAILED, "The request contains a character that cannot be stored, such as NUL", request);
+        }
         if (!DatabaseIntegrityClassifier.isIdempotencyConflict(ex)) {
             return handleGenericException(ex, request);
         }

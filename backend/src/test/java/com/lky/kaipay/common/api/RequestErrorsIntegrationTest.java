@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -218,6 +219,14 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
         assertThat(pay("k".repeat(100)).getStatusCode().value()).isEqualTo(201);
     }
 
+    /** The consumer refuses such a payment's event every time, so the payment would stay CREATED for good. */
+    @Test
+    void aBlankPaymentKeyIsRefused() throws Exception {
+        refused(pay(""), 400, "INVALID_PARAMETER", "Idempotency-Key must not be blank");
+        assertThat(payments()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_events_outbox", Long.class)).isZero();
+    }
+
     /** The column for refund keys is longer than the one for payment keys, and such keys may be in use. */
     @Test
     void aRefundKeyThatIsTooLongToStoreIsRefused() throws Exception {
@@ -226,6 +235,72 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
                 "Idempotency-Key must not be longer than 255 characters");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Long.class)).isZero();
         assertThat(post(refunds, "k".repeat(255), Map.of("amountCents", 1000)).getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
+    void aRefundReasonThatIsTooLongToStoreIsRefused() throws Exception {
+        String refunds = "/v1/payments/" + captureUndated(merchant, 5000) + "/refunds";
+        var answer = post(refunds, "long", Map.of("amountCents", 1000, "reason", "r".repeat(256)));
+
+        refused(answer, 400, "VALIDATION_FAILED", "Validation failed for input arguments");
+        JsonNode field = mapper.readTree(answer.getBody()).path("validationErrors").path(0);
+        assertThat(List.of(field.path("field").asText(), field.path("code").asText())).containsExactly("reason", "TOO_LONG");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Long.class)).isZero();
+        assertThat(post(refunds, "long", Map.of("amountCents", 1000, "reason", "r".repeat(255))).getStatusCode().value()).isEqualTo(201);
+    }
+
+    /** PostgreSQL stores no NUL character, neither in text nor in JSON. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aRefundReasonWithANulCharacterIsRefused(boolean endpoint) throws Exception {
+        if (endpoint) addEndpoint();
+        UUID payment = captureUndated(merchant, 5000);
+
+        refused(post("/v1/payments/" + payment + "/refunds", "nul", Map.of("amountCents", 1000, "reason", "a\u0000b")),
+                400, "VALIDATION_FAILED", "The request contains a character that cannot be stored, such as NUL");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refunds", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM payments WHERE id = ?", String.class, payment)).isEqualTo("CAPTURED");
+    }
+
+    @Test
+    void metadataWithANulCharacterIsRefused() throws Exception {
+        for (var metadata : List.of(Map.of("note", "a\u0000b"), Map.of("a\u0000b", "note"), Map.of("list", List.of("a\u0000b")))) {
+            refused(pay("nul", metadata), 400, "VALIDATION_FAILED", "The request contains a character that cannot be stored, such as NUL");
+        }
+        assertThat(payments()).isZero();
+        assertThat(pay("nul", Map.of("note", "ab")).getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
+    void metadataThatOnlyLooksTheSameIsAnotherRequest() throws Exception {
+        var pairs = Map.<Map<String, Object>, Map<String, Object>>of(
+                Map.of("a", "1, b=2"), new TreeMap<>(Map.of("a", "1", "b", "2")),
+                Map.of("a", 1), Map.of("a", "1"),
+                Map.of("list", List.of("x, y")), Map.of("list", List.of("x", "y")));
+        for (var pair : pairs.entrySet()) {
+            String key = UUID.randomUUID().toString();
+            String first = mapper.readTree(pay(key, pair.getKey()).getBody()).path("data").path("id").asText();
+
+            refused(pay(key, pair.getValue()), 409, "IDEMPOTENCY_CONFLICT", "Idempotency key was already used with a different request payload");
+            assertThat(mapper.readTree(pay(key, pair.getKey()).getBody()).path("data").path("id").asText()).isNotEmpty().isEqualTo(first);
+        }
+        assertThat(payments()).isEqualTo(pairs.size());
+    }
+
+    /** Otherwise the payment is stored first, and then no answer can be written. */
+    @ParameterizedTest
+    @ValueSource(strings = {"text/xml", "text/html", "not a type"})
+    void everyAnswerIsJsonWhateverTypeIsAskedFor(String accept) throws Exception {
+        browser.set(HttpHeaders.ACCEPT, accept);
+
+        var created = pay("accept");
+        assertThat(created.getStatusCode().value()).as(created.getBody()).isEqualTo(201);
+        assertThat(created.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+        String id = mapper.readTree(created.getBody()).path("data").path("id").asText();
+        assertThat(mapper.readTree(get("/v1/payments/" + id).getBody()).path("data").path("id").asText()).isEqualTo(id);
+        var missing = get("/v1/payments/" + UUID.randomUUID());
+        assertThat(missing.getStatusCode().value()).isEqualTo(404);
+        assertThat(mapper.readTree(missing.getBody()).path("code").asText()).isEqualTo("PAYMENT_NOT_FOUND");
     }
 
     @Test
@@ -272,6 +347,10 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
 
     private ResponseEntity<String> pay(String key) {
         return post("/v1/payments", key, Map.of("amountCents", 5000, "currency", "MYR", "customerId", customer.getId()));
+    }
+
+    private ResponseEntity<String> pay(String key, Map<String, ?> metadata) {
+        return post("/v1/payments", key, Map.of("amountCents", 5000, "currency", "MYR", "customerId", customer.getId(), "metadata", metadata));
     }
 
     private ResponseEntity<String> get(String path) {

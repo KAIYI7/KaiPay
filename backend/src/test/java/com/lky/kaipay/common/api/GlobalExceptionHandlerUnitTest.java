@@ -3,6 +3,7 @@ package com.lky.kaipay.common.api;
 import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.IdempotencyConflictException;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.DataException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -66,6 +67,28 @@ class GlobalExceptionHandlerUnitTest {
                 .andReturn().getResponse().getContentAsString();
 
         assertThat(body).doesNotContain(SECRET, "unrelated_private_constraint");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"22021", "22P05"})
+    void aCharacterThatCannotBeStoredIsTheCallersError(String state) throws Exception {
+        var refusal = new DataException(SECRET, new SQLException(SECRET, state), "insert");
+        for (RuntimeException failure : new RuntimeException[]{refusal, new DataIntegrityViolationException(SECRET, refusal)}) {
+            String body = mvcFor(failure).perform(get("/failure"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(body).doesNotContain(SECRET, state);
+        }
+    }
+
+    @Test
+    void anotherDataFailureIsStillAnInternalError() throws Exception {
+        for (SQLException refusal : new SQLException[]{new SQLException(SECRET, "22001"), new SQLException(SECRET)}) {
+            mvcFor(new DataException(SECRET, refusal, "insert")).perform(get("/failure"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.message").value(INTERNAL_MESSAGE));
+        }
     }
 
     @Test
