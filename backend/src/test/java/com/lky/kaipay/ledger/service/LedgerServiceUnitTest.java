@@ -28,6 +28,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -252,6 +253,20 @@ class LedgerServiceUnitTest {
                     entries
             )).isInstanceOf(InvalidJournalException.class);
         }
+    }
+
+    /** The formula was {@code Math.round(amount * 0.029)}; journals posted with it are still in the ledger. */
+    @Test
+    void theIntegerFeeEqualsTheFormerFloatingPointFee() {
+        // Every amount that can be captured, which ends below 999,900 sen, and more.
+        LongStream amounts = LongStream.rangeClosed(1, 2_000_000);
+        // Every amount whose fee is exactly half a sen, where the smallest error would show.
+        LongStream halves = LongStream.iterate(500, amount -> amount <= 1_000_000_000, amount -> amount + 1_000);
+
+        assertThat(LongStream.concat(amounts, halves).filter(amount -> LedgerService.percentageFee(amount) != Math.round(amount * 0.029))
+                .findFirst()).isEmpty();
+        assertThat(LedgerService.percentageFee(500)).as("14.5 sen").isEqualTo(15);
+        assertThat(LedgerService.percentageFee(17)).as("0.493 sen").isZero();
     }
 
     @Nested
