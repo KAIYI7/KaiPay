@@ -214,7 +214,7 @@ class LedgerControllerIntegrationTest extends AbstractPostgresIntegrationTest {
                         .idempotencyKey("ref_key_" + UUID.randomUUID())
                         .build()
         );
-        ledgerService.recordPaymentRefund(payment, refund, UUID.randomUUID());
+        ledgerService.recordPaymentRefund(payment, refund, 87, UUID.randomUUID());
 
         // Calculations:
         // Capture: Fee = round(10000 * 0.029) + 30 = 320 cents. Net = 9680 cents.

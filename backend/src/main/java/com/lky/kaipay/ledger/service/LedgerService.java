@@ -175,14 +175,25 @@ public class LedgerService {
         );
     }
 
+    /**
+     * The fee that a refund gives back: 2.9% of everything refunded so far, this refund included, less what earlier
+     * refunds of the payment gave back. So the total is the same however a refund is split. The limits are for earlier
+     * refunds that were rounded one by one.
+     *
+     * <p>Call it under the payment's lock, so that no other refund of it is missed, and before the refund is saved:
+     * the query reads refunds, so Hibernate would write the new one first, earlier than its other rows and locks.
+     */
+    public long feeToReturn(UUID paymentId, long refundedBefore, long amountCents) {
+        long due = percentageFee(refundedBefore + amountCents) - ledgerEntryRepository.sumFeeReturned(paymentId);
+        return Math.clamp(due, 0L, amountCents);
+    }
+
     @Transactional
-    public Journal recordPaymentRefund(Payment payment, Refund refund, UUID eventId) {
+    public Journal recordPaymentRefund(Payment payment, Refund refund, long feeRefundCents, UUID eventId) {
         com.lky.kaipay.common.MoneyCurrency.requireMyr(payment.getCurrency());
         if (!payment.getCurrency().equals(refund.getCurrency())) {
             throw new InvalidJournalException("Refund currency must match payment currency");
         }
-        long feeRefundCents = percentageFee(refund.getAmountCents());
-        feeRefundCents = Math.min(feeRefundCents, refund.getAmountCents());
         long netMerchantRefundCents = refund.getAmountCents() - feeRefundCents;
 
         Account receivable = accountProvisioningService.getOrCreateSystemAccount(

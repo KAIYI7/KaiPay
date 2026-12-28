@@ -22,4 +22,14 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
 
     @Query("SELECT COALESCE(SUM(CASE WHEN e.entryType = 'CREDIT' THEN e.amountCents ELSE -e.amountCents END), 0L) FROM LedgerEntry e WHERE e.journal.merchant.id = :merchantId AND e.currency = 'MYR' AND e.account.currency = 'MYR' AND e.account.accountType = com.lky.kaipay.ledger.domain.AccountType.REVENUE")
     Long calculateMerchantFees(@Param("merchantId") UUID merchantId);
+
+    /** The fee that the refunds of a payment gave back, as their journals say. */
+    @Query("""
+            SELECT COALESCE(SUM(CASE WHEN e.entryType = 'DEBIT' THEN e.amountCents ELSE -e.amountCents END), 0L)
+            FROM LedgerEntry e JOIN e.journal j JOIN Refund r ON j.sourceId = CAST(r.id AS string)
+            WHERE r.payment.id = :paymentId
+              AND j.sourceType = com.lky.kaipay.ledger.domain.JournalSourceType.PAYMENT_REFUND
+              AND e.account.accountType = com.lky.kaipay.ledger.domain.AccountType.REVENUE
+            """)
+    long sumFeeReturned(@Param("paymentId") UUID paymentId);
 }
