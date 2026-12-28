@@ -103,7 +103,7 @@ class DeadLetterEventRepositoryIntegrationTest extends AbstractPostgresIntegrati
 
     @Test
     @Transactional
-    @DisplayName("findAllByOrderByCreatedAtDesc with pagination returns correct page")
+    @DisplayName("findAllByOrderByCreatedAtDescIdDesc with pagination returns correct page")
     void testFindAllByOrderByCreatedAtDescPagination() {
         for (int i = 1; i <= 5; i++) {
             DeadLetterEvent event = DeadLetterEvent.builder()
@@ -118,7 +118,7 @@ class DeadLetterEventRepositoryIntegrationTest extends AbstractPostgresIntegrati
         }
         deadLetterEventRepository.flush();
 
-        Page<DeadLetterEvent> page = deadLetterEventRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 3));
+        Page<DeadLetterEvent> page = deadLetterEventRepository.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(0, 3));
 
         assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getContent()).hasSize(3);
@@ -127,7 +127,7 @@ class DeadLetterEventRepositoryIntegrationTest extends AbstractPostgresIntegrati
 
     @Test
     @Transactional
-    @DisplayName("findByPaymentIdOrderByCreatedAtDesc with pagination returns correct page")
+    @DisplayName("findByPaymentIdOrderByCreatedAtDescIdDesc with pagination returns correct page")
     void testFindByPaymentIdOrderByCreatedAtDescPagination() {
         UUID paymentId = UUID.randomUUID();
         for (int i = 1; i <= 5; i++) {
@@ -144,7 +144,7 @@ class DeadLetterEventRepositoryIntegrationTest extends AbstractPostgresIntegrati
         }
         deadLetterEventRepository.flush();
 
-        Page<DeadLetterEvent> page = deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId, PageRequest.of(0, 3));
+        Page<DeadLetterEvent> page = deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDescIdDesc(paymentId, PageRequest.of(0, 3));
 
         assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getContent()).hasSize(3);

@@ -37,8 +37,8 @@ public class OutboxAdminController {
         log.info("Fetching operational outbox events with status filter: {}, page: {}, size: {}", status, page, size);
         Pageable pageable = com.lky.kaipay.common.api.BoundedPageRequest.of(page, size);
         Page<PaymentEventOutbox> events = (status != null)
-                ? outboxRepository.findByStatusOrderByCreatedAtDesc(status, pageable)
-                : outboxRepository.findAllByOrderByCreatedAtDesc(pageable);
+                ? outboxRepository.findByStatusOrderByCreatedAtDescIdDesc(status, pageable)
+                : outboxRepository.findAllByOrderByCreatedAtDescIdDesc(pageable);
         Page<OutboxEventResponse> response = events.map(OutboxEventResponse::fromEntity);
         return ResponseEntity.ok(ApiResponse.success(response));
     }

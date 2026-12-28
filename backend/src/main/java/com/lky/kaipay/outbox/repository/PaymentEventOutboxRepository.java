@@ -22,8 +22,8 @@ public interface PaymentEventOutboxRepository extends JpaRepository<PaymentEvent
             "LIMIT :limit FOR UPDATE SKIP LOCKED", nativeQuery = true)
     List<PaymentEventOutbox> findPendingEventsForUpdate(@Param("limit") int limit, @Param("now") Instant now);
 
-    Page<PaymentEventOutbox> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    Page<PaymentEventOutbox> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
-    Page<PaymentEventOutbox> findByStatusOrderByCreatedAtDesc(PaymentEventOutboxStatus status, Pageable pageable);
+    Page<PaymentEventOutbox> findByStatusOrderByCreatedAtDescIdDesc(PaymentEventOutboxStatus status, Pageable pageable);
 }
 

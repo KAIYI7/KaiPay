@@ -38,8 +38,8 @@ public class DltAdminController {
         log.info("Fetching operational dead letter events with paymentId filter: {}, page: {}, size: {}", paymentId, page, size);
         Pageable pageable = com.lky.kaipay.common.api.BoundedPageRequest.of(page, size);
         Page<DeadLetterEvent> events = (paymentId != null)
-                ? deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId, pageable)
-                : deadLetterEventRepository.findAllByOrderByCreatedAtDesc(pageable);
+                ? deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDescIdDesc(paymentId, pageable)
+                : deadLetterEventRepository.findAllByOrderByCreatedAtDescIdDesc(pageable);
         Page<DeadLetterEventResponse> response = events.map(DeadLetterEventResponse::fromEntity);
         return ResponseEntity.ok(ApiResponse.success(response));
     }

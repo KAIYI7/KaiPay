@@ -74,7 +74,7 @@ class PaymentEventOutboxRepositoryIntegrationTest extends AbstractPostgresIntegr
     }
 
     @Test
-    @DisplayName("findAllByOrderByCreatedAtDesc and findByStatusOrderByCreatedAtDesc return paginated results")
+    @DisplayName("findAllByOrderByCreatedAtDescIdDesc and findByStatusOrderByCreatedAtDescIdDesc return paginated results")
     void testPaginatedAndStatusFilteredQueries() {
         for (int i = 0; i < 5; i++) {
             PaymentEventOutbox event = PaymentEventOutbox.builder()
@@ -87,13 +87,13 @@ class PaymentEventOutboxRepositoryIntegrationTest extends AbstractPostgresIntegr
             outboxRepository.save(event);
         }
 
-        org.springframework.data.domain.Page<PaymentEventOutbox> allEvents = outboxRepository.findAllByOrderByCreatedAtDesc(
+        org.springframework.data.domain.Page<PaymentEventOutbox> allEvents = outboxRepository.findAllByOrderByCreatedAtDescIdDesc(
                 org.springframework.data.domain.PageRequest.of(0, 3)
         );
         assertThat(allEvents.getTotalElements()).isEqualTo(5);
         assertThat(allEvents.getContent()).hasSize(3);
 
-        org.springframework.data.domain.Page<PaymentEventOutbox> pendingEvents = outboxRepository.findByStatusOrderByCreatedAtDesc(
+        org.springframework.data.domain.Page<PaymentEventOutbox> pendingEvents = outboxRepository.findByStatusOrderByCreatedAtDescIdDesc(
                 PaymentEventOutboxStatus.PENDING,
                 org.springframework.data.domain.PageRequest.of(0, 10)
         );
