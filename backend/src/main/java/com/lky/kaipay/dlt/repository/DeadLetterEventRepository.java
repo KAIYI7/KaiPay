@@ -12,9 +12,9 @@ import java.util.UUID;
 @Repository
 public interface DeadLetterEventRepository extends JpaRepository<DeadLetterEvent, UUID> {
 
-    Page<DeadLetterEvent> findAllByOrderByCreatedAtDesc(Pageable pageable);
+    Page<DeadLetterEvent> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
     List<DeadLetterEvent> findByPaymentIdOrderByCreatedAtDesc(UUID paymentId);
 
-    Page<DeadLetterEvent> findByPaymentIdOrderByCreatedAtDesc(UUID paymentId, Pageable pageable);
+    Page<DeadLetterEvent> findByPaymentIdOrderByCreatedAtDescIdDesc(UUID paymentId, Pageable pageable);
 }
