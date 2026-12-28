@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
@@ -213,7 +214,7 @@ class LedgerRepositoryIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    @DisplayName("Journal pagination ordered by postedAt descending")
+    @DisplayName("Journal pagination follows the requested order")
     void testJournalPagination() {
         for (int i = 0; i < 5; i++) {
             journalRepository.save(
@@ -228,15 +229,13 @@ class LedgerRepositoryIntegrationTest extends AbstractPostgresIntegrationTest {
             );
         }
 
-        Page<Journal> merchantJournals = journalRepository.findByMerchantIdOrderByPostedAtDesc(
-                merchant.getId(),
-                PageRequest.of(0, 3)
-        );
-        assertThat(merchantJournals.getContent()).hasSize(3);
+        Sort oldestFirst = Sort.by("postedAt").ascending();
+        Page<Journal> merchantJournals = journalRepository.findByMerchantId(merchant.getId(), PageRequest.of(0, 3, oldestFirst));
+        assertThat(merchantJournals.getContent()).extracting(Journal::getSourceId).containsExactly("pay_0", "pay_1", "pay_2");
         assertThat(merchantJournals.getTotalElements()).isEqualTo(5);
 
-        Page<Journal> allJournals = journalRepository.findAllByOrderByPostedAtDesc(PageRequest.of(0, 10));
-        assertThat(allJournals.getContent()).hasSize(5);
+        Page<Journal> allJournals = journalRepository.findAll(PageRequest.of(0, 10, oldestFirst.descending()));
+        assertThat(allJournals.getContent()).extracting(Journal::getSourceId).containsExactly("pay_4", "pay_3", "pay_2", "pay_1", "pay_0");
     }
 
     @Test

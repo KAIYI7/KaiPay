@@ -21,6 +21,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -110,6 +111,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnreadableRequestBody(HttpMessageNotReadableException ex, HttpServletRequest request) {
         log.warn("Missing or malformed request body");
         return respond(ErrorCode.MALFORMED_REQUEST_BODY, "Request body is missing or malformed", request);
+    }
+
+    /** Every {@code @RequestBody} here is JSON. This one came with another type or with none, whatever it contains. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedBodyType(HttpServletRequest request) {
+        log.warn("Unsupported request body type");
+        return respond(ErrorCode.UNSUPPORTED_BODY_TYPE, "Send the request body as application/json", request);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

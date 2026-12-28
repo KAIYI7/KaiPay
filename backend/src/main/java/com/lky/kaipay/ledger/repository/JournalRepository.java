@@ -15,7 +15,5 @@ public interface JournalRepository extends JpaRepository<Journal, UUID> {
 
     Optional<Journal> findBySourceTypeAndSourceIdAndEventId(JournalSourceType sourceType, String sourceId, UUID eventId);
 
-    Page<Journal> findByMerchantIdOrderByPostedAtDesc(UUID merchantId, Pageable pageable);
-
-    Page<Journal> findAllByOrderByPostedAtDesc(Pageable pageable);
+    Page<Journal> findByMerchantId(UUID merchantId, Pageable pageable);
 }

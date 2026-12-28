@@ -1,5 +1,6 @@
 package com.lky.kaipay.payment.service;
 
+import com.lky.kaipay.common.observability.AfterCommit;
 import com.lky.kaipay.common.observability.FailureDiagnostics;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -104,7 +105,7 @@ public class PaymentService {
                 .build();
 
         Payment savedPayment = paymentRepository.save(payment);
-        log.info("Created payment {} with status CREATED for merchant {}", savedPayment.getId(), merchantId);
+        AfterCommit.log(() -> log.info("Created payment {} with status CREATED for merchant {}", savedPayment.getId(), merchantId));
 
         // 6. Build and Save Transactional Outbox Record for PaymentInitiatedEvent
         PaymentInitiatedEvent initiatedEvent = PaymentInitiatedEvent.fromPayment(savedPayment);
@@ -201,7 +202,7 @@ public class PaymentService {
         com.lky.kaipay.common.MoneyCurrency.requireMyr(payment.getCurrency());
         payment.transitionTo(PaymentStatus.CAPTURED);
         Payment savedPayment = paymentRepository.save(payment);
-        log.info("Captured payment {} for merchant {}", paymentId, merchantId);
+        AfterCommit.log(() -> log.info("Captured payment {} for merchant {}", paymentId, merchantId));
 
         PaymentCapturedEvent capturedEvent = PaymentCapturedEvent.builder()
                 .paymentId(savedPayment.getId())

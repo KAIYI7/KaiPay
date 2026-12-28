@@ -14,6 +14,7 @@ export const serverZhCN = {
 
     VALIDATION_FAILED: '提交的内容未通过验证。',
     MALFORMED_REQUEST_BODY: '请求体缺失或格式错误。',
+    UNSUPPORTED_BODY_TYPE: '请求体必须以 application/json 格式发送。',
     INVALID_PARAMETER: '请求参数的值无效。',
     MISSING_HEADER: '缺少必需的请求头。',
     UNSUPPORTED_QUERY_PARAMETER: '不支持此查询参数，或参数为空。',
