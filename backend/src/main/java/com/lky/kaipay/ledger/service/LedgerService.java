@@ -124,10 +124,15 @@ public class LedgerService {
         return savedJournal;
     }
 
+    /** 2.9% in whole sen, half a sen rounded up. In integers, because a double cannot hold 0.029 exactly. */
+    static long percentageFee(long amountCents) {
+        return (Math.multiplyExact(amountCents, 29) + 500) / 1000;
+    }
+
     @Transactional
     public Journal recordPaymentCapture(Payment payment, UUID eventId) {
         com.lky.kaipay.common.MoneyCurrency.requireMyr(payment.getCurrency());
-        long feeCents = Math.round(payment.getAmountCents() * 0.029) + 30;
+        long feeCents = percentageFee(payment.getAmountCents()) + 30;
         feeCents = Math.min(feeCents, payment.getAmountCents());
         long netMerchantCents = payment.getAmountCents() - feeCents;
 
@@ -176,7 +181,7 @@ public class LedgerService {
         if (!payment.getCurrency().equals(refund.getCurrency())) {
             throw new InvalidJournalException("Refund currency must match payment currency");
         }
-        long feeRefundCents = Math.round(refund.getAmountCents() * 0.029);
+        long feeRefundCents = percentageFee(refund.getAmountCents());
         feeRefundCents = Math.min(feeRefundCents, refund.getAmountCents());
         long netMerchantRefundCents = refund.getAmountCents() - feeRefundCents;
 
