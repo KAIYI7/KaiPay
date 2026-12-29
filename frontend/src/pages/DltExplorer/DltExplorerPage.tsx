@@ -391,7 +391,7 @@ export const DltExplorerPage: React.FC = () => {
                     Retry Count
                   </span>
                   <span className="text-rose-400 font-mono mt-1 inline-block font-bold">
-                    {selectedEvent.retryCount} retries
+                    {selectedEvent.retryCount} {selectedEvent.retryCount === 1 ? 'retry' : 'retries'}
                   </span>
                 </div>
 

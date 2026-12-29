@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.retrytopic.SameIntervalTopicReuseStrategy;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaHeaders;
@@ -38,6 +39,7 @@ import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.ByteBuffer;
 import java.sql.SQLException;
 import java.util.Set;
 import java.util.UUID;
@@ -49,6 +51,9 @@ public class PaymentProcessingConsumer {
 
     /** admin_shutdown, crash_shutdown and cannot_connect_now. */
     private static final Set<String> SERVER_ENDED_CONNECTION = Set.of("57P01", "57P02", "57P03");
+
+    /** On a dead letter: how often its event was tried again. Four bytes, like Spring's own count of the attempts. */
+    private static final String RETRIES_HEADER = "X-KaiPay-Retries";
 
     private final AuthorizationRecoveryService authorizationRecoveryService;
     private final MockBankAcquirerClient mockBankAcquirerClient;
@@ -157,6 +162,7 @@ public class PaymentProcessingConsumer {
         try (var ignored = CorrelationContext.open(correlationId)) {
             log.error("Handling Dead Letter message from topic={}, partition={}, offset={}",
                     record.topic(), record.partition(), record.offset());
+            int retries = retriesOfDeadLetter(record);
 
             String resolvedExceptionClass = (exceptionCauseFqcn != null && !exceptionCauseFqcn.isBlank())
                     ? exceptionCauseFqcn
@@ -227,6 +233,7 @@ public class PaymentProcessingConsumer {
                         .paymentId(paymentId)
                         .exceptionClass(resolvedExceptionClass)
                         .failureMessage(exceptionMessage != null ? exceptionMessage : "DLT routed")
+                        .retryCount(retries)
                         .payload(jsonPayload)
                         .headers(headersMap)
                         .build();
@@ -239,6 +246,26 @@ public class PaymentProcessingConsumer {
 
             if (ack != null) ack.acknowledge();
         }
+    }
+
+    /**
+     * Spring's header has the number of the next attempt: 4 after three failed ones, 2 after the first. If a dead letter
+     * can't be saved, Spring sends it to this topic again and counts that too. So the first arrival notes the retries
+     * on the record, and later arrivals read the note.
+     */
+    private static int retriesOfDeadLetter(ConsumerRecord<?, ?> record) {
+        Integer noted = intHeader(record, RETRIES_HEADER);
+        if (noted != null) return noted;
+        Integer nextAttempt = intHeader(record, RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS);
+        int retries = nextAttempt == null ? 0 : Math.max(0, nextAttempt - 2);
+        record.headers().add(RETRIES_HEADER, ByteBuffer.allocate(Integer.BYTES).putInt(retries).array());
+        return retries;
+    }
+
+    private static Integer intHeader(ConsumerRecord<?, ?> record, String name) {
+        var header = record.headers().lastHeader(name);
+        return header == null || header.value() == null || header.value().length != Integer.BYTES
+                ? null : ByteBuffer.wrap(header.value()).getInt();
     }
 
     private static boolean connectionFailure(Throwable error) {

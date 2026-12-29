@@ -219,6 +219,8 @@ When messages are transported across Kafka and forwarded to Retry or DLT topics,
 | `kafka_exception-fqcn` | `String` | Spring Kafka Retry / DLT | Fully Qualified Class Name of the thrown exception. |
 | `kafka_exception-cause-fqcn` | `String` | Spring Kafka Retry / DLT | Root cause FQCN if wrapped inside nested runtime exceptions. |
 | `kafka_exception-message` | `String` | Spring Kafka Retry / DLT | Detailed exception message. |
+| `retry_topic-attempts` | `int` (4 bytes) | Spring Kafka Retry / DLT | Number of the next attempt: 4 on a dead letter after three failed ones, and higher if the dead letter could not be saved at first. Earlier values stay on the record; the last one counts. |
+| `X-KaiPay-Retries` | `int` (4 bytes) | KaiPay DLT consumer | How often the event was tried again, noted when it first arrives in the DLT. Only on a dead letter that could not be saved at first and was sent to the DLT again. |
 
 `merchantId` remains persisted in outbox JSONB headers and the event envelope; the publisher does not attach it as a Kafka header. Merchant context remains part of the envelope, rather than an additional Kafka header.
 

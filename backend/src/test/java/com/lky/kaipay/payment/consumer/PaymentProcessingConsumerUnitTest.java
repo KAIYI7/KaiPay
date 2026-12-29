@@ -25,15 +25,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.orm.jpa.JpaSystemException;
 
+import java.nio.ByteBuffer;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Locale;
@@ -294,6 +297,29 @@ class PaymentProcessingConsumerUnitTest {
         assertThat(saved.getPayload()).isEqualTo(payload);
         verify(ack).acknowledge();
         verifyNoInteractions(recovery, acquirer);
+    }
+
+    @ParameterizedTest(name = "next attempt {0}: {1} retries")
+    @CsvSource({"2, 0", "3, 1", "4, 2", "1, 0", "-5, 0"})
+    void dltStoresHowOftenTheEventWasTriedAgain(int nextAttempt, int retries) {
+        var record = record("{}", UUID.randomUUID());
+        record.headers().add(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS, ByteBuffer.allocate(4).putInt(nextAttempt).array());
+        assertThat(savedRetries(record)).isEqualTo(retries);
+    }
+
+    @Test
+    void dltWithoutAReadableAttemptCountIsStillSaved() {
+        var unreadable = record("{}", UUID.randomUUID());
+        unreadable.headers().add(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS, new byte[]{0, 0, 4});
+        assertThat(savedRetries(record("{}", UUID.randomUUID()))).isZero();
+        assertThat(savedRetries(unreadable)).isZero();
+    }
+
+    private int savedRetries(ConsumerRecord<String, String> record) {
+        consumer.handleDltMessage(record, "ListenerFailure", null, "Failure", ack);
+        var captured = ArgumentCaptor.forClass(DeadLetterEvent.class);
+        verify(deadLetters, org.mockito.Mockito.atLeastOnce()).save(captured.capture());
+        return captured.getValue().getRetryCount();
     }
 
     @Test

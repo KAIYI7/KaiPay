@@ -123,6 +123,7 @@ class PaymentRecoveryOutageIntegrationTest extends AbstractMerchantIntegrationTe
         await("all three attempts failed").atMost(Duration.ofSeconds(60)).until(() -> letters() > letters);
         PROXY.restore();
         await("the dead letter").atMost(Duration.ofSeconds(60)).until(() -> rows("dead_letter_events") == 1);
+        assertThat(database.queryForObject("SELECT retry_count FROM dead_letter_events WHERE payment_id = ?", Integer.class, payment)).isEqualTo(2);
 
         // Today's end without recovery: nothing is on its way any more.
         String code = code();
