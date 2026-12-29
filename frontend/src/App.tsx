@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { MerchantProvider, useMerchant } from './context/MerchantContext';
+import { SentRefund, SentRefundsContext } from './context/SentRefundsContext';
 import { LanguageProvider, useLanguage } from './i18n/language';
 import { ApiError } from './models/api';
 import { isDemo, isDemoPath } from './config/demo';
@@ -37,9 +38,11 @@ import { StartPage } from './pages/Demo/StartPage';
 // reach the new principal's cache.
 export function PrincipalQueries({ children }: { children: React.ReactNode }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {
-    queries: { retry: (count, error) => count < 1 && !(error instanceof StaleSessionError) &&
+    // always: the browser's word that it is offline would leave a page waiting without a message, and could send a refund
+    // much later, after its page was closed. A request that fails says so.
+    queries: { networkMode: 'always', refetchOnReconnect: true, retry: (count, error) => count < 1 && !(error instanceof StaleSessionError) &&
       !(error instanceof ApiError && [401, 403].includes(error.status)), refetchOnWindowFocus: false, staleTime: 30000 },
-    mutations: { retry: false },
+    mutations: { networkMode: 'always', retry: false },
   } }));
   useEffect(() => () => { void client.cancelQueries(); client.clear(); }, [client]);
   // Coming back to the window reads fresh data without rebuilding the page.
@@ -63,11 +66,17 @@ function MerchantView({ children }: { children: React.ReactNode }) {
   if (!activeMerchant.id) return <Navigate to="/applications" replace />;
   return <React.Fragment key={activeMerchant.id}>{children}</React.Fragment>;
 }
+/** What a user goes on with after a tab that came back has rebuilt every page. */
+interface Kept { user: string; merchant?: string; refunds: SentRefund[] }
 function SessionApp() {
-  const { user, initializing, revision } = useAuth();
+  const { user, initializing, revision, signOuts } = useAuth();
   const { t } = useLanguage();
   const { pathname } = useLocation();
-  useEffect(() => { if (!user && !initializing) clearDraft(); }, [user, initializing]);
+  const [kept, setKept] = useState<Kept | null>(null);
+  const userId = user?.id;
+  useEffect(() => { setKept(null); }, [signOuts]);
+  useEffect(() => { if (userId) setKept((now) => now?.user === userId ? now : { user: userId, refunds: [] }); }, [userId]);
+  useEffect(() => { if (!userId && !initializing) clearDraft(); }, [userId, initializing]);
   if (initializing) return <p className="p-8 text-slate-300">{t.session.initializing}</p>;
   if (isDemo() && !user?.merchants.length) return <StartPage />;
   // Every address shows the sign-in page while signed out, except the page for using a setup code. A new revision,
@@ -80,8 +89,12 @@ function SessionApp() {
   const home = isDemo() ? '/checkout-simulator' : !isMerchant ? '/events/outbox' : user.merchants.length ? '/dashboard' : '/applications';
   // The other pages would only show the refusals of the demo server.
   if (isDemo() && !isDemoPath(pathname)) return <Navigate to={home} replace />;
-  return <PrincipalQueries key={revision}>
-    <MerchantProvider memberships={user.merchants}>
+  const mine = kept?.user === user.id ? kept : { user: user.id, refunds: [] };
+  // An answer that comes after another user has signed in changes nothing of theirs.
+  const change = (update: (now: Kept) => Kept) => setKept((now) => now?.user === user.id ? update(now) : now);
+  return <SentRefundsContext.Provider value={{ refunds: mine.refunds, change: (update) => change((now) => ({ ...now, refunds: update(now.refunds) })) }}>
+  <PrincipalQueries key={revision}>
+    <MerchantProvider memberships={user.merchants} initial={mine.merchant} onChange={(merchant) => change((now) => ({ ...now, merchant }))}>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<Navigate to={home} replace />} />
@@ -114,7 +127,8 @@ function SessionApp() {
         </Route>
       </Routes>
     </MerchantProvider>
-  </PrincipalQueries>;
+  </PrincipalQueries>
+  </SentRefundsContext.Provider>;
 }
 /** Only the merchant pages are translated, so an administrator sees one language throughout. */
 function Languages({ children }: { children: React.ReactNode }) {

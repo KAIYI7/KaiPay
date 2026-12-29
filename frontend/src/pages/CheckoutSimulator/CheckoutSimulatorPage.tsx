@@ -6,7 +6,7 @@ import { isDemo } from '../../config/demo';
 import { customersOf } from '../../config/devMerchants';
 import { MerchantMembership } from '../../context/AuthContext';
 import { useMerchant } from '../../context/MerchantContext';
-import { ApiError } from '../../models/api';
+import { ApiError, retryableStatus, statusOf } from '../../models/api';
 import { CreatePaymentRequest, Payment, PaymentStatus } from '../../models/payment';
 import { Card } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
@@ -34,8 +34,6 @@ const inFlight = (status: PaymentStatus) => status === 'CREATED' || status === '
 const focusRing = 'focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2';
 // Outcome unknown or the server was busy with this key: retry with the same key and body. Any other 4xx means the
 // server refused the request, so no payment exists under this key.
-const retryableStatus = (status: number) => status === 0 || [408, 409, 425, 429].includes(status) || status >= 500;
-const statusOf = (error: unknown) => error instanceof ApiError ? error.status : 0;
 const READ_TIMEOUT_MS = 5000;
 
 export const CheckoutSimulatorPage: React.FC<{ pollMs?: number; readCapMs?: number }> = (props) => {
@@ -85,8 +83,10 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
     setLastResponse(next);
     setSeen((list) => list.length && list[list.length - 1].status === next.status ? list : [...list, { status: next.status, at: new Date() }]);
   };
+  /** Also after somebody has left this page, and without an answer: the payment can have been made or captured. */
   const refreshLists = () => {
-    for (const queryKey of [['payments', merchantId], ['ledger-balance', merchantId], ['ledger-journals', merchantId]]) {
+    for (const queryKey of [['payments', merchantId], ['payment', merchantId], ['ledger-balance', merchantId],
+      ['ledger-journals', merchantId], ['webhooks', merchantId]]) {
       void queryClient.invalidateQueries({ queryKey });
     }
   };
@@ -95,10 +95,9 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
     setCapturing(true);
     setCaptureError(null);
     try {
-      const captured = await paymentsApi.capturePayment(target.id, key, merchantId);
+      const captured = await paymentsApi.capturePayment(target.id, key, merchantId).finally(refreshLists);
       if (token !== run.current) return;
       record(captured);
-      refreshLists();
     } catch (error) {
       if (token !== run.current) return;
       setCaptureError({ failure: error, retryable: retryableStatus(statusOf(error)) });
@@ -150,7 +149,7 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
     setPaying(true);
     setPayError(null);
     try {
-      const created = await paymentsApi.createPayment(current.key, current.body, merchantId);
+      const created = await paymentsApi.createPayment(current.key, current.body, merchantId).finally(refreshLists);
       if (token !== run.current) return;
       record(created);
       await follow(created, current, token);

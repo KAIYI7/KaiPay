@@ -9,6 +9,7 @@ import { Select } from '../../components/common/Select';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
 import { formatDate, truncateId } from '../../utils/formatters';
+import { useExistingPage } from '../../utils/paging';
 import {
   Layers,
   RefreshCw,
@@ -48,6 +49,7 @@ export const OutboxStreamPage: React.FC = () => {
     refetchInterval: 2000, // 2-second live polling stream
   });
 
+  useExistingPage(page, eventsPage?.totalPages, setPage);
   const events = eventsPage?.content || [];
   const totalPages = eventsPage?.totalPages || 0;
   const totalElements = eventsPage?.totalElements || 0;

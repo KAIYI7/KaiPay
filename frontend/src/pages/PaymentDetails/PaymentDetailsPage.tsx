@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { paymentsApi } from '../../api/paymentsApi';
 import { refundApi } from '../../api/refundApi';
 import { webhookApi } from '../../api/webhookApi';
@@ -8,7 +8,9 @@ import { isIntegrationPayment } from '../../utils/integration';
 import { DEMO_POLLING_MS, isDemo } from '../../config/demo';
 import { en } from '../../i18n/en';
 import { useMerchant } from '../../context/MerchantContext';
-import { RefundStatus } from '../../models/refund';
+import { SentRefund, useSentRefunds } from '../../context/SentRefundsContext';
+import { ApiError, retryableStatus, statusOf } from '../../models/api';
+import { Refund, RefundStatus } from '../../models/refund';
 import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
 import { Button } from '../../components/common/Button';
@@ -37,6 +39,14 @@ import {
   Scale,
   AlertTriangle,
 } from 'lucide-react';
+
+/** Nobody knows whether the server did it. A key that belongs to another request is a clear refusal. */
+const isUnknown = (error: unknown) => statusOf(error) !== 429 && retryableStatus(statusOf(error)) &&
+  !(error instanceof ApiError && error.code === 'IDEMPOTENCY_CONFLICT');
+/** The server has looked at this very request. Any other refusal, for example 403 or 429, says nothing about an earlier try. */
+const isDecided = (error: unknown) => error instanceof ApiError && (error.status === 400 || error.code === 'IDEMPOTENCY_CONFLICT');
+const isSameRefund = (one: SentRefund, other: SentRefund) => one.merchantId === other.merchantId && one.paymentId === other.paymentId &&
+  one.key === other.key && one.amountCents === other.amountCents && one.reason === other.reason;
 
 /** Worded only when it is shown, so that it follows a change of language. */
 interface Message { text: (language: ReturnType<typeof useLanguage>) => string }
@@ -68,14 +78,17 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   }, []);
 
   const invalidateActionQueries = ({ merchantId: originMerchant, paymentId }: PaymentAction) => {
-    // Completion still refreshes the originating merchant's cache after the view unmounts.
+    // Completion still refreshes the originating merchant's cache after the view unmounts. A failure does so too: the
+    // answer can be all that is missing, and a refusal says that the payment is not as it was shown.
     for (const queryKey of [
       ['payment', originMerchant, paymentId],
       ['payment-refunds', originMerchant, paymentId],
+      ['payment-deliveries', originMerchant, paymentId],
       ['payments', originMerchant],
       ['ledger-balance', originMerchant],
       ['ledger-journals', originMerchant],
       ['ledger-journals-summary', originMerchant],
+      ['webhooks', originMerchant],
     ]) {
       void queryClient.invalidateQueries({ queryKey });
     }
@@ -88,6 +101,10 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const [refundIdempotencyKey, setRefundIdempotencyKey] = useState('');
   const [refundAmountMyr, setRefundAmountMyr] = useState('');
   const [refundReason, setRefundReason] = useState('');
+  const { refunds: sentRefunds, change: changeSentRefunds } = useSentRefunds();
+  /** Refunds of this payment without an answer. Each may have been made, so only the same one is offered until that is known. */
+  const unconfirmedRefunds = sentRefunds.filter((refund) => refund.merchantId === merchantId && refund.paymentId === id);
+  const isRefundUnconfirmed = unconfirmedRefunds.length > 0;
   const [actionSuccessMessage, setActionSuccessMessage] = useState<Message | null>(null);
   const [actionErrorMessage, setActionErrorMessage] = useState<Message | null>(null);
   const [queryResult, setQueryResult] = useState<Message | null>(null);
@@ -105,6 +122,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   const {
     data: payment,
     isLoading: isPaymentLoading,
+    isFetching: isPaymentFetching,
     isError: isPaymentError,
     error: paymentError,
     refetch: refetchPayment,
@@ -122,20 +140,24 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
   // 3. Fetch Refunds History
   const {
-    data: refunds = [],
+    data: refundList,
     isLoading: isRefundsLoading,
+    isFetching: isRefundsFetching,
+    isError: isRefundsError,
     refetch: refetchRefunds,
   } = useQuery({
     queryKey: ['payment-refunds', merchantId, id],
     queryFn: () => refundApi.listPaymentRefunds(id!, merchantId),
     enabled: !!id,
   });
+  const refunds = refundList ?? [];
 
-  // Webhook deliveries for this payment, as the server reports them.
+  // Webhook deliveries for this payment, as the server reports them. A new version of the payment comes with one.
   const deliveries = useQuery({
-    queryKey: ['payment-deliveries', merchantId, id],
+    queryKey: ['payment-deliveries', merchantId, id, payment?.version],
     queryFn: ({ signal }) => webhookApi.deliveries(merchantId, 0, undefined, signal, id!),
-    enabled: !!id && !isDemo(),
+    enabled: !!payment && !isDemo(),
+    placeholderData: keepPreviousData,
   });
 
   // Query: re-read the payment, its refunds and its webhook deliveries.
@@ -174,55 +196,85 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       const amount = formatCentsToCurrency(updatedPayment.amountCents, updatedPayment.currency);
       setActionSuccessMessage({ text: ({ t }) => t.payment.captureDone(updatedPayment.id, amount) });
     },
-    onError: (err: Error) => {
+    onError: (err: Error, action) => {
+      invalidateActionQueries(action);
       if (!isCurrentView.current) return;
       setActionErrorMessage({ text: ({ t, errorText }) => errorText(err, t.payment.captureFailed) });
     },
   });
 
+  // A key makes one refund at most, so nothing else that was sent with it can have been made.
+  const forgetSentRefunds = (key: string) =>
+    changeSentRefunds((sent) => sent.filter((refund) => refund.merchantId !== merchantId || refund.key !== key));
+
+  const showRefundDone = (refund: Refund) => {
+    setIsRefundModalOpen(false);
+    setActionErrorMessage(null);
+    const amount = formatCentsToCurrency(refund.amountCents, refund.currency);
+    setActionSuccessMessage({ text: ({ t }) => t.payment.refundDone(refund.id, amount, refund.status) });
+    setRefundAmountMyr('');
+    setRefundReason('');
+  };
+
   // 5. Refund Mutation
+  const refundMutationKey = ['refund', merchantId, id];
+  // Also true for a refund that was sent before the user left this page and came back.
+  const isRefundBeingSent = useIsMutating({ mutationKey: refundMutationKey }) > 0;
   const refundMutation = useMutation({
-    mutationFn: async ({
-      amountCents,
-      reason,
-      key,
-      merchantId: originMerchant,
-      paymentId,
-    }: PaymentAction & {
-      amountCents: number;
-      reason?: string;
-    }) => {
+    mutationKey: refundMutationKey,
+    mutationFn: async ({ amountCents, reason, key, merchantId: originMerchant, paymentId }: SentRefund) => {
       return refundApi.createRefund(paymentId, { amountCents, reason }, key, originMerchant);
     },
-    onSuccess: (refund, action) => {
+    // Before it is sent, because the page can be gone when the answer comes.
+    onMutate: (action) => changeSentRefunds((sent) =>
+      [...sent.filter((refund) => !isSameRefund(refund, action)), { ...action, again: sent.some((refund) => isSameRefund(refund, action)) }]),
+    onSuccess: async (refund, action) => {
+      // The list has it at once. Until it is read again, which can fail, too much would seem to be left.
+      const queryKey = ['payment-refunds', action.merchantId, action.paymentId];
+      await queryClient.cancelQueries({ queryKey });
+      // Not to a list that could not be read again: that would then seem to be up to date.
+      if (queryClient.getQueryState(queryKey)?.status === 'success') {
+        queryClient.setQueryData<Refund[]>(queryKey, (list = []) => [...list.filter(({ id }) => id !== refund.id), refund]);
+      }
       invalidateActionQueries(action);
-      if (!isCurrentView.current) return;
-      setIsRefundModalOpen(false);
-      setActionErrorMessage(null);
-      const amount = formatCentsToCurrency(refund.amountCents, refund.currency);
-      setActionSuccessMessage({ text: ({ t }) => t.payment.refundDone(refund.id, amount, refund.status) });
-      setRefundAmountMyr('');
-      setRefundReason('');
+      forgetSentRefunds(action.key);
+      if (isCurrentView.current) showRefundDone(refund);
     },
-    onError: (err: Error) => {
+    onError: (err: Error, action) => {
+      invalidateActionQueries(action);
+      // A refusal is about this refund only: another amount with the same key can have been made.
+      if (!isUnknown(err)) changeSentRefunds((sent) => sent.filter((refund) =>
+        !isSameRefund(refund, action) || (refund.again && !isDecided(err))));
       if (!isCurrentView.current) return;
       setActionErrorMessage({ text: ({ t, errorText }) => errorText(err, t.payment.refundFailed) });
     },
   });
 
+  // The list has the refund whose answer was lost.
+  const foundRefund = isRefundBeingSent ? undefined : refunds.find((refund) => unconfirmedRefunds.some((sent) =>
+    refund.idempotencyKey === sent.key && refund.amountCents === sent.amountCents && (refund.reason || undefined) === sent.reason));
+  useEffect(() => {
+    if (!foundRefund) return;
+    forgetSentRefunds(foundRefund.idempotencyKey);
+    showRefundDone(foundRefund);
+  }, [foundRefund]);
+
   // Open Capture Modal Handler
   const handleOpenCaptureModal = () => {
     setCaptureIdempotencyKey(generateIdempotencyKey());
     setActionErrorMessage(null);
+    setActionSuccessMessage(null);
     setIsCaptureModalOpen(true);
   };
 
   // Open Refund Modal Handler
   const handleOpenRefundModal = () => {
-    setRefundIdempotencyKey(generateIdempotencyKey());
-    setRefundAmountMyr((remainingRefundableCents / 100).toFixed(2));
-    setRefundReason('');
+    const unconfirmed = unconfirmedRefunds.at(-1);
+    setRefundIdempotencyKey(unconfirmed?.key ?? generateIdempotencyKey());
+    setRefundAmountMyr(((unconfirmed?.amountCents ?? remainingRefundableCents) / 100).toFixed(2));
+    setRefundReason(unconfirmed?.reason ?? '');
     setActionErrorMessage(null);
+    setActionSuccessMessage(null);
     setIsRefundModalOpen(true);
   };
 
@@ -234,6 +286,10 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   // Submit Refund
   const handleConfirmRefund = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isRefundsError && !isRefundUnconfirmed) {
+      setActionErrorMessage({ text: ({ t }) => t.payment.outdated });
+      return;
+    }
     const amountCents = parseMyrToSen(refundAmountMyr);
     if (amountCents === null) {
       setActionErrorMessage({ text: ({ t }) => t.payment.refundInvalid });
@@ -250,7 +306,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       paymentId: id!,
       amountCents,
       reason: refundReason.trim() || undefined,
-      key: refundIdempotencyKey,
+      // A header loses spaces at its ends.
+      key: refundIdempotencyKey.trim(),
     });
   };
 
@@ -290,7 +347,10 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     );
   }
 
-  if (isPaymentError || !payment) {
+  // Only the server can say that there is no such payment for this user. Without an answer, what was read before stays.
+  const refused = paymentError instanceof ApiError && [400, 403, 404].includes(paymentError.status);
+  if (!payment || refused) {
+    const unreadable = !!paymentError && !refused;
     return (
       <div className="space-y-4">
         <Link to="/payments">
@@ -300,10 +360,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           </Button>
         </Link>
         <Card className="p-8 text-center">
-          <h3 className="text-base font-semibold text-rose-400">{t.payment.notFound}</h3>
+          <h3 className="text-base font-semibold text-rose-400">{unreadable ? t.payment.unreadable : t.payment.notFound}</h3>
           <p className="text-xs text-slate-400 mt-1">
             {errorText(paymentError, t.payment.notFoundHelp)}
           </p>
+          {unreadable && <Button variant="outline" size="sm" className="mt-4" isLoading={isPaymentFetching} onClick={() => void refetchPayment()}>
+            {t.common.retry}
+          </Button>}
         </Card>
       </div>
     );
@@ -313,9 +376,14 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
   // move it to a status the integration does not map.
   const integrationOwned = isIntegrationPayment(payment.idempotencyKey);
   const canCapture = !integrationOwned && payment.currency === 'MYR' && payment.status === 'AUTHORIZED';
-  const canRefund = !integrationOwned && payment.currency === 'MYR' && !hasMismatchedRefundCurrency &&
+  // Refunds that could not be read again may lack one that was made, and a new key would then refund twice.
+  const canRefund = !integrationOwned && payment.currency === 'MYR' && !!refundList && !hasMismatchedRefundCurrency &&
+    (!isRefundsError || isRefundUnconfirmed) && (!isRefundBeingSent || refundMutation.isPending) &&
     (payment.status === 'CAPTURED' || payment.status === 'PARTIALLY_REFUNDED') &&
     remainingRefundableCents > 0;
+  // Without the list of refunds no amount is right, not even zero.
+  const refundAmountText = (cents: number) => !refundList ? '—' :
+    hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(cents, payment.currency);
 
   return (
     <div className="space-y-6">
@@ -388,6 +456,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       </div>
 
       <p role="status" className="text-xs text-slate-400 empty:hidden">{queryResult?.text(language)}</p>
+      {(isPaymentError || (isRefundsError && !!refundList)) && <p role="alert" className="text-xs text-amber-300">{t.payment.outdated}</p>}
+      {isRefundUnconfirmed && !isRefundBeingSent && canRefund && !isRefundModalOpen && <p role="alert" className="text-xs text-amber-300">{t.payment.refundUnconfirmed}</p>}
       {integrationOwned && <p className="text-xs text-amber-300">{t.payment.integrationOwned}</p>}
       {payment.currency !== 'MYR' && <p className="text-xs text-amber-300">{t.payment.historical(payment.currency)}</p>}
       {hasMismatchedRefundCurrency && <p role="alert" className="text-xs text-rose-300">{t.payment.currencyMismatch}</p>}
@@ -513,13 +583,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 <div>
                   <span className="text-slate-400 font-medium">{t.payment.refundedTotal}</span>
                   <span className="text-purple-300 font-mono font-bold ml-2">
-                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                    {refundAmountText(totalRefundedCents)}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-400 font-medium">{t.payment.remaining}</span>
                   <span className="text-emerald-400 font-mono font-bold ml-2">
-                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                    {refundAmountText(remainingRefundableCents)}
                   </span>
                 </div>
               </div>
@@ -604,6 +674,11 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           <div className="py-12 flex justify-center">
             <Spinner />
           </div>
+        ) : !refundList ? (
+          <div className="py-12 text-center space-y-3">
+            <p role="alert" className="text-xs text-rose-300">{t.payment.refundsFailed}</p>
+            <Button variant="outline" size="sm" isLoading={isRefundsFetching} onClick={() => void refetchRefunds()}>{t.common.retry}</Button>
+          </div>
         ) : refunds.length === 0 ? (
           <div className="py-12 text-center">
             <RotateCcw className="w-8 h-8 text-slate-600 mx-auto mb-2 opacity-50" />
@@ -669,13 +744,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 </span>
                 <span className="text-slate-400">
                   {t.payment.refundSum(<strong className="text-purple-300 font-mono">
-                    {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                    {refundAmountText(totalRefundedCents)}
                   </strong>)}
                 </span>
               </div>
               <div className="text-slate-400">
                 {t.payment.refundable(<strong className="text-emerald-400 font-mono">
-                  {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                  {refundAmountText(remainingRefundableCents)}
                 </strong>)}
               </div>
             </div>
@@ -685,9 +760,9 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
       {/* Webhook deliveries for this payment */}
       {!isDemo() && <Card title={t.payment.deliveries} subtitle={t.payment.deliveriesHelp}>
-        {deliveries.isLoading ? <div className="py-6 flex justify-center"><Spinner /></div> :
-          deliveries.isError ? <p role="alert" className="text-xs text-rose-300">{t.payment.deliveriesFailed}</p> :
-            !deliveries.data?.content.length ? <p className="text-xs text-slate-400">{t.payment.noDeliveries}</p> :
+        {deliveries.isError && <p role="alert" className="mb-3 text-xs text-rose-300">{t.payment.deliveriesFailed}</p>}
+        {!deliveries.data ? (!deliveries.isError && <div className="py-6 flex justify-center"><Spinner /></div>) :
+            !deliveries.data.content.length ? <p className="text-xs text-slate-400">{t.payment.noDeliveries}</p> :
               <ul className="space-y-2 text-xs">
                 {deliveries.data.content.map((delivery) => (
                   <li key={delivery.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/50 pb-2">
@@ -837,6 +912,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                     <span>{actionErrorMessage.text(language)}</span>
                   </div>
                 )}
+                {isRefundUnconfirmed && !isRefundBeingSent && <p className="text-amber-300">{t.payment.refundUnconfirmed}</p>}
 
                 <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-2 font-mono">
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
@@ -852,13 +928,13 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
                     <span className="text-slate-400">{t.payment.alreadyRefunded}</span>
                     <span className="text-purple-400">
-                      {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(totalRefundedCents, payment.currency)}
+                      {refundAmountText(totalRefundedCents)}
                     </span>
                   </div>
                   <div className="flex justify-between border-t border-slate-800 pt-1.5 font-bold">
                     <span className="text-slate-400">{t.payment.maxRefundable}</span>
                     <span className="text-emerald-400">
-                      {hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency)}
+                      {refundAmountText(remainingRefundableCents)}
                     </span>
                   </div>
                 </div>
@@ -873,7 +949,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                       onClick={() => setRefundAmountMyr((remainingRefundableCents / 100).toFixed(2))}
                       className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold"
                     >
-                      {t.payment.fullRemaining(hasMismatchedRefundCurrency ? t.payment.unavailable : formatCentsToCurrency(remainingRefundableCents, payment.currency))}
+                      {t.payment.fullRemaining(refundAmountText(remainingRefundableCents))}
                     </button>
                   </div>
                   <Input
@@ -901,6 +977,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   /> : <Input
                     label={t.payment.refundReason}
                     placeholder={t.payment.refundReasonExample}
+                    maxLength={255}
                     value={refundReason}
                     onChange={(e) => setRefundReason(e.target.value)}
                   />}
@@ -910,7 +987,10 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   <Input
                     label={t.payment.idempotencyKey}
                     value={refundIdempotencyKey}
-                    readOnly={isDemo()}
+                    readOnly={isDemo() || isRefundUnconfirmed}
+                    // What a header can carry
+                    pattern="[ -~]*[!-~][ -~]*"
+                    required
                     onChange={(e) => setRefundIdempotencyKey(e.target.value)}
                     className="font-mono text-xs"
                   />

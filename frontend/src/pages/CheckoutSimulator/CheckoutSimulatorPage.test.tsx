@@ -61,6 +61,7 @@ function mount(readCapMs = 2000, memberships: MerchantMembership[] = DEV_MERCHAN
       </MemoryRouter>
     </MerchantProvider>
   </QueryClientProvider>);
+  return client;
 }
 const rm = (sen: number) => formatCentsToCurrency(sen, 'MYR');
 const payButton = () => screen.getByRole('button', { name: /^(Retry )?Pay .* · simulated$/ });
@@ -266,6 +267,32 @@ describe('simulated payment flow', () => {
     await pause(20);
     expect(captures(calls)).toHaveLength(0);
   });
+
+  it.each(['while the payment is processing', 'while the capture is on its way', 'after no answer'] as const)(
+    'has the lists read again when somebody leaves %s', async (moment) => {
+      let answer: ((value: Response) => void) | undefined;
+      const calls = stubHttp((call) => {
+        if (call.path === '/v1/payments') return moment === 'after no answer' ? json('Busy', 503) :
+          json(payment(moment === 'while the payment is processing' ? 'PROCESSING' : 'AUTHORIZED'));
+        return new Promise<Response>((resolve) => { answer = resolve; });
+      });
+      const client = mount();
+      const lists = [['payments', merchantA, 'recent'], ['payments', merchantA, 0, 10, ''], ['ledger-balance', merchantA], ['webhooks', merchantA, 'endpoint']];
+      const old = () => lists.map((key) => client.getQueryState(key)?.isInvalidated);
+      const fill = () => lists.forEach((key) => client.setQueryData(key, {}));
+      fill();
+      fireEvent.click(payButton());
+      if (moment === 'after no answer') await within(statusRegion()).findByText('Simulated payment not confirmed');
+      else await waitFor(() => expect(answer).toBeTruthy());
+      if (moment === 'while the capture is on its way') {
+        // The lists can have been read since the payment was created.
+        fill();
+        cleanup();
+        await act(async () => { answer!(json(payment('CAPTURED'))); });
+      } else cleanup();
+      expect(old()).toEqual([true, true, true, true]);
+      expect(creates(calls)).toHaveLength(1);
+    });
 
   it('keeps a failed auto-capture visible and retries it with the same capture key', async () => {
     let captureAttempt = 0;

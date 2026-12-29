@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { paymentsApi } from '../../api/paymentsApi';
 import { isDemo, newPaymentPath } from '../../config/demo';
@@ -13,6 +13,7 @@ import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
 import { useLanguage } from '../../i18n/language';
 import { formatCentsToCurrency, truncateId } from '../../utils/formatters';
+import { useExistingPage } from '../../utils/paging';
 import { ChevronLeft, ChevronRight, PlusCircle, RefreshCw } from 'lucide-react';
 
 export const PaymentsListPage: React.FC = () => {
@@ -41,9 +42,14 @@ export const PaymentsListPage: React.FC = () => {
       }, activeMerchant.id),
   });
 
+  const queryClient = useQueryClient();
+  useExistingPage(page, paymentsPage?.totalPages, (last) => {
+    setPage(last);
+    // What was read of the earlier pages still counts the page that is gone.
+    void queryClient.invalidateQueries({ queryKey: ['payments', activeMerchant.id] });
+  });
   const payments = paymentsPage?.content || [];
   const totalPages = paymentsPage?.totalPages || 0;
-  const totalElements = paymentsPage?.totalElements || 0;
 
   const statusOptions = [
     { value: '', label: t.payments.allStatuses },
@@ -106,7 +112,7 @@ export const PaymentsListPage: React.FC = () => {
           </div>
 
           <div className="text-xs text-slate-400 self-end sm:self-center">
-            {t.payments.found(<span className="font-semibold text-slate-200">{totalElements}</span>)}
+            {t.payments.found(<span className="font-semibold text-slate-200">{paymentsPage?.totalElements ?? '—'}</span>)}
           </div>
         </div>
       </Card>

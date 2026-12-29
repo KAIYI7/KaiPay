@@ -89,5 +89,8 @@ describe('ledger currency displays', () => {
     expect(screen.queryByText(/Double-Entry Invariant Satisfied/)).toBeNull();
     expect(screen.getByText(/Journal invariant unavailable or violated/)).toBeTruthy();
     expect(screen.queryByText(/Net Difference:/)).toBeNull();
+    // Not in the green box with a check mark that a balanced journal gets.
+    const note = screen.getByText(/Journal invariant unavailable or violated/).closest('.border')!;
+    expect(note.outerHTML).not.toMatch(/emerald/);
   });
 });

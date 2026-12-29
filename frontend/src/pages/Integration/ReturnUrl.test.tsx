@@ -29,6 +29,7 @@ function serve(answer: (request: Request) => Answer, user = merchantUser) {
     const data = (value: unknown) => new Response(JSON.stringify({ data: value }));
     if (request.path === '/v1/auth/csrf') return data({ token: 'csrf', headerName: 'X-CSRF-TOKEN' });
     if (request.path === '/v1/auth/me') return data(user);
+    if (request.path.startsWith('/v1/events/outbox')) return data({ content: [], totalElements: 0, totalPages: 0 });
     if (request.path === '/v1/merchant-integration') return data({ enabled: true, operatorManaged: false, merchantId: shop.id, integrationId: null, keys: [] });
     if (request.path === '/v1/merchant-integration/callback') return data({ enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatableUrl: null, tests: [] });
     requests.push(request);

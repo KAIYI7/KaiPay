@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useMutation, useQuery, useQueryClient, QueryClient } from '@tanstack/react-query';
+import { onlineManager, useMutation, useQuery, useQueryClient, QueryClient } from '@tanstack/react-query';
 import { AuthProvider, SessionUser, useAuth } from './AuthContext';
 import { MerchantProvider, useMerchant } from './MerchantContext';
 import { LoginPage } from '../pages/Login/LoginPage';
@@ -354,6 +354,130 @@ describe('session integration and principal cache lifetime', () => {
     await screen.findByText(/session cannot be checked right now/); expect(screen.queryByText('private-alice')).toBeNull();
     server.hold = () => false; server.current = null; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByText('Sign in to KaiPay'); expect(screen.queryByRole('status')).toBeNull();
+  });
+  it.each([
+    [429, 'RATE_LIMITED', 'Temporarily unavailable; try again later'],
+    [0, 'NETWORK_ERROR', 'KaiPay gave no valid answer, so the result of the request is not known.'],
+    [500, 'INTERNAL_ERROR', 'An unexpected internal server error occurred'],
+    [502, undefined, 'Request failed with status 502'],
+  ])('does not blame the credentials for a sign-in that ended with %s', async (status, code, said) => {
+    const server = new Server(); server.hold = (request) => request.path === '/v1/auth/login';
+    mount(); await login('alice');
+    await waitFor(() => expect(server.requests.some((request) => request.path === '/v1/auth/login')).toBe(true));
+    const attempt = server.requests.find((request) => request.path === '/v1/auth/login')!;
+    if (status) attempt.resolve(new Response(code ? JSON.stringify({ status, code, message: said }) : '<html>Bad gateway</html>', { status }));
+    else attempt.reject(new TypeError('Failed to fetch'));
+    expect((await screen.findByRole('alert')).textContent).toBe(said);
+  });
+  it('keeps the chosen merchant when a hidden tab comes back, but not for another user or after signing out', async () => {
+    const second = { id: 'second-merchant', name: 'Second merchant' };
+    const both = (username: string): SessionUser => ({ ...user(username), merchants: [sharedMerchant, second] });
+    const server = new Server(); server.current = both('alice');
+    window.history.replaceState({}, '', '/payouts');
+    render(<App />);
+    const choice = async () => (await screen.findByLabelText('Active merchant') as HTMLSelectElement).value;
+    const comeBack = () => fireEvent(document, new Event('visibilitychange'));
+    expect(await choice()).toBe(sharedMerchant.id);
+    fireEvent.change(screen.getByLabelText('Active merchant'), { target: { value: second.id } });
+    comeBack();
+    expect(screen.queryByLabelText('Active merchant')).toBeNull();
+    expect(await choice()).toBe(second.id);
+    // Also when the session could not be checked at first. That says nothing about the user.
+    server.hold = (request) => { if (request.path !== '/v1/auth/me') return false; request.resolve(unavailable()); return true; };
+    comeBack(); await screen.findByRole('heading', { name: 'KaiPay is temporarily unavailable' });
+    server.hold = () => false; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await choice()).toBe(second.id);
+    await waitFor(() => expect(server.requests[server.requests.length - 1].headers.get('X-Merchant-Id')).toBe(second.id));
+    // Only while the server still names it as a membership.
+    server.current = user('alice'); comeBack();
+    await screen.findByText('Assigned merchant');
+    server.current = both('alice'); comeBack();
+    fireEvent.change(await screen.findByLabelText('Active merchant'), { target: { value: second.id } });
+    server.current = both('bob'); comeBack();
+    expect(await choice()).toBe(sharedMerchant.id);
+    fireEvent.change(screen.getByLabelText('Active merchant'), { target: { value: second.id } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    server.hold = (request) => request.path === '/v1/auth/login';
+    await login('bob');
+    await waitFor(() => expect(server.requests.some((request) => request.path === '/v1/auth/login')).toBe(true));
+    server.current = both('bob');
+    server.requests.find((request) => request.path === '/v1/auth/login')!.resolve(response(null, 204));
+    expect(await choice()).toBe(sharedMerchant.id);
+  });
+  it.each([
+    ['could not be checked', () => new Response('<html>Bad gateway</html>', { status: 502 }), /Unable to verify session/],
+    ['had ended when KaiPay was available again', unavailable, 'KaiPay is temporarily unavailable'],
+  ])('keeps the chosen merchant when the user signs in again because the session %s', async (_why, answer, notice) => {
+    const second = { id: 'second-merchant', name: 'Second merchant' };
+    const alice: SessionUser = { ...user('alice'), merchants: [sharedMerchant, second] };
+    const server = new Server(); server.current = alice;
+    window.history.replaceState({}, '', '/payouts');
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText('Active merchant'), { target: { value: second.id } });
+    server.hold = (request) => { if (request.path !== '/v1/auth/me') return false; request.resolve(answer()); return true; };
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(notice);
+    server.hold = (request) => { if (request.path !== '/v1/auth/login') return false; server.current = alice; request.resolve(response(null, 204)); return true; };
+    server.current = null;
+    if (answer === unavailable) fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await login('alice');
+    expect((await screen.findByLabelText('Active merchant') as HTMLSelectElement).value).toBe(second.id);
+  });
+  it('keeps a refund that is being sent when a hidden tab comes back, but not after signing out or for another user', async () => {
+    const server = new Server(); server.current = user('alice');
+    const path = '/v1/payments/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    window.history.replaceState({}, '', path.slice(3));
+    const time = '2026-10-13T12:00:00Z';
+    server.hold = (request) => {
+      if (request.path.startsWith('/v1/auth')) return false;
+      if (request.init.method === 'POST') return true;
+      if (request.path === path) request.resolve(response({ id: path.slice(13), merchantId: sharedMerchant.id, customerId: 'customer', amountCents: 10000,
+        currency: 'MYR', status: 'CAPTURED', idempotencyKey: 'payment-key', metadata: {}, version: 1, createdAt: time, updatedAt: time }));
+      else if (request.path === `${path}/refunds`) request.resolve(response([]));
+      else if (request.path.startsWith('/v1/webhooks')) request.resolve(response({ content: [] }));
+      else return false;
+      return true;
+    };
+    const sent = () => server.requests.filter((request) => request.path === `${path}/refunds` && request.init.method === 'POST');
+    const key = () => (screen.getByLabelText('Idempotency Key') as HTMLInputElement).value;
+    const open = async () => fireEvent.click((await screen.findAllByRole('button', { name: 'Issue Refund' }))[0]);
+    render(<App />);
+    await open();
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '25.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Process Refund' }));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(/It is not known yet whether this refund was made/);
+    await open();
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('25.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Process Refund' }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1].headers.get('Idempotency-Key')).toBe(sent()[0].headers.get('Idempotency-Key'));
+    expect(sent()[1].init.body).toBe(sent()[0].init.body);
+    const expectNothingKept = async () => {
+      await open();
+      expect(screen.queryByText(/It is not known yet/)).toBeNull();
+      expect(key()).not.toBe(sent()[0].headers.get('Idempotency-Key'));
+    };
+    server.current = user('bob'); fireEvent(document, new Event('visibilitychange'));
+    await expectNothingKept();
+    fireEvent.click(screen.getByRole('button', { name: 'Process Refund' }));
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    await login('bob');
+    await expectNothingKept();
+    expect(key()).not.toBe(sent()[2].headers.get('Idempotency-Key'));
+  });
+  it('says that nothing could be loaded without a network connection, not that there is nothing', async () => {
+    const server = new Server(); server.current = user('alice');
+    window.history.replaceState({}, '', '/payments');
+    server.hold = (request) => { if (!request.path.startsWith('/v1/payments')) return false; request.reject(new TypeError('Failed to fetch')); return true; };
+    onlineManager.setOnline(false);
+    try {
+      render(<App />);
+      await screen.findByText(/^Failed to load payments/, {}, { timeout: 4000 });
+      expect(screen.queryByText('No matching payments found')).toBeNull();
+    } finally { onlineManager.setOnline(true); }
   });
   it('does not blame the credentials when KaiPay is unavailable during a sign-in', async () => {
     const server = new Server();
