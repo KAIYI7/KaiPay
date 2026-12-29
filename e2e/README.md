@@ -60,4 +60,4 @@ The results hold no passwords, cookies, keys or private links. Keep it so:
 - The certificate is made for the run. Cloudflare, the home connection and the restricted containers of the [public demo](https://kaipay.kybuilds.com) are not part of it.
 - Playwright turns off the browsers' memory of whole pages (back/forward cache), so going back from another site always loads KaiPay's page again here.
 - axe finds only what a program can see. It doesn't tell whether a page is easy to use with a keyboard or a screen reader.
-- They show that these flows work, not that KaiPay is correct in every case. The [backend and frontend tests](../README.md#9-automated-testing-strategy) go further into detail.
+- They show that these flows work, not that KaiPay is correct in every case. The [backend and frontend tests](../docs/testing.md) go further into detail.
