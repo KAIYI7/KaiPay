@@ -12,7 +12,7 @@ Outbox and dead-letter browser responses omit raw payloads, exception text/class
 
 Application failure logs omit caller idempotency keys, request hashes, payloads and exception messages/stack traces; they retain operation IDs, failure types, validated SQLSTATE and correlation. Specific framework loggers that print raw records, SQL row details or exception chains are disabled by default. Keep that configuration when hosting and review any diagnostic logging overrides. Error answers carry [stable codes](error-codes.md) that tell no more than their messages. Security diagnostics record login/logout outcomes, admission rejection, revoked sessions, denied access and administrator authorization with a trusted account UUID when available. Failed logins omit submitted usernames. These are operational logs, with no durable audit store, delivery guarantee or retention policy. Operator CLI/configuration changes still need attributable host-level evidence and approved access/retention procedures.
 
-Payment, journal, outbox and dead-letter list requests require a non-negative page and a size between 1 and 100; invalid values return 400. This bounds individual result pages, not total records, request rate, JSON body size or account/storage quotas.
+Payment, journal, outbox, dead-letter, unfinished-payment and webhook-delivery list requests require a non-negative page and a size between 1 and 100; invalid values return 400, and so does a page that starts after more than 2,147,483,647 rows. This bounds individual result pages, not total records, request rate, JSON body size or account/storage quotas.
 
 Browser authentication uses the following same-origin API sequence:
 
