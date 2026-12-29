@@ -137,8 +137,14 @@ Set it up in the Cloudflare dashboard, with your host name instead of `demo.exam
    | `demo.example.com/v1/*` | None |
    | `demo.example.com/*` | `demo-offline` |
 
-4. Try the demo. To see that visitors are still told apart, reload `/up` quickly until it refuses, and open it at once on a phone without Wi-Fi: there it must still answer.
-5. Run `sudo demo off`, open the host name again, and run `sudo demo on`. This deletes the data, and the uptime service may send an alarm.
+4. Try the demo. Then see that visitors are still told apart. Run this on your computer until you stop it with Ctrl+C:
+
+   ```sh
+   while true; do curl -s -o /dev/null -w '%{http_code} ' https://demo.example.com/up; done
+   ```
+
+   While it shows mostly 429, open `/up` on a phone without Wi-Fi and reload it three times. It must answer every time.
+5. Run `sudo demo off` and open the host name again: now the page must appear. Then run `sudo demo on`. This deletes the data, and the uptime service may send an alarm.
 
 To switch it off, delete the second route. Everything is then as before.
 
