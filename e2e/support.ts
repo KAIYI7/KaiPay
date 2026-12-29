@@ -154,7 +154,7 @@ export async function expectUsable(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: 'The page is wider than the window' })
     .toBeLessThanOrEqual(page.viewportSize()!.width);
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  expect(violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => `${id}: ${target.join(' ').replace(/="[^"]*"/g, '')}`))).toEqual([]);
+  expect(violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => `${id}: ${target.join(' ').replace(/="(?:[^"\\]|\\.)*"/g, '')}`))).toEqual([]);
 }
 
 /** Creates a payment on the Testing Sandbox page, opens it and returns its ID. */

@@ -26,5 +26,5 @@ export function OpenedArea({ children, label, of, loads = false }: { children: R
   }, [of]);
   return <div ref={area} role="region" aria-label={label} tabIndex={-1}
     // The window below the header, as scroll-padding-top in index.css
-    className={`rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${loads ? 'min-h-[calc(100vh-11.5rem)] sm:min-h-[calc(100vh-8.5rem)]' : ''}`}>{children}</div>;
+    className={`focus:outline-none [&:focus-visible>*]:ring-2 [&:focus-visible>*]:ring-emerald-400 ${loads ? 'min-h-[calc(100vh-11.5rem)] sm:min-h-[calc(100vh-8.5rem)]' : ''}`}>{children}</div>;
 }
