@@ -36,6 +36,14 @@ spring:
     deserialization:
       # Otherwise 0 or "0" would mean the first constant of an enum in a request body.
       fail-on-numbers-for-enums: true
+  # KaiPay takes no uploads, and no forms with PUT, PATCH or DELETE. Reading them would come before the check who is asking.
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   application:
     name: KaiPay
   datasource:

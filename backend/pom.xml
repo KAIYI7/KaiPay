@@ -29,6 +29,9 @@
   </scm>
   <properties>
     <java.version>25</java.version>
+    <!-- Security fixes of 14 December 2026. Remove both lines when Spring Boot brings these versions or newer ones. -->
+    <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+    <jackson-bom.version>3.1.10</jackson-bom.version>
   </properties>
   <dependencies>
     <dependency>
