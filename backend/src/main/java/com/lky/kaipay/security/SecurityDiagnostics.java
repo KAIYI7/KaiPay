@@ -13,6 +13,7 @@ final class SecurityDiagnostics {
     enum Event {
         LOGIN_SUCCEEDED("login", "success"),
         LOGIN_FAILED("login", "failure"),
+        LOGIN_UNAVAILABLE("login", "unavailable"),
         LOGIN_ADMISSION_DENIED("login", "denied"),
         LOGOUT_SUCCEEDED("logout", "success"),
         REQUEST_UNAUTHORIZED("request", "unauthorized"),

@@ -131,6 +131,8 @@ public final class LoginAdmission {
             this.owner = owner; this.address = address; this.peer = peer; this.total = total;
         }
         @Override public void close() { owner.release(this); }
+        /** Ends the attempt and takes it out of this JVM's count. The shared count keeps it until its window ends. */
+        void giveBack() { cancel(Duration.ZERO); }
         private void cancel(Duration wait) { owner.cancel(this, wait); }
     }
 }

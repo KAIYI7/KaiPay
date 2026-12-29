@@ -2,6 +2,7 @@ package com.lky.kaipay.ledger.service;
 
 import com.lky.kaipay.common.exception.ErrorCode;
 import com.lky.kaipay.common.exception.InvalidRequestException;
+import com.lky.kaipay.common.observability.AfterCommit;
 import com.lky.kaipay.ledger.domain.Account;
 import com.lky.kaipay.ledger.domain.AccountType;
 import com.lky.kaipay.ledger.repository.AccountRepository;
@@ -75,8 +76,8 @@ public class AccountProvisioningService {
      */
     private void addIfAbsent(UUID merchantId, String accountNumber, String accountName, AccountType accountType, String currency) {
         if (accountRepository.insertIfAbsent(merchantId, accountNumber, accountName, accountType.name(), currency) == 1) {
-            log.info("Provisioned new account: merchantId={}, accountNumber={}, accountName={}, accountType={}, currency={}",
-                    merchantId, accountNumber, accountName, accountType, currency);
+            AfterCommit.log(() -> log.info("Provisioned new account: merchantId={}, accountNumber={}, accountName={}, accountType={}, currency={}",
+                    merchantId, accountNumber, accountName, accountType, currency));
         }
     }
 

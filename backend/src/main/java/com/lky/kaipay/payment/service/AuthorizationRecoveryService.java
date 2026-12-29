@@ -1,5 +1,6 @@
 package com.lky.kaipay.payment.service;
 
+import com.lky.kaipay.common.observability.AfterCommit;
 import com.lky.kaipay.consumer.domain.ConsumedEvent;
 import com.lky.kaipay.consumer.repository.ConsumedEventRepository;
 import com.lky.kaipay.payment.domain.Payment;
@@ -92,7 +93,7 @@ public class AuthorizationRecoveryService {
         String outcome = validateFinal(payment, operation);
         recordMarker(delivery, group, payment, outcome);
         if (transitioned) webhookIntents.authorization(payment, delivery.eventId());
-        log.info("Completed authorization with deduplication for payment {}", payment.getId());
+        AfterCommit.log(() -> log.info("Completed authorization with deduplication for payment {}", payment.getId()));
         return transitioned ? Optional.of(new CompletedAuthorization(payment.getStatus(), payment.getCreatedAt())) : Optional.empty();
     }
 
