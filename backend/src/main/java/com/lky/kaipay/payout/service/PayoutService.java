@@ -1,6 +1,7 @@
 package com.lky.kaipay.payout.service;
 
 import com.lky.kaipay.common.MoneyCurrency;
+import com.lky.kaipay.common.observability.AfterCommit;
 import com.lky.kaipay.common.observability.FailureDiagnostics;
 import com.lky.kaipay.ledger.domain.Account;
 import com.lky.kaipay.ledger.domain.AccountType;
@@ -168,9 +169,10 @@ public class PayoutService {
                 Payout.pending(payoutId, merchantId, cutoff, net, account.getCurrency(), unpaid.size(), created.getId()));
         List<PayoutItem> items = unpaid.stream().map(j -> PayoutItem.of(payoutId, merchantId, j)).toList();
         payoutItemRepository.saveAllAndFlush(items);
-        log.info("Simulated payout created: payoutId={}, merchantId={}, cutoff={}, amountCents={}, items={}",
-                payoutId, merchantId, cutoff, net, items.size());
-        return new CreateOutcome(merchantId, CreateResult.CREATED, payoutId, net, items.size());
+        CreateOutcome outcome = new CreateOutcome(merchantId, CreateResult.CREATED, payoutId, net, items.size());
+        AfterCommit.log(() -> log.info("Simulated payout created: payoutId={}, merchantId={}, cutoff={}, amountCents={}, items={}",
+                payoutId, merchantId, cutoff, outcome.amountCents(), outcome.itemCount()));
+        return outcome;
     }
 
     /**
@@ -231,8 +233,8 @@ public class PayoutService {
                 payout.markFailed(failed.getId(), now);
             }
             payoutRepository.saveAndFlush(payout);
-            log.info("Simulated payout completed: payoutId={}, merchantId={}, status={}",
-                    payout.getId(), payout.getMerchantId(), payout.getStatus());
+            AfterCommit.log(() -> log.info("Simulated payout completed: payoutId={}, merchantId={}, status={}",
+                    payout.getId(), payout.getMerchantId(), payout.getStatus()));
             return new SettleOutcome(payout.getId(), payout.getMerchantId(),
                     target == PayoutStatus.PAID ? SettleResult.PAID : SettleResult.FAILED, payout.getAmountCents());
         });
