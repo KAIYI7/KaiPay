@@ -253,13 +253,16 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         diagnostics.addAppender(events);
         try {
             for (int attempt = 0; attempt <= SIGN_INS; attempt++) {
-                PROXY.breakAt(null, "from demo_users", attempt < 3 ? Break.BEFORE_STATEMENT : Break.SERVER_SHUTDOWN);
+                var broken = PROXY.breakAt(null, "from demo_users", attempt < 3 ? Break.BEFORE_STATEMENT : Break.SERVER_SHUTDOWN);
                 var response = signIn(attempt % 2 == 0 ? account.username() : "nobody", account.password());
+                assertThat(broken.await(20, TimeUnit.SECONDS)).as("the connection broke").isTrue();
                 PROXY.restore();
                 assertThat(response.getStatusCode().value()).as("attempt %d: %s", attempt, response.getBody()).isEqualTo(503);
                 assertThat(answer(response)).isEqualTo("TEMPORARILY_UNAVAILABLE: KaiPay is temporarily unavailable; try again in a few seconds");
                 assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
                 assertThat(response.getHeaders().get("Set-Cookie")).isNull();
+                // Hikari may still hand out a dead connection that it used less than half a second ago.
+                Awaitility.await("the database is back").atMost(Duration.ofSeconds(40)).ignoreExceptions().until(() -> payments.count() > 0);
             }
             assertThat(events.list).extracting(ILoggingEvent::getFormattedMessage).hasSize(SIGN_INS + 1)
                     .containsOnly("Security event=LOGIN_UNAVAILABLE operation=login outcome=unavailable actorId=- merchantId=-");
@@ -267,8 +270,6 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
             diagnostics.detachAppender(events);
         }
 
-        // Hikari may still hand out a dead connection that it used less than half a second ago.
-        Awaitility.await("the database is back").atMost(Duration.ofSeconds(40)).ignoreExceptions().until(() -> payments.count() > 0);
         var wrong = signIn(account.username(), "wrong");
         var unknown = signIn("nobody", "wrong");
         assertThat(List.of(wrong.getStatusCode().value(), unknown.getStatusCode().value())).containsExactly(401, 401);

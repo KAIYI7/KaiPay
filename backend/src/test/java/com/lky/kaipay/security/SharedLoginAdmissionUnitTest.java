@@ -93,7 +93,7 @@ class SharedLoginAdmissionUnitTest {
         for (int i = 0; i < 2; i++) limiter.acquire("a").permit().giveBack();
         assertThat(asked).as("the shared count is asked each time and is told nothing back").hasSize(2);
         assertThat(limiter.peerCount()).isZero();
-        assertThat(limiter.acquire("a").permit()).isNotNull();
+        limiter.acquire("a").permit().close();
         assertThat(limiter.acquire("a").permit()).as("a kept attempt still counts").isNull();
     }
     @Test void otherwiseThisProcessCountsAloneDuringAnOutage() {
