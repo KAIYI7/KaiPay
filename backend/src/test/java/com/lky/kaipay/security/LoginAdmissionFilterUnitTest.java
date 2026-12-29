@@ -42,6 +42,16 @@ class LoginAdmissionFilterUnitTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         assertThat(((org.springframework.mock.web.MockHttpSession) session).isInvalid()).isTrue();
     }
+    @Test void onlyAnAttemptThatCouldNotBeCheckedIsNotCounted() throws Exception {
+        for (int status : new int[]{503, 503, 503, 401}) {
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request("POST","/v1/auth/login","a"),response,(req,res) -> ((MockHttpServletResponse) res).setStatus(status));
+            assertThat(response.getStatus()).isEqualTo(status);
+        }
+        var response = new MockHttpServletResponse();
+        filter.doFilter(request("POST","/v1/auth/login","a"),response,(req,res) -> { throw new AssertionError("The wrong password used the budget up"); });
+        assertThat(response.getStatus()).isEqualTo(429);
+    }
     @Test void exceptionReleasesConcurrencyAndUnrelatedRequestsBypass() throws Exception {
         assertThatThrownBy(() -> filter.doFilter(request("POST","/v1/auth/login","a"),new MockHttpServletResponse(),
                 (req,res) -> { throw new ServletException("test"); })).isInstanceOf(ServletException.class);

@@ -50,6 +50,10 @@ final class LoginAdmissionFilter extends OncePerRequestFilter {
                     "Temporarily unavailable; try again later", request.getRequestURI()));
             return;
         }
-        try (var permit = decision.permit()) { chain.doFilter(request, response); }
+        try (var permit = decision.permit()) {
+            chain.doFilter(request, response);
+            // The database could not be reached, so this attempt tested no password.
+            if (response.getStatus() == ErrorCode.TEMPORARILY_UNAVAILABLE.status().value()) permit.giveBack();
+        }
     }
 }

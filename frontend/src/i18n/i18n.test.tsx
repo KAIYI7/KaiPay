@@ -155,17 +155,19 @@ describe('the app', () => {
   const credential = 'kp_int_m_00000000000000aa.' + 'S'.repeat(43);
   let current: SessionUser | null;
   let revoke: () => Response;
+  let signIn: () => Response;
   const answer = (data: unknown, status = 200) => new Response(JSON.stringify(status < 400 ? { data } : data), { status });
   beforeEach(() => {
     vi.stubGlobal('BroadcastChannel', undefined);
     window.history.replaceState({}, '', '/');
     current = null;
+    signIn = () => answer({ message: 'Authentication required', code: 'UNAUTHORIZED' }, 401);
     let keys: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
       const path = String(input);
       if (path === '/v1/auth/csrf') return answer({ token: 'csrf', headerName: 'X-CSRF-TOKEN' });
       if (path === '/v1/auth/me') return current ? answer(current) : answer({ message: 'Authentication required', code: 'UNAUTHORIZED' }, 401);
-      if (path === '/v1/auth/login') return answer({ message: 'Authentication required', code: 'UNAUTHORIZED' }, 401);
+      if (path === '/v1/auth/login') return signIn();
       if (path === '/v1/auth/logout') { current = null; return new Response(null, { status: 204 }); }
       if (path === '/v1/merchant-integration/callback') return answer({ enabled: false, operatorManaged: false, allowedOrigins: [], active: null, latest: null, rotatableUrl: null, tests: [] });
       if (path === '/v1/merchant-integration/return-url') return answer({ enabled: false, allowedOrigins: [], approved: null, shown: false, open: null, refused: null });
@@ -198,6 +200,18 @@ describe('the app', () => {
     fireEvent.click(await screen.findByRole('button', { name: '退出登录' }));
     expect(await screen.findByRole('heading', { name: '登录 KaiPay' })).toBeTruthy();
     expect({ ...localStorage }).toEqual({ [languageKey]: 'zh-CN' });
+  });
+  it.each([['en', en], ['zh-CN', zhCN]] as const)('says that KaiPay is unavailable, not that the password is wrong, if a sign-in cannot be checked (%s)', async (language, t) => {
+    localStorage.setItem(languageKey, language);
+    signIn = () => answer({ message: 'KaiPay is temporarily unavailable; try again in a few seconds', code: 'TEMPORARILY_UNAVAILABLE' }, 503);
+    render(<App />);
+    fireEvent.change(await screen.findByLabelText(t.signIn.username), { target: { value: 'shop.user' } });
+    fireEvent.change(screen.getByLabelText(t.signIn.password), { target: { value: 'right' } });
+    fireEvent.click(screen.getByRole('button', { name: t.signIn.submit }));
+    expect(await screen.findByRole('heading', { name: t.session.unavailable })).toBeTruthy();
+    expect(screen.queryByText(t.signIn.failed)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: t.common.retry }));
+    expect(await screen.findByRole('heading', { name: t.signIn.title })).toBeTruthy();
   });
   it('keeps a credential that is shown once, and words its page and an error in the new language', async () => {
     current = merchant;

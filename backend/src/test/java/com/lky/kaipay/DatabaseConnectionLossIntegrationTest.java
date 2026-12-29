@@ -3,6 +3,7 @@ package com.lky.kaipay;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.BreakablePostgresProxy.Break;
 import com.lky.kaipay.common.event.EventEnvelope;
@@ -36,6 +37,7 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -71,6 +73,8 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
     /** The rollback failed on the broken connection, and its exception without SQLSTATE is all that is left. */
     private static final String ROLLBACK_FAILURE = "JpaSystemException";
     private static final String CONNECTION_FAILURE = "DataAccessResourceFailureException sqlState=08006";
+    /** How many sign-ins a minute this class needs: one of the signed-in user, and four after the outages. */
+    private static final int SIGN_INS = 5;
     private static final BreakablePostgresProxy PROXY = new BreakablePostgresProxy(postgres);
 
     @Autowired private KafkaTemplate<String, String> kafka;
@@ -101,6 +105,7 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         properties.add("spring.datasource.hikari.jdbc-url", PROXY::jdbcUrl);
         properties.add("kaipay.kafka.topics.payment-requests", () -> TOPIC);
         properties.add("spring.kafka.consumer.group-id", () -> TOPIC);
+        properties.add("kaipay.security.login.peer-attempts", () -> SIGN_INS);
     }
 
     @BeforeEach
@@ -235,6 +240,52 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         PROXY.restore();
         // Hikari may still hand out a dead connection that it used less than half a second ago.
         Awaitility.await("the same session").atMost(Duration.ofSeconds(40)).until(() -> me(browser).getStatusCode().value() == 200);
+    }
+
+    @Test
+    void aSignInThatCannotBeCheckedIsNotAWrongPassword() throws Exception {
+        // Repeats no request, and unlike the simple client it can read the body of a 401.
+        http.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
+        var account = security().provision("ADMIN", true);
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        var diagnostics = (Logger) LoggerFactory.getLogger("com.lky.kaipay.security.SecurityDiagnostics");
+        diagnostics.addAppender(events);
+        try {
+            for (int attempt = 0; attempt <= SIGN_INS; attempt++) {
+                PROXY.breakAt(null, "from demo_users", Break.BEFORE_STATEMENT);
+                var response = signIn(attempt % 2 == 0 ? account.username() : "nobody", account.password());
+                PROXY.restore();
+                assertThat(response.getStatusCode().value()).as("attempt %d: %s", attempt, response.getBody()).isEqualTo(503);
+                assertThat(answer(response)).isEqualTo("TEMPORARILY_UNAVAILABLE: KaiPay is temporarily unavailable; try again in a few seconds");
+                assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
+                assertThat(response.getHeaders().get("Set-Cookie")).isNull();
+            }
+            assertThat(events.list).extracting(ILoggingEvent::getFormattedMessage).hasSize(SIGN_INS + 1)
+                    .containsOnly("Security event=LOGIN_UNAVAILABLE operation=login outcome=unavailable actorId=- merchantId=-");
+        } finally {
+            diagnostics.detachAppender(events);
+        }
+
+        // Hikari may still hand out a dead connection that it used less than half a second ago.
+        Awaitility.await("the database is back").atMost(Duration.ofSeconds(40)).ignoreExceptions().until(() -> payments.count() > 0);
+        var wrong = signIn(account.username(), "wrong");
+        var unknown = signIn("nobody", "wrong");
+        assertThat(List.of(wrong.getStatusCode().value(), unknown.getStatusCode().value())).containsExactly(401, 401);
+        assertThat(answer(unknown)).isEqualTo(answer(wrong)).startsWith("UNAUTHORIZED: ");
+        assertThat(signIn("no\0body", "wrong").getStatusCode().value()).as("a name that PostgreSQL refuses is no outage").isEqualTo(401);
+        assertThat(signIn(account.username(), account.password()).getStatusCode().value()).as("no outage was counted").isEqualTo(204);
+    }
+
+    private ResponseEntity<String> signIn(String username, String password) {
+        var browser = new SecurityHttpFixtures.Browser();
+        security().refresh(browser);
+        return security().loginResponse(username, password, browser);
+    }
+
+    private String answer(ResponseEntity<String> response) throws Exception {
+        var error = mapper.readTree(response.getBody());
+        return error.path("code").asText() + ": " + error.path("message").asText();
     }
 
     private ResponseEntity<String> me(SecurityHttpFixtures.Browser browser) {

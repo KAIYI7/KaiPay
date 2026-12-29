@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -126,11 +127,15 @@ public class SecurityConfiguration {
                         response.setStatus(204);
                     })
                     .failureHandler((request, response, exception) -> {
-                        SecurityDiagnostics.record(SecurityDiagnostics.Event.LOGIN_FAILED, null, null);
+                        // The user could not be looked up, so nobody checked the password. Every username gets this answer.
+                        boolean outage = exception.getCause() instanceof DataAccessResourceFailureException;
+                        SecurityDiagnostics.record(outage ? SecurityDiagnostics.Event.LOGIN_UNAVAILABLE
+                                : SecurityDiagnostics.Event.LOGIN_FAILED, null, null);
                         org.springframework.security.core.context.SecurityContextHolder.clearContext();
                         var session = request.getSession(false);
                         if (session != null) session.invalidate();
-                        error(mapper, request, response, ErrorCode.UNAUTHORIZED);
+                        if (outage) unavailable(mapper, request, response);
+                        else error(mapper, request, response, ErrorCode.UNAUTHORIZED);
                     }))
             .logout(logout -> logout.logoutUrl("/v1/auth/logout").invalidateHttpSession(true)
                     .deleteCookies("JSESSIONID").logoutSuccessHandler((request, response, authentication) -> {
@@ -152,10 +157,8 @@ public class SecurityConfiguration {
             .sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
             .requestCache(cache -> cache.disable())
             .httpBasic(basic -> basic.disable());
-        http.addFilterBefore(new SessionIdentityFilter(identities, (request, response) -> {
-            response.setHeader("Retry-After", "5");
-            error(mapper, request, response, ErrorCode.TEMPORARILY_UNAVAILABLE);
-        }), CsrfFilter.class);
+        http.addFilterBefore(new SessionIdentityFilter(identities,
+                (request, response) -> unavailable(mapper, request, response)), CsrfFilter.class);
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new LoginAdmissionFilter(admission, address, mapper), UsernamePasswordAuthenticationFilter.class);
@@ -171,6 +174,10 @@ public class SecurityConfiguration {
     private static boolean authenticated() {
         var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof DemoPrincipal;
+    }
+    private static void unavailable(ObjectMapper mapper, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setHeader("Retry-After", "5");
+        error(mapper, request, response, ErrorCode.TEMPORARILY_UNAVAILABLE);
     }
     private static void error(ObjectMapper mapper, HttpServletRequest request, HttpServletResponse response,
                               ErrorCode code) throws IOException {
