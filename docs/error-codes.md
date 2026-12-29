@@ -24,7 +24,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). There is no list of fields if a text contains a character that can't be stored (NUL). |
+| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). There is no list of fields if a text contains a character that can't be stored (NUL), or if a payment's `metadata` is larger than 4,096 bytes as JSON or has more than 10 levels. |
 | `MALFORMED_REQUEST_BODY` | 400 | The body is missing, is not valid JSON or has a value of the wrong type |
 | `UNSUPPORTED_BODY_TYPE` | 415 | The request body was not sent as `application/json` |
 | `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type, is not one of the allowed values, is blank, or is too long |

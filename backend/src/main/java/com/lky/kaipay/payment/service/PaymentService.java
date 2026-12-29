@@ -32,8 +32,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +44,11 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
+
+    /** As JSON without spaces, in UTF-8. */
+    private static final int MAX_METADATA_BYTES = 4096;
+    /** The metadata itself is the first one. */
+    private static final int MAX_METADATA_LEVELS = 10;
 
     private final PaymentRepository paymentRepository;
     private final MerchantRepository merchantRepository;
@@ -51,6 +59,22 @@ public class PaymentService {
     private final LedgerService ledgerService;
     private final ObjectMapper objectMapper;
     private final com.lky.kaipay.webhook.WebhookIntentService webhookIntents;
+
+    /** Lists return the metadata of up to 100 payments, and an answer can't be written if it is nested too deep. */
+    private boolean isSmall(Map<String, Object> metadata) {
+        try {
+            // Not writeValueAsBytes, which escapes an emoji and so counts 12 bytes instead of 4.
+            return metadata == null || fits(metadata, MAX_METADATA_LEVELS)
+                    && objectMapper.writeValueAsString(metadata).getBytes(StandardCharsets.UTF_8).length <= MAX_METADATA_BYTES;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize payment metadata", e);
+        }
+    }
+
+    private static boolean fits(Object value, int levels) {
+        Collection<?> inner = value instanceof Map<?, ?> object ? object.values() : value instanceof Collection<?> list ? list : null;
+        return inner == null || levels > 0 && inner.stream().allMatch(item -> fits(item, levels - 1));
+    }
 
     @Transactional
     public PaymentResponse createPayment(UUID merchantId, String idempotencyKey, CreatePaymentRequest request) {
@@ -64,6 +88,12 @@ public class PaymentService {
 
         // Exact historical replays return retained evidence without creating new activity.
         com.lky.kaipay.common.MoneyCurrency.requireMyr(request.getCurrency());
+        // A used key goes on to its usual 409: "too large" would hide that its payment exists.
+        if (!isSmall(request.getMetadata())
+                && paymentRepository.findByMerchantIdAndIdempotencyKey(merchantId, idempotencyKey).isEmpty()) {
+            throw new InvalidRequestException(ErrorCode.VALIDATION_FAILED, "metadata may have at most " + MAX_METADATA_BYTES
+                    + " bytes as JSON and at most " + MAX_METADATA_LEVELS + " levels");
+        }
 
         // 2. Validate Merchant
         Merchant merchant = merchantRepository.findById(merchantId)
