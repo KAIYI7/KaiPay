@@ -42,7 +42,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `INVALID_FORM` | 400 | The form can't be read, or doesn't have exactly the expected fields in the body |
+| `INVALID_FORM` | 400 | The form can't be read, or doesn't have exactly the expected fields in the body. A sign-in gets it too if the username or password is in the address. |
 | `UNSUPPORTED_FORM_TYPE` | 415 | The request is not a URL-encoded form |
 | `PASSWORD_NOT_ACCEPTED` | 400 | The password breaks the password rules. The setup code was neither checked nor used. |
 | `INVITATION_REFUSED` | 422 | The username and setup code don't match an open invitation, for whatever reason |

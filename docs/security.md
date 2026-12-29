@@ -17,7 +17,7 @@ Payment, journal, outbox, dead-letter, unfinished-payment and webhook-delivery l
 Browser authentication uses the following same-origin API sequence:
 
 1. `GET /v1/auth/csrf` obtains a session-bound masked CSRF token and its header name.
-2. `POST /v1/auth/login` submits URL-encoded `username` and `password`, with the CSRF header. Successful login returns 204 and changes the session identifier.
+2. `POST /v1/auth/login` submits URL-encoded `username` and `password`, with the CSRF header. Successful login returns 204 and changes the session identifier. With the username or password in the address, the request is refused with 400 before anything is checked.
 3. Fetch a fresh CSRF token, then `GET /v1/auth/me` for the authenticated identity, role and permitted merchant memberships.
 4. Send the current CSRF header with state-changing requests, including `POST /v1/auth/logout`. Logout invalidates the session; fetch a new token before another login.
 

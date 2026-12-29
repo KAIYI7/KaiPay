@@ -2,6 +2,7 @@ package com.lky.kaipay.security;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
 import com.lky.kaipay.AbstractPostgresIntegrationTest;
 import com.lky.kaipay.merchant.domain.Merchant;
@@ -37,13 +38,41 @@ class SecurityDiagnosticsIntegrationTest extends AbstractPostgresIntegrationTest
     private final AppenderBase<ILoggingEvent> capture = new AppenderBase<>() {
         @Override protected void append(ILoggingEvent event) {
             // Freeze MDC on the emitting HTTP thread rather than lazily reading it after completion.
-            entries.add(new Entry(event.getFormattedMessage(), Map.copyOf(event.getMDCPropertyMap()),
+            entries.add(new Entry(event.getFormattedMessage() + (event.getThrowableProxy() == null ? ""
+                    : ThrowableProxyUtil.asString(event.getThrowableProxy())), Map.copyOf(event.getMDCPropertyMap()),
                     event.getThrowableProxy() != null));
         }
     };
 
     @BeforeEach void captureLogs() { capture.start(); logger.addAppender(capture); }
-    @AfterEach void stopCapture() { logger.detachAppender(capture); capture.stop(); }
+    @AfterEach void stopCapture() {
+        logger.detachAppender(capture);
+        ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).detachAppender(capture);
+        capture.stop();
+    }
+
+    @Test void aSignInWithCredentialsInTheAddressIsRefusedAndNeverLogged() throws Exception {
+        var account = security().provision("MERCHANT", true);
+        String name = "username=" + account.username(), password = "password=" + account.password();
+        var browser = new SecurityHttpFixtures.Browser();
+        security().refresh(browser);
+        // Everything that KaiPay logs, not only the security events
+        ((Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME)).addAppender(capture);
+        for (String[] request : new String[][]{{name + "&" + password, ""}, {password, name}, {name, password},
+                {"p%61ssword=" + account.password(), name}, {"x=1&" + password, name + "&" + password}, {"password", name + "&" + password}}) {
+            HttpHeaders headers = browser.headers();
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            var refused = http.exchange(java.net.URI.create(http.getRootUri() + "/v1/auth/login?" + request[0]), HttpMethod.POST,
+                    new HttpEntity<>(request[1], headers), String.class);
+            assertThat(refused.getStatusCode().value()).as(request[0]).isEqualTo(400);
+            assertThat(refused.getBody()).contains("\"INVALID_FORM\"").doesNotContain(account.username(), account.password());
+            assertThat(refused.getHeaders().getCacheControl()).contains("no-store");
+            assertEvent("LOGIN_FAILED", "actorId=-", refused);
+        }
+        assertThat(entries).noneMatch(entry -> entry.toString().contains(account.password()) || entry.toString().contains(account.username()));
+        // Nothing was checked, so the same session and token still work for a sign-in with the fields in the body.
+        assertThat(security().loginResponse(account.username(), account.password(), browser).getStatusCode().value()).isEqualTo(204);
+    }
 
     @Test void failedLoginAndUnauthorizedRequestExcludeAllHostileRequestText() {
         var browser = new SecurityHttpFixtures.Browser();

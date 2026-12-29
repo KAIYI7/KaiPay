@@ -161,6 +161,7 @@ public class SecurityConfiguration {
                 (request, response) -> unavailable(mapper, request, response)), CsrfFilter.class);
         http.addFilterBefore(new com.lky.kaipay.integration.IntegrationCredentialDestinationFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new InvitationFormFilter(mapper), CsrfFilter.class);
+        http.addFilterBefore(new LoginAddressFilter(mapper), CsrfFilter.class);
         http.addFilterBefore(new LoginAdmissionFilter(admission, address, mapper), UsernamePasswordAuthenticationFilter.class);
         if (sandboxes != null) {
             http.addFilterAfter(new DemoModeFilter(mapper), CorsFilter.class);

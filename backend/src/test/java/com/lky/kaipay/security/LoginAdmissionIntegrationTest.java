@@ -26,6 +26,12 @@ class LoginAdmissionIntegrationTest extends AbstractPostgresIntegrationTest {
             var response = http.postForEntity("/v1/auth/login", null, String.class);
             assertThat(response.getStatusCode().value()).isEqualTo(401);
         }
+        // Credentials in the address are refused before admission too.
+        var refused = new SecurityHttpFixtures.Browser(); security().refresh(refused);
+        for (int i=0;i<5;i++) {
+            var response = http.exchange("/v1/auth/login?password=synthetic",HttpMethod.POST,new HttpEntity<>(refused.headers()),String.class);
+            assertThat(response.getStatusCode().value()).isEqualTo(400);
+        }
         for (String username : new String[]{"missing-user",account.username()}) {
             var browser = new SecurityHttpFixtures.Browser(); security().refresh(browser);
             assertThat(security().loginResponse(username,"incorrect",browser).getStatusCode().value()).isEqualTo(401);
