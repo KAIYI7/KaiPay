@@ -7,7 +7,7 @@ import { useMerchant } from '../../context/MerchantContext';
 import { Journal, AccountType, EntryType, JournalSourceType } from '../../models/ledger';
 import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
-import { Button } from '../../components/common/Button';
+import { Button, ButtonLink } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { CopyButton } from '../../components/common/CopyButton';
 import { Spinner } from '../../components/common/Spinner';
@@ -340,7 +340,7 @@ const LedgerExplorer: React.FC = () => {
             {t.ledger.total(<span className="font-semibold text-slate-200">{totalElements}</span>)}
           </div>
         }
-        className="p-0 overflow-hidden"
+        flush
       >
         {isJournalsLoading && (
           <div className="py-20 flex justify-center">
@@ -365,11 +365,9 @@ const LedgerExplorer: React.FC = () => {
               {t.ledger.noneHelp}
             </p>
             {!isAdmin && <div className="mt-4">
-              <Link to="/payments">
-                <Button size="sm" variant="primary">
-                  {t.ledger.goToPayments}
-                </Button>
-              </Link>
+              <ButtonLink to="/payments" size="sm" variant="primary">
+                {t.ledger.goToPayments}
+              </ButtonLink>
             </div>}
           </div>
         )}
@@ -575,9 +573,9 @@ const LedgerExplorer: React.FC = () => {
               {/* Entries Table */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     {t.ledger.entries(selectedJournal.entries?.length || 0)}
-                  </h4>
+                  </h3>
                   <span className="text-xs text-slate-400 font-mono">
                     {t.ledger.chart}
                   </span>

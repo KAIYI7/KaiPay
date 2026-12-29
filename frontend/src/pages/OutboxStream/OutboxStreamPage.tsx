@@ -168,7 +168,7 @@ export const OutboxStreamPage: React.FC = () => {
             <div className="w-10 h-10 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center mx-auto text-rose-400">
               <AlertTriangle className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-semibold text-rose-400">Failed to fetch outbox buffer stream</h3>
+            <h2 className="text-sm font-semibold text-rose-400">Failed to fetch outbox buffer stream</h2>
             <p className="text-xs text-slate-400 max-w-md mx-auto">
               {(error as Error)?.message || 'Ensure backend service is running on port 28080.'}
             </p>
@@ -353,7 +353,7 @@ export const OutboxStreamPage: React.FC = () => {
                   <Layers className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100 flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-bold text-slate-100 flex flex-wrap items-center gap-2">
                     <span>Transactional Outbox Event</span>
                     <span
                       className={`text-xs px-2 py-0.5 rounded font-mono border ${getEventTypeBadgeClass(
@@ -362,7 +362,7 @@ export const OutboxStreamPage: React.FC = () => {
                     >
                       {selectedEvent.eventType}
                     </span>
-                  </h3>
+                  </h2>
                   <p className="text-xs text-slate-400 font-mono mt-0.5 break-all">ID: {selectedEvent.id}</p>
                 </div>
               </div>
@@ -444,9 +444,9 @@ export const OutboxStreamPage: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Code2 className="w-4 h-4 text-emerald-400" />
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                       Payload Omitted
-                    </h4>
+                    </h3>
                   </div>
                 </div>
                 <p className="text-xs text-slate-400">Payload contents are omitted from browser diagnostics. Raw evidence remains in restricted storage.</p>
@@ -458,13 +458,13 @@ export const OutboxStreamPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Info className="w-4 h-4 text-sky-400" />
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                         Validated Correlation ID
-                      </h4>
+                      </h3>
                     </div>
                     <CopyButton text={JSON.stringify(selectedEvent.headers, null, 2)} />
                   </div>
-                  <pre className="bg-slate-950 p-4 rounded-xl font-mono text-xs text-sky-300 overflow-x-auto border border-slate-800">
+                  <pre tabIndex={0} className="bg-slate-950 p-4 rounded-xl font-mono text-xs text-sky-300 overflow-x-auto border border-slate-800">
                     {JSON.stringify(selectedEvent.headers, null, 2)}
                   </pre>
                 </div>

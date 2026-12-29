@@ -5,6 +5,7 @@ import { webhookApi } from '../../api/webhookApi';
 import { useMerchant } from '../../context/MerchantContext';
 import { WebhookState } from '../../models/webhook';
 import { Card } from '../../components/common/Card';
+import { OpenedArea } from '../../components/common/OpenedArea';
 import { Button } from '../../components/common/Button';
 import { useLanguage } from '../../i18n/language';
 
@@ -20,7 +21,8 @@ function MerchantWebhooks({ merchantId }: { merchantId: string }) {
   const date = (value: string | null) => value ? formatDate(value) : '—';
   const [page, setPage] = useState(0);
   const [state, setState] = useState<WebhookState | ''>('');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ id: string } | null>(null);
+  const selected = opened?.id ?? null;
   const client = useQueryClient();
   const endpoint = useQuery({ queryKey: ['webhooks', merchantId, 'endpoint'],
     queryFn: ({ signal }) => webhookApi.endpoint(merchantId, signal) });
@@ -51,7 +53,7 @@ function MerchantWebhooks({ merchantId }: { merchantId: string }) {
     </Card>
     <Card title={t.webhooks.history}>
       <label className="text-sm text-slate-300">{t.webhooks.state}
-        <select value={state} onChange={(event) => { setState(event.target.value as WebhookState | ''); setPage(0); setSelected(null); }}
+        <select value={state} onChange={(event) => { setState(event.target.value as WebhookState | ''); setPage(0); setOpened(null); }}
           className="block mt-2 w-full sm:w-auto max-w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5">
           <option value="">{t.webhooks.allStates}</option>{states.map((value) => <option key={value}>{value}</option>)}
         </select>
@@ -70,18 +72,18 @@ function MerchantWebhooks({ merchantId }: { merchantId: string }) {
               <td className="py-3 pr-4"><div>{delivery.state} · {delivery.attempts}/8</div><div className="text-xs">{delivery.lastResult || t.webhooks.notAttempted}</div></td>
               <td className="py-3 pr-4 text-xs"><div>{t.webhooks.occurred(date(delivery.occurredAt))}</div><div>{t.webhooks.nextRetry(date(delivery.nextAttemptAt))}</div>
                 <div>{t.webhooks.delivered(date(delivery.deliveredAt))}</div></td>
-              <td className="py-3"><Button size="sm" variant="outline" onClick={() => setSelected(delivery.id)}
+              <td className="py-3"><Button size="sm" variant="outline" onClick={() => setOpened({ id: delivery.id })}
                 aria-label={t.webhooks.inspectEvent(delivery.eventId)}>{t.webhooks.inspect}</Button></td>
             </tr>)}</tbody>
           </table></div>}
           <div className="flex flex-wrap items-center justify-between gap-3 mt-5 text-sm text-slate-400">
             <span>{t.webhooks.summary(deliveries.data.totalElements, page + 1, Math.max(1, deliveries.data.totalPages))}</span>
-            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={page === 0} onClick={() => { setPage(page - 1); setSelected(null); }}>{t.common.previous}</Button>
-              <Button size="sm" variant="outline" disabled={deliveries.data.last} onClick={() => { setPage(page + 1); setSelected(null); }}>{t.common.next}</Button></div>
+            <div className="flex gap-2"><Button size="sm" variant="outline" disabled={page === 0} onClick={() => { setPage(page - 1); setOpened(null); }}>{t.common.previous}</Button>
+              <Button size="sm" variant="outline" disabled={deliveries.data.last} onClick={() => { setPage(page + 1); setOpened(null); }}>{t.common.next}</Button></div>
           </div>
         </>}
     </Card>
-    {selected && <Card title={t.webhooks.attempts} action={<Button size="sm" variant="ghost" onClick={() => setSelected(null)}>{t.webhooks.closeDetails}</Button>}>
+    {opened && <OpenedArea key={opened.id} of={opened} loads label={t.webhooks.attempts}><Card title={t.webhooks.attempts} action={<Button size="sm" variant="ghost" onClick={() => setOpened(null)}>{t.webhooks.closeDetails}</Button>}>
       {detail.isError ? <p role="alert" className="text-rose-300">{t.webhooks.detailsFailed}</p> : detail.isPending ?
         <p role="status">{t.webhooks.attemptsLoading}</p> : detail.data && <>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-300 break-all">
@@ -96,6 +98,6 @@ function MerchantWebhooks({ merchantId }: { merchantId: string }) {
               <div className="text-xs text-slate-400">{t.webhooks.attemptTiming(date(attempt.startedAt), date(attempt.completedAt))}</div>
             </li>)}</ol>}
         </>}
-    </Card>}
+    </Card></OpenedArea>}
   </div>;
 }

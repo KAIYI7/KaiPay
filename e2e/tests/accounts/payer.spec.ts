@@ -1,21 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { expect, send, signIn, test, withoutTraces, type Person } from '../../support';
+import { change, expect, expectUsable, send, signIn, test, withoutTraces } from '../../support';
 
 const returnAddress = 'http://127.0.0.1:28281/orders/done';
 
-/** A change that this signed-in person could make with a button. */
-async function change<T>({ page }: Person, path: string, merchantId = '', data?: object): Promise<T> {
-  const { data: csrf } = await (await send(page.request, 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
-  const answer = await send(page.request, 'POST', path, {
-    headers: { [csrf.headerName]: csrf.token, ...(merchantId && { 'X-Merchant-Id': merchantId }) }, data,
-  });
-  if (!answer.ok()) throw new Error(`${path} answered ${answer.status()}`);
-  return (await answer.json() as { data: T }).data;
-}
-
 test("a payer opens the merchant's private link, pays once and goes back to the shop", async ({ administrator, merchant, person, playwright }) => {
   const account = await merchant();
-  const [shop, office, payer] = [await person(), await person(), await person()];
+  const [shop, office, payer] = [await person(), await person(), await person({ viewport: { width: 360, height: 740 } })];
   await signIn(shop, account);
   await signIn(office, await administrator());
   const request = await change<{ id: string }>(shop, '/v1/merchant-integration/return-url', account.merchantId, { url: returnAddress });
@@ -44,10 +34,12 @@ test("a payer opens the merchant's private link, pays once and goes back to the 
   await expect(page.getByText('RM 48.00', { exact: true })).toBeVisible();
   const back = page.getByRole('link', { name: `Back to ${account.merchantName}` });
   await expect(back).toBeVisible();
+  await expectUsable(page);
   expect(await payment()).toBe(404);
 
   await page.getByRole('button', { name: 'Pay RM 48.00 · simulated' }).click();
   await expect(page.getByRole('heading', { name: 'Simulated payment approved.' })).toBeVisible();
+  await expectUsable(page);
   expect(await payment()).toBe('AUTHORIZED');
 
   await back.click();

@@ -7,6 +7,7 @@ import { PayoutItem, PayoutStatus } from '../../models/payout';
 import { Badge } from '../../components/common/Badge';
 import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
+import { OpenedArea } from '../../components/common/OpenedArea';
 import { useLanguage } from '../../i18n/language';
 import { formatCentsToCurrency } from '../../utils/formatters';
 
@@ -49,7 +50,7 @@ function Pager({ list, total, page, last, setPage }: { list: 'payouts' | 'items'
 function ScopedPayouts({ merchantId, admin }: { merchantId: string; admin: boolean }) {
   const { t, formatDate } = useLanguage();
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ id: string } | null>(null);
   const queryClient = useQueryClient();
   const scope = ['payouts', admin ? 'admin' : 'merchant', merchantId];
   // Refresh the open statement with the list, or the two could show different statuses. Payout lines never change.
@@ -69,12 +70,12 @@ function ScopedPayouts({ merchantId, admin }: { merchantId: string; admin: boole
                 <td className="py-3 pr-4"><StatusBadge status={payout.status} /></td>
                 <td className="py-3 pr-4 tabular-nums">{payout.itemCount}</td>
                 <td className="py-3 pr-4 whitespace-nowrap">{formatDate(payout.completedAt || '')}</td>
-                <td className="py-3"><Button size="sm" variant="outline" onClick={() => setSelected(payout.payoutId)} aria-label={t.payouts.viewPayout(payout.payoutId)}>{t.payouts.view}</Button></td>
+                <td className="py-3"><Button size="sm" variant="outline" onClick={() => setSelected({ id: payout.payoutId })} aria-label={t.payouts.viewPayout(payout.payoutId)}>{t.payouts.view}</Button></td>
               </tr>)}</tbody></table></div>}
           <Pager list="payouts" total={payouts.data.totalElements} page={page} last={payouts.data.last} setPage={(next) => { setPage(next); setSelected(null); }} />
         </>}
     </Card>
-    {selected && <PayoutStatement key={selected} merchantId={merchantId} admin={admin} payoutId={selected} close={() => setSelected(null)} />}
+    {selected && <OpenedArea key={selected.id} of={selected} loads label={t.payouts.statementTitle}><PayoutStatement merchantId={merchantId} admin={admin} payoutId={selected.id} close={() => setSelected(null)} /></OpenedArea>}
   </>;
 }
 

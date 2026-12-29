@@ -39,7 +39,8 @@ export const Sidebar: React.FC<{ open: boolean; onNavigate: () => void }> = ({ o
   const shown = (item: { path: string }) => !isDemo() || isDemoPath(item.path);
 
   return (
-    <aside id="workspace-navigation" className={`${open ? 'flex' : 'hidden'} lg:flex w-full lg:w-60 bg-slate-900/95 border-b lg:border-b-0 lg:border-r border-slate-800 flex-col justify-between gap-6 p-4 shrink-0`}>
+    // Its last line moves down when a page grows, and the browser would scroll along with it, away from what was opened.
+    <aside id="workspace-navigation" className={`${open ? 'flex' : 'hidden'} lg:flex [overflow-anchor:none] w-full lg:w-60 bg-slate-900/95 border-b lg:border-b-0 lg:border-r border-slate-800 flex-col justify-between gap-6 p-4 shrink-0`}>
       <div className="space-y-6">
         {/* Payment Core Navigation */}
         <div>

@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 @layer base {
-  html { color-scheme: dark; }
+  /* The header stays on top, so what gets the focus must stop below it. It has up to three rows on a phone. */
+  html { color-scheme: dark; scroll-padding-top: 11.5rem; }
   body { font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
   :focus-visible { outline: 2px solid theme('colors.emerald.400'); outline-offset: 3px; }
   h1, h2, h3 { text-wrap: balance; }
@@ -15,9 +16,11 @@
 @layer components {
   .skip-link { @apply sr-only; }
   .skip-link:focus { @apply not-sr-only fixed top-3 left-3 z-50 bg-slate-900 text-emerald-300 p-3 rounded-lg; }
-  .data-scroll { @apply overflow-x-auto; }
+  /* relative: otherwise hidden text in a wide table makes the whole page scroll sideways. */
+  .data-scroll { @apply relative overflow-x-auto; }
   .data-scroll table { min-width: 48rem; }
 }
+@media (min-width: 640px) { html { scroll-padding-top: 8.5rem; } }
 @media (prefers-reduced-motion: reduce) {
   .animate-spin, .animate-ping, .animate-pulse { animation: none; }
 }

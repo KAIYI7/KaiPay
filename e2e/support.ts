@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect, type APIRequestContext, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 
 export { expect };
@@ -65,6 +66,15 @@ export async function send(from: APIRequestContext, method: 'GET' | 'POST' | 'PU
   }
 }
 
+/** A change that this signed-in person could make with a button. */
+export async function change<T>({ page }: Person, path: string, merchantId = '', data?: object): Promise<T> {
+  const { data: csrf } = await (await send(page.request, 'GET', '/v1/auth/csrf')).json() as { data: { headerName: string; token: string } };
+  const answer = await send(page.request, 'POST', path, {
+    headers: { [csrf.headerName]: csrf.token, ...(merchantId && { 'X-Merchant-Id': merchantId }) }, data,
+  });
+  if (!answer.ok()) throw new Error(`${path} answered ${answer.status()}`);
+  return (await answer.json() as { data: T }).data;
+}
 /**
  * For steps with a password or a private link. Playwright writes the arguments of a failed step and the address of the
  * page into its message, and a picture of the page into the results, so both are replaced.
@@ -132,6 +142,20 @@ export async function signIn({ page, follow }: Person, { username, password }: A
 }
 
 export const menu = (page: Page, link: string) => page.getByRole('navigation').getByRole('link', { name: link, exact: true });
+
+/**
+ * That the page isn't wider than the window, and that axe finds none of the mistakes against WCAG 2.2, levels A and AA,
+ * which a program can see: contrast, names, labels, roles. The message names the places in the page without the values of
+ * their attributes, which can be what somebody typed. A recording has more of the page than that, so don't use this in a
+ * recorded browser while the page shows a key, a code or a password.
+ */
+export async function expectUsable(page: Page) {
+  // Not compared with the window's own width, because Chromium makes a phone's window as wide as the page.
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: 'The page is wider than the window' })
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(violations.flatMap(({ id, nodes }) => nodes.map(({ target }) => `${id}: ${target.join(' ').replace(/="[^"]*"/g, '')}`))).toEqual([]);
+}
 
 /** Creates a payment on the Testing Sandbox page, opens it and returns its ID. */
 export async function createPayment(page: Page, ringgit: string): Promise<string> {
