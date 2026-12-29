@@ -22,7 +22,7 @@ In the test names, `IntegrationTest` means real PostgreSQL, and Kafka where the 
 | --- | --- | --- |
 | Which states can a payment have? | [PaymentStatus](../backend/src/main/java/com/lky/kaipay/payment/domain/PaymentStatus.java) | [PaymentStateMachineUnitTest](../backend/src/test/java/com/lky/kaipay/payment/domain/PaymentStateMachineUnitTest.java) |
 | What happens when a request is sent twice? | [IdempotencyService](../backend/src/main/java/com/lky/kaipay/payment/service/IdempotencyService.java) | [PaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) |
-| What if Kafka is away? | [OutboxEventPublisher](../backend/src/main/java/com/lky/kaipay/outbox/service/OutboxEventPublisher.java) | [OutboxKafkaOutageIntegrationTest](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxKafkaOutageIntegrationTest.java) |
+| What if Kafka is away? | [OutboxEventPublisher](../backend/src/main/java/com/lky/kaipay/outbox/service/OutboxEventPublisher.java) | [OutboxRetryIntegrationTest](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java) |
 | What if an event arrives twice? | [AuthorizationRecoveryService](../backend/src/main/java/com/lky/kaipay/payment/service/AuthorizationRecoveryService.java) | [PaymentDeduplicationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentDeduplicationIntegrationTest.java) |
 | How does the simulated bank decide? | [SimulatedAuthorizationOperation](../backend/src/main/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationOperation.java) | [MockBankAcquirerClientUnitTest](../backend/src/test/java/com/lky/kaipay/payment/service/acquirer/MockBankAcquirerClientUnitTest.java) |
 | What if all attempts are used up? | [PaymentRecovery](../backend/src/main/java/com/lky/kaipay/payment/recovery/PaymentRecovery.java) | [PaymentRecoveryOutageIntegrationTest](../backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java) |
@@ -64,5 +64,5 @@ The database schema is in [`db/migration`](../backend/src/main/resources/db/migr
 | [`deploy`](../deploy/README.md) | The public demo server |
 | [`.github/workflows`](../.github/workflows) | The checks of every pull request: backend, frontend and browser tests |
 | [`scripts`](../scripts) | The launcher of the local demo and its tests. [How it works](demo-launcher-policy.md) |
-| [`docs`](.) | The documents, listed in [the README](../README.md#11-public-documentation-catalog) |
+| [`docs`](.) | The documents, listed in [their README](README.md) |
 | [`experimental-bridge`](../experimental-bridge/README.md), [`android-bridge`](../android-bridge/README.md) | A separate experiment with wallet notifications. The payment application doesn't use it |

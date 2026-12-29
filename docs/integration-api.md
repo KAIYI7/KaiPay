@@ -15,7 +15,7 @@ Both switches are off by default and don't depend on each other. Requests, respo
 
 ## Portal keys
 
-- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional) to its Start, or start the backend [by hand](../README.md#8-running-the-project) with `--kaipay.integrations.merchant-managed=true`.
+- The demo launcher starts the backend with both switches off and ignores `KAIPAY_*` environment variables. To try portal keys, add [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional) to its Start, or start the backend [by hand](getting-started.md) with `--kaipay.integrations.merchant-managed=true`.
 - The first key also creates the merchant's integration: an integration ID, bound for good to the merchant and its default customer. The seeded sample merchants have no default customer, so they can't have keys.
 - The credential is shown once. KaiPay stores only the SHA-256 of its 32 random bytes. If it is lost, revoke the key and create another.
 - At most two keys are active, so a new one can be tried before the old one is revoked. Revoking is final and takes effect with the next request. A request that is already being processed finishes.
@@ -105,7 +105,7 @@ Errors contain `success:false`, numeric `status`, stable `code` and a sanitized 
 
 Instead of creating a payment itself, the merchant's server can ask for a private link. A payer opens it without an account, sees the merchant, the amount and a reference, and presses **Pay**. Only then does the payment exist. It is the same simulated authorization that `PUT /v1/integrations/payments/{clientReference}` would have created, with the same reference, events and callback. **No real money moves, and the page asks for no card, wallet, bank or personal details.**
 
-It is off by default and runs on one computer only. To switch it on, start the backend [by hand](../README.md#8-running-the-project) with the `local` profile, `--kaipay.integrations.merchant-managed=true` and `--kaipay.checkout.page-origin=http://localhost:28081`. The value must be exactly `http://localhost:<port>` of the frontend and also be listed in `kaipay.security.allowed-origins`, as it is in the local profile. The backend must listen on a loopback address. Anything else stops the start. The demo launcher does all this with [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional).
+It is off by default and runs on one computer only. To switch it on, start the backend [by hand](getting-started.md) with the `local` profile, `--kaipay.integrations.merchant-managed=true` and `--kaipay.checkout.page-origin=http://localhost:28081`. The value must be exactly `http://localhost:<port>` of the frontend and also be listed in `kaipay.security.allowed-origins`, as it is in the local profile. The backend must listen on a loopback address. Anything else stops the start. The demo launcher does all this with [`-IntegrationPort <port>`](demo-launcher-policy.md#merchant-api-keys-callbacks-and-payer-links-optional).
 
 ### The merchant's server
 

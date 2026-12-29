@@ -22,6 +22,75 @@ KaiPay is a modular Spring Boot application for simulated payments. This guide m
 | Webhooks | Atomic notification intents, HMAC signing, bounded delivery engine, merchant callbacks with administrator approval and a proof of the secret, and delivery history; see [webhooks](webhooks.md). | Delivery is off by default. The only other mode sends to approved `127.0.0.1` addresses. External delivery remains inactive. |
 | Authorization reconciliation | [Stored authorization reports](reconciliation.md) compare current payment and retained simulator evidence. | Operator creates runs; merchant/ADMIN pages read them. No accounting assessment or financial repair. |
 | Internal accounting audit | [Standalone read-only CLI](internal-accounting-audit.md) checks retained capture/refund/payout/journal relationships. | Transient operator report; no UI, HTTP endpoint, persistent report tables or fee-allocation certification. |
+| Languages | Merchant pages and the payer page in [English and Simplified Chinese](translation-glossary.md); administrator pages in English. | No Chinese reader has reviewed the translation yet. |
+
+## Components
+
+```mermaid
+flowchart TD
+    Client["Authenticated merchant<br/>(React dashboard / session API)"]
+
+    subgraph SpringBoot["KaiPay Core Service"]
+        API["Inbound REST Layer<br/>(PaymentController, RefundController, LedgerController)"]
+        IdempCheck["PaymentService idempotency check<br/>(SHA-256 request fields; merchant/key scope)"]
+        TxBoundary["Local Database Transaction (ACID)"]
+        OutboxPoller["Transactional Outbox Poller<br/>(SELECT ... FOR UPDATE SKIP LOCKED)"]
+        Consumer["Authorization Consumer<br/>(Tx1 / simulator commit / Tx2)"]
+        DltHandler["DLT Poison Pill Handler<br/>(dead_letter_events audit table)"]
+        LedgerCore["Double-Entry Ledger Engine<br/>(journals & ledger_entries)"]
+        BankGateway["In-process Bank Simulator<br/>(PostgreSQL-backed outcomes)"]
+    end
+
+    subgraph Postgres["PostgreSQL 16 Storage"]
+        PaymentsDB[("payments<br/>merchants<br/>customers")]
+        OutboxDB[("payment_events_outbox")]
+        DedupeDB[("consumed_events")]
+        LedgerDB[("accounts<br/>journals<br/>ledger_entries<br/>refunds")]
+        DltDB[("dead_letter_events")]
+        SimulatorDB[("simulated_authorization_operations")]
+    end
+
+    subgraph KafkaBroker["Kafka: one broker"]
+        MainTopic["kaipay.payment.requests<br/>(3 partitions; key=aggregateId)"]
+        RetryTopic["kaipay.payment.requests-retry-*<br/>(Backoff: 1s, 2s)"]
+        DltTopic["kaipay.payment.requests-dlt<br/>(Dead Letter Topic)"]
+    end
+
+    %% Flow connections
+    Client -->|"POST /v1/payments (Idempotency-Key)"| API
+    API --> TxBoundary
+    TxBoundary --> IdempCheck
+    IdempCheck -->|"New request: Insert Payment (CREATED)"| PaymentsDB
+    TxBoundary -->|"Insert Envelope (PENDING)"| OutboxDB
+
+    OutboxPoller -->|"Poll Batches (SKIP LOCKED)"| OutboxDB
+    OutboxPoller -->|"Publish (acks=all)"| MainTopic
+
+    MainTopic -->|"Consume (Manual Ack)"| Consumer
+    Consumer -->|"Tx 1: PROCESSING + durable intent"| PaymentsDB
+    Consumer -->|"Tx 1: Insert intent"| SimulatorDB
+    Consumer -->|"After Tx1 commit: authorize outside payment Tx"| BankGateway
+    BankGateway -->|"S: Independently committed outcome"| SimulatorDB
+
+    Consumer -.->|"Retryable failure"| RetryTopic
+    RetryTopic -->|"Retry Attempt"| Consumer
+    Consumer -.->|"Retry exhausted / diagnostic rejection"| DltTopic
+    DltTopic --> DltHandler
+    DltHandler -->|"Save Quarantined Event"| DltDB
+
+    BankGateway -->|"Approved / declined / no acceptance"| Consumer
+    Consumer -->|"Tx 2: AUTHORIZED / DECLINED / FAILED"| PaymentsDB
+    Consumer -->|"Tx 2: Insert (event_id, group)"| DedupeDB
+
+    Client -->|"POST /v1/payments/{id}/capture"| API
+    API -->|"Record 3-Way Journal"| LedgerCore
+    LedgerCore -->|"Insert Immutable Entries"| LedgerDB
+
+    Client -->|"POST /v1/payments/{id}/refunds"| API
+    API -->|"Pessimistic Lock & Reversing Journal"| LedgerCore
+```
+
+The diagram focuses on payment execution. Capture and refund state, ledger rows and lifecycle outbox events commit synchronously; their Kafka notifications are acknowledged without another authorization call. The [webhook pipeline](webhooks.md) stores its notifications together with the change that causes them; the Kafka authorization consumer does not send them.
 
 ## Payment and messaging lifecycle
 
@@ -59,7 +128,7 @@ The [repository query](../backend/src/main/java/com/lky/kaipay/outbox/repository
 
 ## Evidence and deployment status
 
-Focused source-backed regressions include [durable authorization recovery](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java), [gateway redelivery](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentGatewayRedeliveryIntegrationTest.java), [partition progress](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentHeadOfLinePartitionIntegrationTest.java), [outbox outage recovery](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxKafkaOutageIntegrationTest.java) and [ledger invariants](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java). Their assertions cover bounded scenarios, not universal fault tolerance.
+Focused source-backed regressions include [durable authorization recovery](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java), [gateway redelivery](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentGatewayRedeliveryIntegrationTest.java), [partition progress](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentHeadOfLinePartitionIntegrationTest.java), [outbox retries while Kafka can't be reached](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java) and [ledger invariants](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java). Their assertions cover bounded scenarios, not universal fault tolerance.
 
 Flyway currently includes V1–V20: core schema, synthetic merchants, outbox, consumption/DLT records, ledger, outbox retry scheduling, identities, durable simulator operations, MYR defaults, webhooks, authorization reports, simulated payouts, merchant status history, merchant applications, merchant user invitations, merchant integration keys, merchant callbacks, payer checkouts, merchant return addresses and the record of events that were sent again. The transient internal accounting audit adds no migration. Inspect the [migration directory](../backend/src/main/resources/db/migration) for exact SQL.
 

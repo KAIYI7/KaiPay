@@ -24,7 +24,11 @@ The cross-row balance check is application validation, not a database constraint
 | `2100-PAYOUTS-IN-TRANSIT` | LIABILITY, system | Credited when a simulated payout is created, debited when it completes or fails. |
 | `4000-PLATFORM-FEE-REVENUE` | REVENUE, system | Credited for capture fees, debited for the refunded percentage component. |
 
-These names represent simulated obligations, not evidence of funds at a bank or of real settlement. Historical non-MYR records remain in their original currency and are not relabelled or converted.
+These names represent simulated obligations, not evidence of funds at a bank or of real settlement.
+
+### Records in another currency
+
+Historical financial rows retain their original currency and amount; they are never converted or relabeled. Exact stored idempotent responses and historical authorization evidence remain replayable without new activity. New capture/refund, authorization intent and unresolved simulator evaluation require MYR. A conflicting historical account is preserved and blocks new posting through that identity; no automatic account migration is provided. Balance KPI projections cover MYR only; journal/payment/refund history displays its original units, and mixed-currency journal totals are unavailable. Legacy deliveries without currency retain their original USD interpretation and must match stored evidence. V9 changes only defaults for future omitted account/entry/refund currencies; apply upgrades separately under operator control.
 
 ## Capture and refund examples
 
