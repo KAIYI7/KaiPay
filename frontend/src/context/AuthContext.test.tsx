@@ -351,7 +351,7 @@ describe('session integration and principal cache lifetime', () => {
     const server = new Server(); server.current = user('alice'); mount(); await screen.findByText('private-alice');
     server.hold = (request) => { request.resolve(unavailable()); return true; };
     fireEvent(document, new Event('visibilitychange'));
-    await screen.findByText(/session cannot be checked right now/); expect(screen.queryByText('private-alice')).toBeNull();
+    await screen.findByText(/cannot check who you are right now/); expect(screen.queryByText('private-alice')).toBeNull();
     server.hold = () => false; server.current = null; fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await screen.findByText('Sign in to KaiPay'); expect(screen.queryByRole('status')).toBeNull();
   });

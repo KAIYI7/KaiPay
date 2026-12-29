@@ -88,6 +88,14 @@ class SharedLoginAdmissionUnitTest {
         down = false;
         assertThat(limiter.acquire("a").permit()).as("the outage used nothing up").isNotNull();
     }
+    @Test void anAttemptGivenBackIsTakenOutOfThisCountOnly() {
+        var limiter = limiter(1, 1, 1, 1, true);
+        for (int i = 0; i < 2; i++) limiter.acquire("a").permit().giveBack();
+        assertThat(asked).as("the shared count is asked each time and is told nothing back").hasSize(2);
+        assertThat(limiter.peerCount()).isZero();
+        assertThat(limiter.acquire("a").permit()).isNotNull();
+        assertThat(limiter.acquire("a").permit()).as("a kept attempt still counts").isNull();
+    }
     @Test void otherwiseThisProcessCountsAloneDuringAnOutage() {
         var limiter = limiter(2, 10, 4, 4, false);
         down = true;

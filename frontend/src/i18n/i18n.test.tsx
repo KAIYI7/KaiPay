@@ -209,6 +209,7 @@ describe('the app', () => {
     fireEvent.change(screen.getByLabelText(t.signIn.password), { target: { value: 'right' } });
     fireEvent.click(screen.getByRole('button', { name: t.signIn.submit }));
     expect(await screen.findByRole('heading', { name: t.session.unavailable })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch({ en: /cannot check who you are .* or that your password is wrong/, 'zh-CN': /无法确认您的身份.*也不表示密码有误/ }[language]);
     expect(screen.queryByText(t.signIn.failed)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: t.common.retry }));
     expect(await screen.findByRole('heading', { name: t.signIn.title })).toBeTruthy();

@@ -42,7 +42,7 @@ export const en = {
     notices: {
       expired: 'Your session expired. Please sign in again.',
       unverified: 'Unable to verify session. Private data was cleared. Reload to retry.',
-      unavailable: 'Your session cannot be checked right now. Try again in a few seconds. You do not need to sign in again unless KaiPay asks you to.',
+      unavailable: 'KaiPay cannot check who you are right now. Try again in a few seconds. This does not mean that you were signed out or that your password is wrong.',
       changedElsewhere: 'Session changed in another tab. Waiting for the operation to finish.',
       passwordSet: 'Your password is set. Sign in with your username and new password.',
       logoutUnconfirmed: 'Unable to confirm server logout. Reload and retry logout before sharing this browser.',

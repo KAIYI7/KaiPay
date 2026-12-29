@@ -253,7 +253,7 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         diagnostics.addAppender(events);
         try {
             for (int attempt = 0; attempt <= SIGN_INS; attempt++) {
-                PROXY.breakAt(null, "from demo_users", Break.BEFORE_STATEMENT);
+                PROXY.breakAt(null, "from demo_users", attempt < 3 ? Break.BEFORE_STATEMENT : Break.SERVER_SHUTDOWN);
                 var response = signIn(attempt % 2 == 0 ? account.username() : "nobody", account.password());
                 PROXY.restore();
                 assertThat(response.getStatusCode().value()).as("attempt %d: %s", attempt, response.getBody()).isEqualTo(503);
