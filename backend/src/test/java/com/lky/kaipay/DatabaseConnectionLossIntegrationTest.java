@@ -225,7 +225,8 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         var browser = security().login(security().provision("ADMIN", true));
         var broken = PROXY.breakAt(null, "from demo_users", Break.BEFORE_STATEMENT);
         var response = me(browser);
-        assertThat(broken.getCount()).isZero();
+        // The proxy counts only after it has cut the connections, so the answer may be here first.
+        assertThat(broken.await(20, TimeUnit.SECONDS)).as("the connection broke").isTrue();
         assertThat(response.getStatusCode().value()).as(response.getBody()).isEqualTo(503);
         assertThat(mapper.readTree(response.getBody()).path("code").asText()).isEqualTo("TEMPORARILY_UNAVAILABLE");
         assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("5");
