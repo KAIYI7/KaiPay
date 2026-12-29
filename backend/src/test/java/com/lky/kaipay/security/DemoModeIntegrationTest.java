@@ -351,9 +351,10 @@ class DemoModeIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test void aBrokenRequestLeavesNoLongSessionBehind() throws Exception {
-        for (String[] broken : new String[][]{{DemoModeFilter.START + "?x=%zz", "text/plain"}, {DemoModeFilter.START, "multipart/form-data"}}) {
+        for (String[] broken : new String[][]{{DemoModeFilter.START + "?x=%zz", "text/plain", "x=1"},
+                {DemoModeFilter.START, "application/x-www-form-urlencoded", "%zz"}}) {
             var before = Set.copyOf(sessions.byId.keySet());
-            assertThat(raw("POST", broken[0], broken[1], 3, "x=1")).startsWith("HTTP/1.1 4");
+            assertThat(raw("POST", broken[0], broken[1], 3, broken[2])).startsWith("HTTP/1.1 4");
             var left = new HashMap<>(sessions.byId);
             left.keySet().removeAll(before);
             assertThat(left.values()).isNotEmpty().allSatisfy(session ->
@@ -415,7 +416,7 @@ class DemoModeIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test void aLargeFormIsRefusedBeforeAnythingReadsIt() {
-        // Looking for a CSRF token in the parameters would otherwise make Tomcat store the parts of up to 10 MB.
+        // The size is checked first, before anything looks for a CSRF token in the parameters.
         Visitor stranger = visitor();
         for (String path : new String[]{DemoModeFilter.START, "/v1/auth/logout", "/v1/payments"}) {
             var form = new LinkedMultiValueMap<String, Object>();

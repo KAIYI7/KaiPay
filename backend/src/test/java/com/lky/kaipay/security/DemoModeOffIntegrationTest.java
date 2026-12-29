@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lky.kaipay.AbstractPostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.resttestclient.TestRestTemplate;
@@ -14,6 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.Socket;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -52,6 +60,23 @@ class DemoModeOffIntegrationTest extends AbstractPostgresIntegrationTest {
             assertThat(answer(refused)).isEqualTo(answer(post("/v1/no-such-route", user)));
         }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM merchants", Long.class)).isEqualTo(merchants);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PUT /v1/payments application/x-www-form-urlencoded 5000000 401", "PATCH /anything application/x-www-form-urlencoded 5000000 401",
+            "DELETE /anything application/x-www-form-urlencoded 5000000 401", "POST /v1/payments multipart/form-data;boundary=b 5000000 401",
+            "POST /v1/auth/login multipart/form-data;boundary=b 5000000 401"})
+    void aStrangerIsRefusedWithoutReadingALargeForm(String request) throws Exception {
+        String[] parts = request.split(" ");
+        var server = URI.create(http.getRootUri());
+        try (var socket = new Socket(server.getHost(), server.getPort())) {
+            socket.setSoTimeout(5000);
+            // Announces a body and never sends it. If anything waited for it, there would be no answer.
+            socket.getOutputStream().write((parts[0] + " " + parts[1] + " HTTP/1.1\r\nHost: " + server.getAuthority() + "\r\nContent-Type: " + parts[2]
+                    + "\r\nContent-Length: " + parts[3] + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            assertThat(new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine())
+                    .startsWith("HTTP/1.1 " + parts[4]);
+        }
     }
 
     private ResponseEntity<String> post(String path, SecurityHttpFixtures.Browser browser) {
