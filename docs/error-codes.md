@@ -24,7 +24,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). There is no list of fields if a text contains a character that can't be stored (NUL). |
+| `VALIDATION_FAILED` | 400 | One or more fields are not acceptable. See [fields](#fields). There is no list of fields if a text contains a character that can't be stored (NUL), or if a payment's `metadata` is larger than 4,096 bytes as JSON or has more than 10 levels. |
 | `MALFORMED_REQUEST_BODY` | 400 | The body is missing, is not valid JSON or has a value of the wrong type |
 | `UNSUPPORTED_BODY_TYPE` | 415 | The request body was not sent as `application/json` |
 | `INVALID_PARAMETER` | 400 | A path, query or header value has the wrong type, is not one of the allowed values, is blank, or is too long |
@@ -42,7 +42,7 @@ Every error that KaiPay's browser API writes has a stable `code`. Programs shoul
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `INVALID_FORM` | 400 | The form can't be read, or doesn't have exactly the expected fields in the body |
+| `INVALID_FORM` | 400 | The form can't be read, or doesn't have exactly the expected fields in the body. A sign-in gets it too if the username or password is in the address. |
 | `UNSUPPORTED_FORM_TYPE` | 415 | The request is not a URL-encoded form |
 | `PASSWORD_NOT_ACCEPTED` | 400 | The password breaks the password rules. The setup code was neither checked nor used. |
 | `INVITATION_REFUSED` | 422 | The username and setup code don't match an open invitation, for whatever reason |

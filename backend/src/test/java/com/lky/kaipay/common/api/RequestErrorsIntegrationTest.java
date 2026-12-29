@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.customer.domain.Customer;
 import com.lky.kaipay.merchant.domain.Merchant;
 import com.lky.kaipay.payment.api.dto.CreatePaymentRequest;
+import com.lky.kaipay.payment.service.IdempotencyService;
 import com.lky.kaipay.payout.AbstractPayoutIntegrationTest;
 import com.lky.kaipay.refund.api.dto.CreateRefundRequest;
 import jakarta.persistence.EntityManager;
@@ -51,11 +52,14 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
     private static final String KEY_TAKEN = "This idempotency key is already taken: the request that used it first is still running "
             + "or has completed. Look for its result before you use a new key.";
 
+    private static final String METADATA_LIMIT = "metadata may have at most 4096 bytes as JSON and at most 10 levels";
+
     private static final Logger ROOT = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
 
     @Autowired private TestRestTemplate http;
     @Autowired private ObjectMapper mapper;
     @Autowired private EntityManager entities;
+    @Autowired private IdempotencyService idempotency;
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactions;
 
@@ -269,6 +273,49 @@ class RequestErrorsIntegrationTest extends AbstractPayoutIntegrationTest {
         }
         assertThat(payments()).isZero();
         assertThat(pay("nul", Map.of("note", "ab")).getStatusCode().value()).isEqualTo(201);
+    }
+
+    @Test
+    void metadataThatIsTooLargeOrTooDeepIsRefused() throws Exception {
+        // {"n":""} are 8 bytes. A Chinese character is one character and three bytes.
+        for (var metadata : List.of(Map.of("n", "x".repeat(4089)), Map.of("n", "\u4ed8".repeat(1363)), nested(11, false), nested(11, true))) {
+            refused(pay("limit", metadata), 400, "VALIDATION_FAILED", METADATA_LIMIT);
+        }
+        assertThat(payments()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM payment_events_outbox", Long.class)).isZero();
+
+        // An emoji is two characters and four bytes.
+        for (var metadata : List.of(Map.of("n", "x".repeat(4088)), Map.of("n", "\ud83d\ude00".repeat(1022)), nested(10, false), nested(10, true))) {
+            var created = pay(UUID.randomUUID().toString(), metadata);
+            assertThat(created.getStatusCode().value()).as(created.getBody()).isEqualTo(201);
+            assertThat(mapper.readTree(created.getBody()).at("/data/metadata")).isEqualTo(mapper.valueToTree(metadata));
+        }
+    }
+
+    /** From the time without a limit. A refusal could be read as "nothing was paid". */
+    @Test
+    void aStoredPaymentWithMoreMetadataIsStillShownAndRepeated() throws Exception {
+        var large = Map.of("n", "x".repeat(5000));
+        String id = mapper.readTree(pay("old", Map.of()).getBody()).at("/data/id").asText();
+        String hash = idempotency.computeRequestHash(CreatePaymentRequest.builder().amountCents(5000L).currency("MYR")
+                .customerId(customer.getId()).metadata(new TreeMap<>(large)).build());
+        jdbc.update("UPDATE idempotency_records SET request_hash = ? WHERE merchant_id = ? AND idempotency_key = 'old'", hash, merchant.getId());
+        jdbc.update("UPDATE payments SET metadata = ?::jsonb WHERE id = ?::uuid", mapper.writeValueAsString(large), id);
+
+        assertThat(mapper.readTree(pay("old", large).getBody()).at("/data/id").asText()).isEqualTo(id);
+        assertThat(mapper.readTree(get("/v1/payments/" + id).getBody()).at("/data/metadata/n").asText()).hasSize(5000);
+        assertThat(mapper.readTree(get("/v1/payments").getBody()).at("/data/content/0/metadata/n").asText()).hasSize(5000);
+
+        jdbc.update("UPDATE idempotency_records SET expires_at = now() - interval '1 hour' WHERE merchant_id = ?", merchant.getId());
+        refused(pay("old", large), 409, "CONCURRENT_REQUEST", KEY_TAKEN);
+        assertThat(payments()).isEqualTo(1);
+    }
+
+    /** The metadata itself is the first level. */
+    private static Map<String, ?> nested(int levels, boolean lists) {
+        Object value = 1;
+        for (int i = 1; i < levels; i++) value = lists ? List.of(value) : Map.of("a", value);
+        return Map.of("a", value);
     }
 
     @Test

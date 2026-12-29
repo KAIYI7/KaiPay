@@ -2,6 +2,7 @@ package com.lky.kaipay;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -251,6 +252,10 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
         events.start();
         var diagnostics = (Logger) LoggerFactory.getLogger("com.lky.kaipay.security.SecurityDiagnostics");
         diagnostics.addAppender(events);
+        var everything = new ListAppender<ILoggingEvent>();
+        everything.start();
+        var root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        root.addAppender(everything);
         try {
             for (int attempt = 0; attempt <= SIGN_INS; attempt++) {
                 var broken = PROXY.breakAt(null, "from demo_users", attempt < 3 ? Break.BEFORE_STATEMENT : Break.SERVER_SHUTDOWN);
@@ -266,16 +271,26 @@ class DatabaseConnectionLossIntegrationTest extends AbstractPostgresIntegrationT
             }
             assertThat(events.list).extracting(ILoggingEvent::getFormattedMessage).hasSize(SIGN_INS + 1)
                     .containsOnly("Security event=LOGIN_UNAVAILABLE operation=login outcome=unavailable actorId=- merchantId=-");
+
+            var wrong = signIn(account.username(), "wrong");
+            var unknown = signIn("nobody", "wrong");
+            assertThat(List.of(wrong.getStatusCode().value(), unknown.getStatusCode().value())).containsExactly(401, 401);
+            assertThat(answer(unknown)).isEqualTo(answer(wrong)).startsWith("UNAUTHORIZED: ");
+            assertThat(signIn("no\0body", "wrong").getStatusCode().value()).as("a name that PostgreSQL refuses is no outage").isEqualTo(401);
+            assertThat(signIn(account.username(), account.password()).getStatusCode().value()).as("no outage was counted").isEqualTo(204);
         } finally {
             diagnostics.detachAppender(events);
+            root.detachAppender(everything);
         }
-
-        var wrong = signIn(account.username(), "wrong");
-        var unknown = signIn("nobody", "wrong");
-        assertThat(List.of(wrong.getStatusCode().value(), unknown.getStatusCode().value())).containsExactly(401, 401);
-        assertThat(answer(unknown)).isEqualTo(answer(wrong)).startsWith("UNAUTHORIZED: ");
-        assertThat(signIn("no\0body", "wrong").getStatusCode().value()).as("a name that PostgreSQL refuses is no outage").isEqualTo(401);
-        assertThat(signIn(account.username(), account.password()).getStatusCode().value()).as("no outage was counted").isEqualTo(204);
+        // One line for each lookup that failed, and none for a wrong password or an unknown user.
+        assertThat(everything.list).filteredOn(event -> event.getLoggerName().endsWith(".SecurityConfiguration"))
+                .extracting(ILoggingEvent::getFormattedMessage).hasSize(SIGN_INS + 2)
+                .allMatch(line -> line.matches("The user of a sign-in could not be looked up: "
+                        + "(DataAccessResourceFailureException sqlState=(08006|57P01)|DataIntegrityViolationException sqlState=22021)"))
+                .last().asString().endsWith("22021");
+        assertThat(everything.list).extracting(event -> event.getFormattedMessage() + (event.getThrowableProxy() == null ? ""
+                        : ThrowableProxyUtil.asString(event.getThrowableProxy()))).as("no SQL and no credentials in any log")
+                .noneMatch(entry -> entry.contains("demo_users") || entry.contains(account.username()) || entry.contains(account.password()));
     }
 
     private ResponseEntity<String> signIn(String username, String password) {

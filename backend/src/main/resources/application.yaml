@@ -185,6 +185,8 @@ logging:
     # Application failure categories/SQLSTATE + correlation remain available instead.
     org.hibernate.engine.jdbc.spi.SqlExceptionHelper: OFF
     org.hibernate.orm.jdbc.error: OFF
+    # A sign-in whose user cannot be looked up. SecurityConfiguration logs its failure type and SQLSTATE.
+    org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter: OFF
     org.springframework.kafka.support.LoggingProducerListener: OFF
     org.springframework.kafka.listener.DefaultErrorHandler: OFF
     org.springframework.kafka.listener.KafkaMessageListenerContainer: OFF
