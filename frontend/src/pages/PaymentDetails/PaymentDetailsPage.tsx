@@ -13,7 +13,7 @@ import { ApiError, retryableStatus, statusOf } from '../../models/api';
 import { Refund, RefundStatus } from '../../models/refund';
 import { Card } from '../../components/common/Card';
 import { Modal } from '../../components/common/Modal';
-import { Button } from '../../components/common/Button';
+import { Button, ButtonLink } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Badge } from '../../components/common/Badge';
@@ -353,14 +353,12 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
     const unreadable = !!paymentError && !refused;
     return (
       <div className="space-y-4">
-        <Link to="/payments">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs">
-            <ArrowLeft className="w-4 h-4" />
-            {t.payment.back}
-          </Button>
-        </Link>
+        <ButtonLink to="/payments" variant="outline" size="sm" className="gap-1.5 text-xs">
+          <ArrowLeft className="w-4 h-4" />
+          {t.payment.back}
+        </ButtonLink>
         <Card className="p-8 text-center">
-          <h3 className="text-base font-semibold text-rose-400">{unreadable ? t.payment.unreadable : t.payment.notFound}</h3>
+          <h1 className="text-base font-semibold text-rose-400">{unreadable ? t.payment.unreadable : t.payment.notFound}</h1>
           <p className="text-xs text-slate-400 mt-1">
             {errorText(paymentError, t.payment.notFoundHelp)}
           </p>
@@ -390,12 +388,10 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
       {/* Navigation & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <Link to="/payments">
-            <Button variant="ghost" size="sm" className="gap-1.5 text-xs -ml-2 mb-1 text-slate-400">
-              <ArrowLeft className="w-3.5 h-3.5" />
-              {t.payment.payments}
-            </Button>
-          </Link>
+          <ButtonLink to="/payments" variant="ghost" size="sm" className="gap-1.5 text-xs -ml-2 mb-1 text-slate-400">
+            <ArrowLeft className="w-3.5 h-3.5" />
+            {t.payment.payments}
+          </ButtonLink>
           <div className="flex items-center gap-3">
             <div className="min-w-0"><h1 className="text-2xl font-bold text-slate-100">{t.payment.title}</h1><p className="text-sm font-mono text-slate-300 break-all mt-1">{payment.id}</p></div>
             <CopyButton text={payment.id} />
@@ -464,7 +460,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
       {/* Success Notification Alert */}
       {actionSuccessMessage && (
-        <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/50 flex items-start justify-between gap-3 text-xs text-emerald-300 shadow-lg animate-in fade-in duration-200">
+        <div role="status" className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/50 flex items-start justify-between gap-3 text-xs text-emerald-300 shadow-lg animate-in fade-in duration-200">
           <div className="flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
@@ -496,7 +492,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-amber-300">{t.payment.inFlight}</h3>
+                  <h2 className="text-sm font-bold text-amber-300">{t.payment.inFlight}</h2>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-300 border border-amber-400/40">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
                     {pollingStopped ? t.demo.pollingStopped : t.payment.polling}
@@ -535,23 +531,23 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           subtitle={t.payment.financialHelp}
         >
           <div className="space-y-4 text-xs font-sans divide-y divide-slate-700/50">
-            <div className="flex justify-between py-2 items-center">
+            <div className="flex justify-between gap-3 py-2 items-center">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-slate-400" />
                 {t.payment.authorizedAmount}
               </span>
-              <span className="text-base font-bold text-slate-100">
+              <span className="text-base font-bold text-slate-100 whitespace-nowrap">
                 {formatCentsToCurrency(payment.amountCents, payment.currency)}
               </span>
             </div>
 
-            <div className="flex justify-between py-2 items-center">
+            <div className="flex justify-between gap-3 py-2 items-center">
               <span className="text-slate-400">{t.payment.currency}</span>
               <span className="font-mono font-semibold text-slate-200">{payment.currency}</span>
             </div>
 
-            <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">{t.payment.customerId}</span>
+            <div className="flex justify-between gap-3 py-2 items-center">
+              <span className="shrink-0 text-slate-400">{t.payment.customerId}</span>
               <div className="flex items-center gap-1 font-mono text-slate-300">
                 <span>{payment.customerId}</span>
                 <CopyButton text={payment.customerId} />
@@ -559,8 +555,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </div>
 
             {payment.paymentMethodId && (
-              <div className="flex justify-between py-2 items-center">
-                <span className="text-slate-400">{t.payment.paymentMethodId}</span>
+              <div className="flex justify-between gap-3 py-2 items-center">
+                <span className="shrink-0 text-slate-400">{t.payment.paymentMethodId}</span>
                 <div className="flex items-center gap-1 font-mono text-slate-300">
                   <span>{payment.paymentMethodId}</span>
                   <CopyButton text={payment.paymentMethodId} />
@@ -568,7 +564,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               </div>
             )}
 
-            <div className="flex justify-between py-2 items-center">
+            <div className="flex justify-between gap-3 py-2 items-center">
               <span className="text-slate-400">{t.payment.gatewayReference}</span>
               <span className="font-mono text-slate-300">
                 {payment.gatewayReference || t.payment.noGatewayReference}
@@ -579,16 +575,16 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             {(payment.status === 'CAPTURED' ||
               payment.status === 'PARTIALLY_REFUNDED' ||
               payment.status === 'REFUNDED') && (
-              <div className="flex justify-between py-2 items-center bg-slate-900/60 px-3 rounded-lg border border-slate-700/60">
+              <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 items-center bg-slate-900/60 px-3 rounded-lg border border-slate-700/60">
                 <div>
                   <span className="text-slate-400 font-medium">{t.payment.refundedTotal}</span>
-                  <span className="text-purple-300 font-mono font-bold ml-2">
+                  <span className="text-purple-300 font-mono font-bold ml-2 whitespace-nowrap">
                     {refundAmountText(totalRefundedCents)}
                   </span>
                 </div>
                 <div>
                   <span className="text-slate-400 font-medium">{t.payment.remaining}</span>
-                  <span className="text-emerald-400 font-mono font-bold ml-2">
+                  <span className="text-emerald-400 font-mono font-bold ml-2 whitespace-nowrap">
                     {refundAmountText(remainingRefundableCents)}
                   </span>
                 </div>
@@ -603,8 +599,8 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
           subtitle={t.payment.guardHelp}
         >
           <div className="space-y-4 text-xs font-sans divide-y divide-slate-700/50">
-            <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400 flex items-center gap-1.5">
+            <div className="flex justify-between gap-3 py-2 items-center">
+              <span className="shrink-0 text-slate-400 flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-slate-400" />
                 {t.payment.idempotencyKey}
               </span>
@@ -614,7 +610,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               </div>
             </div>
 
-            <div className="flex justify-between py-2 items-center">
+            <div className="flex justify-between gap-3 py-2 items-center">
               <span className="text-slate-400 flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-slate-400" />
                 {t.payment.lockVersion}
@@ -624,15 +620,15 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               </span>
             </div>
 
-            <div className="flex justify-between py-2 items-center">
-              <span className="text-slate-400">{t.payment.tenantId}</span>
+            <div className="flex justify-between gap-3 py-2 items-center">
+              <span className="shrink-0 text-slate-400">{t.payment.tenantId}</span>
               <div className="flex items-center gap-1 font-mono text-slate-300">
                 <span>{payment.merchantId}</span>
                 <CopyButton text={payment.merchantId} />
               </div>
             </div>
 
-            <div className="flex justify-between py-2 items-center">
+            <div className="flex justify-between gap-3 py-2 items-center">
               <span className="text-slate-400">{t.payment.lastUpdated}</span>
               <span className="text-slate-300 font-mono">{formatDate(payment.updatedAt)}</span>
             </div>
@@ -668,7 +664,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             </Button>
           </div>
         }
-        className="p-0 overflow-hidden"
+        flush
       >
         {isRefundsLoading ? (
           <div className="py-12 flex justify-center">
@@ -782,7 +778,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
         subtitle={t.payment.metadataHelp}
         action={<FileJson className="w-4 h-4 text-slate-400" />}
       >
-        <pre className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-slate-300 overflow-x-auto border border-slate-800">
+        <pre tabIndex={0} className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-slate-300 overflow-x-auto border border-slate-800">
           {JSON.stringify(payment.metadata, null, 2)}
         </pre>
       </Card>
@@ -796,7 +792,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   <Coins className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100">{t.payment.captureTitle}</h3>
+                  <h2 className="text-base font-bold text-slate-100">{t.payment.captureTitle}</h2>
                   <p className="text-xs text-slate-400">{t.payment.captureHelp}</p>
                 </div>
               </div>
@@ -813,7 +809,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
 
             <div className="p-6 space-y-4 text-xs text-slate-300">
               {actionErrorMessage && (
-                <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
+                <div role="alert" className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{actionErrorMessage.text(language)}</span>
                 </div>
@@ -889,7 +885,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                   <RotateCcw className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100">{t.payment.refundTitle}</h3>
+                  <h2 className="text-base font-bold text-slate-100">{t.payment.refundTitle}</h2>
                   <p className="text-xs text-slate-400">{t.payment.refundHelp}</p>
                 </div>
               </div>
@@ -907,7 +903,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             <form onSubmit={handleConfirmRefund}>
               <div className="p-6 space-y-4 text-xs text-slate-300">
                 {actionErrorMessage && (
-                  <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
+                  <div role="alert" className="p-3 rounded-lg bg-rose-950/50 border border-rose-500/40 text-rose-300 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
                     <span>{actionErrorMessage.text(language)}</span>
                   </div>

@@ -201,10 +201,10 @@ function PayLink({ token }: { token: string }) {
 
   if (gone) return <section className="space-y-3 p-5 sm:p-8">
     <Clock aria-hidden="true" className="h-8 w-8 text-slate-600" />
-    <h1 ref={heading} tabIndex={-1} role="status" className="text-xl font-bold focus:outline-none">{t.pay.gone}</h1>
+    <div role="status"><h1 ref={heading} tabIndex={-1} className="text-xl font-bold focus:outline-none">{t.pay.gone}</h1></div>
     <p className="text-sm text-slate-700">{t.pay.goneHelp}</p>
   </section>;
-  if (!view) return <h1 role="status" className="p-5 text-base font-semibold sm:p-8">{phase === 'busy' ? t.pay.busy : t.pay.checking}</h1>;
+  if (!view) return <div role="status"><h1 className="p-5 text-base font-semibold sm:p-8">{phase === 'busy' ? t.pay.busy : t.pay.checking}</h1></div>;
 
   const amount = formatCentsToCurrency(view.amountCents, view.currency);
   const reference = <span className="inline-flex items-center gap-1">

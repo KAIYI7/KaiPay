@@ -5,6 +5,7 @@ import { reconciliationApi } from '../../api/reconciliationApi';
 import { useMerchant } from '../../context/MerchantContext';
 import { reconciliationClasses, ReconciliationEvidence, ReconciliationFilter, ReconciliationObservation } from '../../models/reconciliation';
 import { Card } from '../../components/common/Card';
+import { OpenedArea } from '../../components/common/OpenedArea';
 import { Button } from '../../components/common/Button';
 import { useLanguage } from '../../i18n/language';
 import { formatCentsToCurrency } from '../../utils/formatters';
@@ -42,7 +43,7 @@ function ScopedReports({ merchantId, admin }: { merchantId: string; admin: boole
   const { t } = useLanguage();
   const date = useDate();
   const [page, setPage] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<{ id: string } | null>(null);
   const role = admin ? 'admin' : 'merchant';
   const runs = useQuery({ queryKey: ['reconciliation', role, merchantId, 'runs', page],
     queryFn: ({ signal }) => reconciliationApi.runs(merchantId, admin, page, signal), refetchOnWindowFocus: false, refetchOnReconnect: false });
@@ -57,14 +58,14 @@ function ScopedReports({ merchantId, admin }: { merchantId: string; admin: boole
               <td className="py-3 pr-4"><div className="font-mono break-all">{run.runId}</div><div>{date(run.snapshotObservedAt)}</div></td>
               <td className="py-3 pr-4">{t.reconciliation.from(date(run.fromInclusive))}<br />{t.reconciliation.until(date(run.cutoffExclusive))}</td>
               <td className="py-3 pr-4">{t.reconciliation.examined(run.cohortCount)}<br />{t.reconciliation.matches(run.counts.MATCHED || 0)}<br />{t.reconciliation.missing(run.counts.EVIDENCE_UNAVAILABLE || 0)}</td>
-              <td className="py-3"><Button size="sm" variant="outline" onClick={() => setSelected(run.runId)} aria-label={t.reconciliation.inspectRun(run.runId)}>{t.reconciliation.inspect}</Button></td>
+              <td className="py-3"><Button size="sm" variant="outline" onClick={() => setSelected({ id: run.runId })} aria-label={t.reconciliation.inspectRun(run.runId)}>{t.reconciliation.inspect}</Button></td>
             </tr>)}</tbody></table></div>
           <div className="flex flex-wrap items-center justify-between gap-3 mt-4 text-sm text-slate-400"><span>{t.reconciliation.total(runs.data.totalElements)} · {t.common.page(page + 1)}</span>
             <div className="flex gap-2"><Button size="sm" variant="outline" disabled={!page} onClick={() => { setPage(page - 1); setSelected(null); }}>{t.reconciliation.previous}</Button>
               <Button size="sm" variant="outline" disabled={runs.data.last || page >= 100} onClick={() => { setPage(page + 1); setSelected(null); }}>{t.reconciliation.next}</Button></div></div>
         </>}
     </Card>
-    {selected && <ReportDetail key={selected} merchantId={merchantId} admin={admin} runId={selected} close={() => setSelected(null)} />}
+    {selected && <OpenedArea key={selected.id} of={selected} loads label={t.reconciliation.detail}><ReportDetail merchantId={merchantId} admin={admin} runId={selected.id} close={() => setSelected(null)} /></OpenedArea>}
   </>;
 }
 function ReportDetail({ merchantId, admin, runId, close }: { merchantId: string; admin: boolean; runId: string; close: () => void }) {
@@ -102,16 +103,16 @@ function ReportDetail({ merchantId, admin, runId, close }: { merchantId: string;
       {!observations.data.content.length && <p className="text-slate-400 mt-4">{t.reconciliation.noObservations}</p>}
       <ul className="mt-4 divide-y divide-slate-700">{observations.data.content.map((observation) => <li key={observation.paymentId} className="py-4 text-sm text-slate-300">
         <div className="flex flex-wrap items-center justify-between gap-3"><div>{!admin ? <Link className="text-emerald-400 underline break-all" to={`/payments/${observation.paymentId}`}>{observation.paymentId}</Link> : <span className="font-mono break-all">{observation.paymentId}</span>}
-          <div>{label(observation.primaryClass)} · {observation.severity}</div></div><Button variant="outline" size="sm" onClick={() => setSelected(observation)} aria-label={t.reconciliation.evidenceFor(observation.paymentId)}>{t.reconciliation.evidence}</Button></div>
+          <div>{label(observation.primaryClass)} · {observation.severity}</div></div><Button variant="outline" size="sm" onClick={() => setSelected({ ...observation })} aria-label={t.reconciliation.evidenceFor(observation.paymentId)}>{t.reconciliation.evidence}</Button></div>
         <p className="mt-2">{explanationText(observation)}</p>
       </li>)}</ul>
       <div className="flex flex-wrap items-center justify-between gap-3 mt-4 text-sm text-slate-400"><span>{t.reconciliation.observations(observations.data.totalElements)} · {t.common.page(page + 1)}</span><div className="flex gap-2">
         <Button size="sm" variant="outline" disabled={!page} onClick={() => { setPage(page - 1); setSelected(null); }}>{t.reconciliation.previousObservations}</Button>
         <Button size="sm" variant="outline" disabled={observations.data.last || page >= 100} onClick={() => { setPage(page + 1); setSelected(null); }}>{t.reconciliation.nextObservations}</Button></div></div>
     </>}
-    {selected && <div className="mt-5 border-t border-slate-700 pt-4"><div className="flex justify-between gap-2"><h3 className="font-semibold">{t.reconciliation.observedEvidence}</h3>
+    {selected && <OpenedArea key={selected.paymentId} of={selected} label={t.reconciliation.observedEvidence}><div className="mt-5 border-t border-slate-700 pt-4"><div className="flex justify-between gap-2"><h3 className="font-semibold">{t.reconciliation.observedEvidence}</h3>
       <Button size="sm" variant="ghost" onClick={() => setSelected(null)}>{t.reconciliation.closeEvidence}</Button></div><Evidence evidence={selected.evidence} />
-      <p className="text-xs text-slate-400 mt-3">{t.reconciliation.reasons(selected.reasonCodes.join(', ') || t.reconciliation.noReasons)}</p></div>}
+      <p className="text-xs text-slate-400 mt-3">{t.reconciliation.reasons(selected.reasonCodes.join(', ') || t.reconciliation.noReasons)}</p></div></OpenedArea>}
   </Card>;
 }
 function Evidence({ evidence: e }: { evidence: ReconciliationEvidence }) {

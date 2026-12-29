@@ -753,7 +753,7 @@ describe('answers that fail or get lost', () => {
     http.hold = (request) => { if (request.method !== 'POST') return false; request.resolve(refuse(409, 'IDEMPOTENCY_CONFLICT')); return true; };
     mount(); await screen.findByText('refund-only-A');
     openAction('refund'); enterAction('refund', 'refund-key-A'); submitAction('refund');
-    await screen.findByText('refused: IDEMPOTENCY_CONFLICT');
+    expect((await screen.findByRole('alert')).textContent).toBe('refused: IDEMPOTENCY_CONFLICT');
     await waitFor(() => expect(http.matching(actionPath('refund'))).toHaveLength(2));
     await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
     expect(screen.queryByText(/successfully processed/)).toBeNull();
@@ -796,7 +796,7 @@ describe('answers that fail or get lost', () => {
     };
     mount(); await screen.findByText('refund-only-A');
     openAction('refund'); enterAction('refund', 'first-key'); submitAction('refund');
-    await screen.findByText(/successfully processed/);
+    expect((await screen.findByText(/successfully processed/)).closest('[role=status]')).toBeTruthy();
     await screen.findByText('new-refund-current');
     openAction('refund'); enterAction('refund', 'second-key'); submitAction('refund');
     await screen.findByText('refused: TEMPORARILY_UNAVAILABLE');

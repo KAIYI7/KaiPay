@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, expectLedger, menu, paymentStatus, test, type Person } from '../../support';
+import { expect, expectLedger, expectUsable, menu, paymentStatus, test, type Person } from '../../support';
 
 /** Starts a sandbox with the one button. */
 async function start({ page, follow }: Person) {
@@ -20,6 +20,7 @@ async function payAndRefund(page: Page, check: () => Promise<void> = async () =>
   await check();
   await page.getByRole('button', { name: 'Issue Refund' }).first().click();
   const refund = page.getByRole('dialog', { name: 'Issue Payment Refund' });
+  await check();
   await refund.getByLabel('Refund Amount (MYR)').fill('20.00');
   await refund.getByRole('button', { name: 'Process Refund' }).click();
   await expect(paymentStatus(page, 'PARTIALLY REFUNDED')).toBeVisible();
@@ -58,19 +59,17 @@ test('the public demo works on a phone', { tag: '@every-browser' }, async ({ bro
   const phone = { width: 390, height: 844 };
   const visitor = await person({ viewport: phone, hasTouch: true, isMobile: browserName !== 'firefox' });
   const { page } = visitor;
-  // Not compared with the window's width, because Chromium makes a phone's window as wide as the page.
-  const fits = async () => {
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth), { message: 'The page is wider than the phone' })
-      .toBeLessThanOrEqual(phone.width);
-  };
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
+  await expectUsable(page);
   await start(visitor);
-  await fits();
+  await expectUsable(page);
   // Nobody should have to scroll to find it.
   await expect(page.getByRole('button', { name: 'Pay RM 50.00 · simulated' })).toBeInViewport({ ratio: 1 });
-  await payAndRefund(page, fits);
+  await payAndRefund(page, () => expectUsable(page));
   await expect(menu(page, 'Ledger & Accounts')).toBeHidden();
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await menu(page, 'Ledger & Accounts').click();
   await expectLedger(page, entries);
-  await fits();
+  await expectUsable(page);
 });

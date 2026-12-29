@@ -6,7 +6,7 @@ import { ledgerApi } from '../../api/ledgerApi';
 import { isDemo, newPaymentPath } from '../../config/demo';
 import { useMerchant } from '../../context/MerchantContext';
 import { Card } from '../../components/common/Card';
-import { Button } from '../../components/common/Button';
+import { Button, ButtonLink } from '../../components/common/Button';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { Spinner } from '../../components/common/Spinner';
 import { MerchantBalanceFigure } from '../../components/ledger/MerchantBalanceFigure';
@@ -97,12 +97,10 @@ export const DashboardPage: React.FC = () => {
             {t.common.refresh}
           </Button>
 
-          <Link to={newPaymentPath()}>
-            <Button variant="primary" size="sm" className="gap-2">
-              <PlusCircle className="w-4 h-4" />
-              {isDemo() ? t.payments.create : t.dashboard.sandbox}
-            </Button>
-          </Link>
+          <ButtonLink to={newPaymentPath()} variant="primary" size="sm" className="gap-2">
+            <PlusCircle className="w-4 h-4" />
+            {isDemo() ? t.payments.create : t.dashboard.sandbox}
+          </ButtonLink>
         </div>
       </div>
 
@@ -282,12 +280,10 @@ export const DashboardPage: React.FC = () => {
         title={t.dashboard.recent}
         subtitle={t.dashboard.recentHelp}
         action={
-          <Link to="/payments">
-            <Button variant="outline" size="sm" className="gap-1 text-xs">
-              <span>{t.dashboard.viewAll}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Button>
-          </Link>
+          <ButtonLink to="/payments" variant="outline" size="sm" className="gap-1 text-xs">
+            <span>{t.dashboard.viewAll}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </ButtonLink>
         }
       >
         {isPaymentsLoading && (
@@ -308,11 +304,9 @@ export const DashboardPage: React.FC = () => {
             <p className="text-sm text-slate-400 font-medium">{t.dashboard.none}</p>
             <p className="text-xs text-slate-400 mt-1">{isDemo() ? t.demo.noPayments : t.dashboard.noneHelp}</p>
             <div className="mt-4">
-              <Link to={newPaymentPath()}>
-                <Button size="sm" variant="primary">
-                  {isDemo() ? t.payments.create : t.dashboard.goToSandbox}
-                </Button>
-              </Link>
+              <ButtonLink to={newPaymentPath()} size="sm" variant="primary">
+                {isDemo() ? t.payments.create : t.dashboard.goToSandbox}
+              </ButtonLink>
             </div>
           </div>
         )}
@@ -354,11 +348,9 @@ export const DashboardPage: React.FC = () => {
                       {formatDate(payment.createdAt)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link to={`/payments/${payment.id}`}>
-                        <Button variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans whitespace-nowrap">
-                          {t.dashboard.details}
-                        </Button>
-                      </Link>
+                      <ButtonLink to={`/payments/${payment.id}`} variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans whitespace-nowrap">
+                        {t.dashboard.details}
+                      </ButtonLink>
                     </td>
                   </tr>
                 ))}

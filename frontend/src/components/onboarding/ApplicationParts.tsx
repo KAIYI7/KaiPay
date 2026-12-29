@@ -31,8 +31,8 @@ export function CheckBadge({ check }: { check: RegistryCheck }) {
   return <Badge variant={checks[check]?.variant}>{checks[check]?.label ?? check}</Badge>;
 }
 
-export function Fact({ term, children }: { term: string; children: ReactNode }) {
-  return <div className="min-w-0"><dt className="text-slate-400">{term}</dt><dd className="text-slate-200">{children}</dd></div>;
+export function Fact({ term, children, className = '' }: { term: string; children: ReactNode; className?: string }) {
+  return <div className={`min-w-0 ${className}`}><dt className="text-slate-400">{term}</dt><dd className="text-slate-200">{children}</dd></div>;
 }
 /** The website stays plain text: it is made up, and nothing should open it. */
 export function DetailFacts({ details }: { details: ApplicationDetails }) {
@@ -42,7 +42,7 @@ export function DetailFacts({ details }: { details: ApplicationDetails }) {
     <Fact term={t.application.facts.registrationNumber}><span className="font-mono">{details.registrationNumber}</span></Fact>
     <Fact term={t.application.facts.contactEmail}>{details.contactEmail}</Fact>
     <Fact term={t.application.facts.website}>{details.website || '—'}</Fact>
-    <div className="sm:col-span-2"><Fact term={t.application.facts.description}>{details.description}</Fact></div>
+    <Fact term={t.application.facts.description} className="sm:col-span-2">{details.description}</Fact>
   </>;
 }
 

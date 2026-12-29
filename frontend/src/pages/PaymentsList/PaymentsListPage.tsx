@@ -6,7 +6,7 @@ import { isDemo, newPaymentPath } from '../../config/demo';
 import { useMerchant } from '../../context/MerchantContext';
 import { PaymentStatus } from '../../models/payment';
 import { Card } from '../../components/common/Card';
-import { Button } from '../../components/common/Button';
+import { Button, ButtonLink } from '../../components/common/Button';
 import { Select } from '../../components/common/Select';
 import { PaymentStatusBadge } from '../../components/payment/PaymentStatusBadge';
 import { CopyButton } from '../../components/common/CopyButton';
@@ -90,12 +90,10 @@ export const PaymentsListPage: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
             {t.common.refresh}
           </Button>
-          <Link to={newPaymentPath()}>
-            <Button variant="primary" size="sm" className="gap-1.5 text-xs">
-              <PlusCircle className="w-4 h-4" />
-              {t.payments.create}
-            </Button>
-          </Link>
+          <ButtonLink to={newPaymentPath()} variant="primary" size="sm" className="gap-1.5 text-xs">
+            <PlusCircle className="w-4 h-4" />
+            {t.payments.create}
+          </ButtonLink>
         </div>
       </div>
 
@@ -134,7 +132,7 @@ export const PaymentsListPage: React.FC = () => {
         {!isLoading && !isError && payments.length === 0 && (
           <div className="py-16 text-center">
             <p className="text-sm font-medium text-slate-300">{t.payments.none}</p>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-slate-400 mt-1">
               {statusFilter ? t.payments.noneWithStatus(statusFilter) : (isDemo() ? t.demo.noPayments : t.payments.noneHelp)}
             </p>
           </div>
@@ -187,18 +185,16 @@ export const PaymentsListPage: React.FC = () => {
                         <CopyButton text={payment.idempotencyKey} />
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-slate-500 font-sans">
+                    <td className="px-4 py-3 text-slate-400 font-sans">
                       v{payment.version}
                     </td>
                     <td className="px-4 py-3 text-slate-400 font-sans">
                       {formatDate(payment.createdAt)}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link to={`/payments/${payment.id}`}>
-                        <Button variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans">
-                          {t.payments.inspect}
-                        </Button>
-                      </Link>
+                      <ButtonLink to={`/payments/${payment.id}`} variant="ghost" size="sm" className="text-xs h-7 px-2 font-sans">
+                        {t.payments.inspect}
+                      </ButtonLink>
                     </td>
                   </tr>
                 ))}

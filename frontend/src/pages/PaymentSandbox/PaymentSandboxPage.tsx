@@ -6,7 +6,7 @@ import { useMerchant } from '../../context/MerchantContext';
 import { Payment } from '../../models/payment';
 import { ApiError } from '../../models/api';
 import { Card } from '../../components/common/Card';
-import { Button } from '../../components/common/Button';
+import { Button, ButtonLink } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { IdempotencyConflictBanner } from '../../components/payment/IdempotencyConflictBanner';
@@ -14,7 +14,6 @@ import { Spinner } from '../../components/common/Spinner';
 import { useLanguage } from '../../i18n/language';
 import { generateIdempotencyKey, parseMyrToSen } from '../../utils/formatters';
 import { FlaskConical, Send, RefreshCw, AlertTriangle, CheckCircle2, ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
 export const PaymentSandboxPage: React.FC = () => {
   const { activeMerchant } = useMerchant();
@@ -153,7 +152,7 @@ export const PaymentSandboxPage: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-medium text-slate-300">
+                  <label htmlFor="sandbox-key" className="block text-xs font-medium text-slate-300">
                     {t.sandbox.key}
                   </label>
                   <button
@@ -166,6 +165,7 @@ export const PaymentSandboxPage: React.FC = () => {
                   </button>
                 </div>
                 <input
+                  id="sandbox-key"
                   type="text"
                   value={idempotencyKey}
                   onChange={(e) => setIdempotencyKey(e.target.value)}
@@ -214,7 +214,7 @@ export const PaymentSandboxPage: React.FC = () => {
                 <RefreshCw className="w-4 h-4 text-sky-400 shrink-0" />
                 <div>
                   <div className="font-semibold text-xs text-sky-300">{t.sandbox.replay}</div>
-                  <div className="text-[10px] text-slate-400 font-normal">
+                  <div className="text-[10px] text-slate-300 font-normal">
                     {t.sandbox.replayHelp}
                   </div>
                 </div>
@@ -231,7 +231,7 @@ export const PaymentSandboxPage: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                 <div>
                   <div className="font-semibold text-xs text-amber-300">{t.sandbox.conflict}</div>
-                  <div className="text-[10px] text-slate-400 font-normal">
+                  <div className="text-[10px] text-slate-300 font-normal">
                     {t.sandbox.conflictHelp}
                   </div>
                 </div>
@@ -263,9 +263,9 @@ export const PaymentSandboxPage: React.FC = () => {
             <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-4 text-emerald-200 flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-sm font-semibold text-emerald-300">
+                <h2 className="text-sm font-semibold text-emerald-300">
                   {t.sandbox.created}
-                </h4>
+                </h2>
                 <p className="text-xs text-emerald-200/80 mt-1">
                   {t.sandbox.createdHelp(<code className="font-mono font-bold">CREATED</code>)}
                 </p>
@@ -277,9 +277,9 @@ export const PaymentSandboxPage: React.FC = () => {
             <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-rose-200 flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-sm font-semibold text-rose-300">
+                <h2 className="text-sm font-semibold text-rose-300">
                   HTTP {lastError.status} {lastError.errorName}
-                </h4>
+                </h2>
                 <p className="text-xs text-rose-200/90 mt-1">{errorText(lastError)}</p>
                 {lastError.validationErrors && (
                   <ul className="text-xs mt-2 list-disc list-inside space-y-0.5 text-rose-300">
@@ -300,12 +300,10 @@ export const PaymentSandboxPage: React.FC = () => {
             subtitle={t.sandbox.responseHelp}
             action={
               lastPayment && (
-                <Link to={`/payments/${lastPayment.id}`}>
-                  <Button variant="ghost" size="sm" className="text-xs gap-1 text-emerald-400">
-                    <span>{t.sandbox.inspect}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Button>
-                </Link>
+                <ButtonLink to={`/payments/${lastPayment.id}`} variant="ghost" size="sm" className="text-xs gap-1 text-emerald-400">
+                  <span>{t.sandbox.inspect}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </ButtonLink>
               )
             }
           >
@@ -317,19 +315,19 @@ export const PaymentSandboxPage: React.FC = () => {
             )}
 
             {!createPaymentMutation.isPending && lastPayment && (
-              <pre className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-emerald-300 overflow-x-auto border border-slate-800">
+              <pre tabIndex={0} className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-emerald-300 overflow-x-auto border border-slate-800">
                 {JSON.stringify(lastPayment, null, 2)}
               </pre>
             )}
 
             {!createPaymentMutation.isPending && !lastPayment && !lastError && (
-              <div className="py-16 text-center text-xs text-slate-500">
+              <div className="py-16 text-center text-xs text-slate-400">
                 {t.sandbox.empty}
               </div>
             )}
 
             {!createPaymentMutation.isPending && lastError && (
-              <pre className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-rose-300 overflow-x-auto border border-slate-800">
+              <pre tabIndex={0} className="bg-slate-950 p-4 rounded-lg font-mono text-xs text-rose-300 overflow-x-auto border border-slate-800">
                 {JSON.stringify(
                   {
                     status: lastError.status,

@@ -20,9 +20,9 @@ export const IdempotencyConflictBanner: React.FC<IdempotencyConflictBannerProps>
         <div className="flex items-start gap-3">
           <Info className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
           <div>
-            <h4 className="text-sm font-semibold text-sky-300">
+            <h2 className="text-sm font-semibold text-sky-300">
               {t.sandbox.replayTitle}
-            </h4>
+            </h2>
             <p className="text-xs text-sky-200/80 mt-1">{message}</p>
             <div className="mt-2 text-xs font-mono bg-sky-900/40 border border-sky-700/50 px-2 py-1 rounded inline-block text-sky-300">
               {t.sandbox.keyValue(idempotencyKey)}
@@ -41,9 +41,9 @@ export const IdempotencyConflictBanner: React.FC<IdempotencyConflictBannerProps>
       <div className="flex items-start gap-3">
         <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
         <div>
-          <h4 className="text-sm font-semibold text-amber-300">
+          <h2 className="text-sm font-semibold text-amber-300">
             {t.sandbox.conflictTitle}
-          </h4>
+          </h2>
           <p className="text-xs text-amber-200/90 mt-1">{message}</p>
           <div className="mt-2 text-xs font-mono bg-amber-900/40 border border-amber-700/50 px-2 py-1 rounded inline-block text-amber-300">
             {t.sandbox.keyValue(idempotencyKey)}
