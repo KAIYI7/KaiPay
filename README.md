@@ -46,6 +46,9 @@ flowchart LR
     Kafka --> Consumer["Payment<br/>consumer"]
     Consumer <--> Bank["Simulated<br/>bank"]
     Consumer -->|"result"| DB
+    %% Empty space, so that GitHub's zoom buttons don't cover the last box
+    Bank ~~~ Space[" "]
+    style Space fill:none,stroke:none
 ```
 
 The API, the publisher, the consumer and the simulated bank are one Spring Boot application. The API answers as soon as the payment is stored. The bank is asked in the background, with up to three attempts. A capture or refund is saved together with its ledger entries. With Redis, which is optional, two instances share sign-ins and limits.
@@ -93,7 +96,7 @@ The load test and mutation testing run on request. [Testing](docs/testing.md) sa
 - **The bank is simulated** and shares KaiPay's database. Nothing here shows how a real bank would behave.
 - **Kafka can deliver an event twice.** KaiPay recognizes the repeat, so the payment is authorized once.
 - **A payment can stay "processing".** If the simulated bank never answers, KaiPay doesn't guess the result.
-- **The measurements are from one laptop**, with one database and one Kafka broker. They were made before the latest fixes.
+- **The measurements are from one laptop**, with one database and one Kafka broker. They were made before two later fixes, for broken database connections and for unfinished payments.
 - **API keys, webhooks and payment links are off by default.** Webhooks and payment links work only on the same computer.
 - **The demo shows only payments, refunds and the ledger**, and it can be offline at any time.
 

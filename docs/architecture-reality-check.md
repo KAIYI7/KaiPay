@@ -96,8 +96,8 @@ The diagram focuses on payment execution. Capture and refund state, ledger rows 
 
 | State | Meaning | Next |
 | --- | --- | --- |
-| `CREATED` | Stored, and its event waits to be sent | `PROCESSING`, `FAILED` |
-| `PROCESSING` | The simulated bank is being asked, or has not answered | `AUTHORIZED`, `DECLINED`, `FAILED` |
+| `CREATED` | Stored. The simulated bank has not been asked yet | `PROCESSING`, `FAILED` |
+| `PROCESSING` | The simulated bank is being asked, has not answered, or its answer is not saved with the payment yet | `AUTHORIZED`, `DECLINED`, `FAILED` |
 | `AUTHORIZED` | Approved | `CAPTURED`, `FAILED` |
 | `CAPTURED` | Collected, with a journal in the ledger | `PARTIALLY_REFUNDED`, `REFUNDED`, `REFUND_PENDING` |
 | `PARTIALLY_REFUNDED` | A part was given back | `PARTIALLY_REFUNDED`, `REFUNDED` |
@@ -108,10 +108,15 @@ The diagram focuses on payment execution. Capture and refund state, ledger rows 
 
 ## Repeated requests
 
-Creating a payment and refunding one need an `Idempotency-Key`. A key belongs to one merchant, and a database constraint keeps it unique. The same request with the same key gets the first answer again, for a payment within 24 hours; after that, its key gets a 409. A different request with that key always gets a 409. If two arrive at the same moment, one of them can get a 409 too, and gets the first answer when it is sent again.
+In the browser's API, creating a payment and refunding one need an `Idempotency-Key`. A key belongs to one merchant, and database constraints keep it unique, separately for payments and refunds.
 
-- **The same payment** means the same amount, currency, customer, payment method and metadata. KaiPay compares a SHA-256 of them.
-- **The same refund** means the same payment, amount and reason.
+- **The same request again** gets the first answer, for a payment within 24 hours. After that, its key gets a 409.
+- **A different payment or refund with a used key** gets a 409.
+- **The same request twice at the same moment:** one of them can get a 409 too. Sent again, it gets the first answer.
+
+The same payment means the same amount, currency, customer, payment method and metadata, in the same order. KaiPay compares a SHA-256 of them. The same refund means the same payment, amount and reason.
+
+In the [API for merchants' servers](integration-api.md#requests-and-responses), the `clientReference` takes the place of the key. The same reference and amount return the same payment with its current state, also after 24 hours. Another amount gets a 409.
 
 ## Payment and messaging lifecycle
 
