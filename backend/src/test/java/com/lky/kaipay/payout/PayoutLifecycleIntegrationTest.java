@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.ledger.audit.AccountingAuditRequest;
 import com.lky.kaipay.ledger.audit.InternalAccountingAudit;
+import com.lky.kaipay.ledger.service.LedgerService;
 import com.lky.kaipay.merchant.domain.Merchant;
 import com.lky.kaipay.payout.domain.PayoutStatus;
 import com.lky.kaipay.payout.service.PayoutService.CreateOutcome;
@@ -11,6 +12,7 @@ import com.lky.kaipay.payout.service.PayoutService.CreateResult;
 import com.lky.kaipay.payout.service.PayoutService.SettleOutcome;
 import com.lky.kaipay.payout.service.PayoutService.SettleResult;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.sql.DriverManager;
 import java.time.Instant;
@@ -25,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
+
+    @Autowired private LedgerService ledgerService;
 
     private CreateOutcome only(List<CreateOutcome> outcomes, Merchant merchant) {
         return outcomes.stream().filter(o -> o.merchantId().equals(merchant.getId())).findFirst().orElseThrow();
@@ -147,6 +151,23 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
     }
 
     @Test
+    void aTotalOfExactlyZeroIsCarriedForwardToo() {
+        Merchant merchant = merchant("Payout zero");
+        UUID refunded = capture(merchant, 10_000, T0.plusSeconds(10));
+        refund(merchant, refunded, 10_000, T0.plusSeconds(20)); // The fixed fee of 30 sen stays with the platform.
+        capture(merchant, 62, T0.plusSeconds(30)); // Brings the merchant 30 sen after the fee of 32.
+        assertThat(liabilityBalance(merchant.getId())).isZero();
+
+        CreateOutcome carried = only(payoutService.createPayouts(T0.plusSeconds(100)), merchant);
+
+        assertThat(carried.result()).isEqualTo(CreateResult.CARRIED_FORWARD);
+        assertThat(carried.amountCents()).isZero();
+        assertThat(carried.itemCount()).isEqualTo(3);
+        assertThat(payoutCount()).isZero();
+        assertInvariants();
+    }
+
+    @Test
     void failedPayoutReturnsTheMoneyAndTheNextCyclePaysItAgain() {
         Merchant merchant = merchant("Payout failure");
         capture(merchant, 8_000, T0.plusSeconds(10));
@@ -223,6 +244,36 @@ class PayoutLifecycleIntegrationTest extends AbstractPayoutIntegrationTest {
         assertThat(only(outcomes, historical).result()).isEqualTo(CreateResult.SKIPPED_NOT_MYR);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM payout_items i JOIN payouts p ON p.id = i.payout_id "
                 + "JOIN journals j ON j.id = i.journal_id WHERE j.merchant_id <> p.merchant_id", Long.class)).isZero();
+        assertInvariants();
+    }
+
+    /** Only damaged or historical records look like this. Paying only the MYR lines would hide the others. */
+    @Test
+    void aMyrAccountWithALineInAnotherCurrencyIsSkippedAsAWhole() {
+        Merchant merchant = merchant("Payout mixed currencies");
+        capture(merchant, 10_000, T0.plusSeconds(10));
+        UUID other = capture(merchant, 5_000, T0.plusSeconds(20));
+        jdbc.update("UPDATE ledger_entries SET currency = 'USD' WHERE journal_id = ?", journalOf("PAYMENT_CAPTURE", other));
+
+        CreateOutcome skipped = only(payoutService.createPayouts(T0.plusSeconds(100)), merchant);
+
+        assertThat(skipped.result()).isEqualTo(CreateResult.SKIPPED_NOT_MYR);
+        assertThat(payoutCount()).isZero();
+    }
+
+    /** The lock on the payout already prevents this. The ledger must not post a step twice without it either. */
+    @Test
+    void theLedgerPostsThePaidStepOnlyOnce() {
+        Merchant merchant = merchant("Payout step twice");
+        capture(merchant, 10_000, T0.plusSeconds(10));
+        Instant cutoff = T0.plusSeconds(100);
+        CreateOutcome created = only(payoutService.createPayouts(cutoff), merchant);
+        payoutService.settle(cutoff, Set.of());
+
+        var again = ledgerService.recordPayoutPaid(created.payoutId(), merchant, created.amountCents());
+
+        assertThat(again.getId()).isEqualTo(payout(created.payoutId()).get("paid_journal_id"));
+        assertThat(systemBalance(IN_TRANSIT)).isZero();
         assertInvariants();
     }
 

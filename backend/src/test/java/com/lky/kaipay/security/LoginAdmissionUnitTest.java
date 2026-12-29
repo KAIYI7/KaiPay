@@ -10,6 +10,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class LoginAdmissionUnitTest {
@@ -121,6 +122,9 @@ class LoginAdmissionUnitTest {
             assertThatThrownBy(() -> limiter(bounds[0],bounds[1],bounds[2],bounds[3])).isInstanceOf(IllegalArgumentException.class);
         for (var window : new Duration[]{Duration.ZERO,Duration.ofHours(2)})
             assertThatThrownBy(() -> new LoginAdmission(1,10,1,1,window)).isInstanceOf(IllegalArgumentException.class);
+        // The limits themselves are allowed, for example a window of exactly 1h.
+        assertThatCode(() -> new LoginAdmission(1,1,1,1,Duration.ofSeconds(1))).doesNotThrowAnyException();
+        assertThatCode(() -> new LoginAdmission(10000,100000,32,65536,Duration.ofHours(1))).doesNotThrowAnyException();
         var limiter = limiter(1,1,1,1);
         for (String peer : new String[]{null,"","x".repeat(65)}) assertThat(limiter.acquire(peer).permit()).isNull();
         assertThat(limiter.peerCount()).isZero(); admit(limiter,"a");

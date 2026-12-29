@@ -29,8 +29,17 @@ class ReconciliationContractUnitTest {
         var q=new RunRequest(UUID.randomUUID(),merchant,RunRequest.SCOPE,RunRequest.RULESET,NOW.minusSeconds(86400),NOW.minusSeconds(600),"operator","VERIFICATION");
         var same=new RunRequest(UUID.randomUUID(),merchant,q.scope(),q.ruleset(),q.fromInclusive(),q.cutoffExclusive(),q.actor(),q.reason());assertThat(q.fingerprint()).isEqualTo(same.fingerprint()).matches("[a-f0-9]{64}");
         var changed=new RunRequest(q.runId(),merchant,q.scope(),q.ruleset(),q.fromInclusive().plusNanos(1000),q.cutoffExclusive(),q.actor(),q.reason());assertThat(q.fingerprint()).isNotEqualTo(changed.fingerprint());
-        assertThatThrownBy(()->new RunRequest(q.runId(),merchant,q.scope(),q.ruleset(),q.fromInclusive().plusNanos(1),q.cutoffExclusive(),q.actor(),q.reason())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(()->new RunRequest(q.runId(),merchant,q.scope(),q.ruleset(),q.fromInclusive(),q.cutoffExclusive(),"unsafe actor","VERIFICATION")).isInstanceOf(IllegalArgumentException.class);
+    }
+    /** PostgreSQL keeps microseconds, so a finer time would be stored as another one. */
+    @Test void bothTimesAreAcceptedToTheMicrosecondAndNoFiner(){
+        var from=NOW.minusSeconds(86400);
+        assertThatCode(()->window(from.plusNanos(1000),NOW.plusNanos(1000))).doesNotThrowAnyException();
+        assertThatThrownBy(()->window(from.plusNanos(1),NOW)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->window(from,NOW.plusNanos(1))).isInstanceOf(IllegalArgumentException.class);
+    }
+    private static RunRequest window(Instant from,Instant cutoff){
+        return new RunRequest(UUID.randomUUID(),UUID.randomUUID(),RunRequest.SCOPE,RunRequest.RULESET,from,cutoff,"operator","VERIFICATION");
     }
     @Test void exactSevenDayWindowSupportedAndUnsupportedContractRejected(){
         var q=new RunRequest(UUID.randomUUID(),UUID.randomUUID(),RunRequest.SCOPE,RunRequest.RULESET,NOW.minusSeconds(604800),NOW,"operator","VERIFICATION");q.validateNew();
@@ -40,6 +49,28 @@ class ReconciliationContractUnitTest {
         var s=approved();s.amount=5001;s.status="FAILED";s.referenceMatches=false;s.codeMatches=false;s.messageMatches=false;
         var result=new AuthorizationClassifier().classify(s,NOW);assertThat(result.primaryClass()).isEqualTo("REQUEST_MISMATCH");
         assertThat(result.reasonCodes()).containsExactly("AMOUNT_DIFFERS","CODE_DIFFERS","MESSAGE_DIFFERS","REFERENCE_DIFFERS","STATE_DIFFERS");
+        assertThat(result.evidence()).containsEntry("paymentAmountCents",5001L).containsEntry("operationAmountCents",5000L);
+    }
+    @Test void aPendingPaymentBecomesAWarningAtFiveMinutes(){
+        for(int age:List.of(299,300)){
+            var time=NOW.minusSeconds(age);
+            var queued=approved();queued.status="CREATED";queued.operationPresent=false;queued.createdAt=time;queued.updatedAt=time;
+            var intent=approved();intent.status="PROCESSING";intent.disposition="UNRESOLVED";intent.evaluationCount=0L;intent.resultAt=null;intent.operationCreatedAt=time;intent.operationUpdatedAt=time;
+            for(var expected:Map.of("QUEUED",queued,"INTENT_PENDING",intent).entrySet()){
+                var result=new AuthorizationClassifier().classify(expected.getValue(),NOW);
+                assertThat(result.primaryClass()).isEqualTo(expected.getKey());
+                assertThat(result.severity()).as(expected.getKey()+" after "+age+" s").isEqualTo(age<300?"INFO":"WARNING");
+                assertThat(result.reasonCodes()).isEqualTo(age<300?List.of():List.of("AGED_PENDING"));
+            }
+        }
+    }
+    /** The API and page tests insert their own rows, so they do not check what the classifier writes. */
+    @Test void aMatchShowsWhatWasCompared(){
+        var result=new AuthorizationClassifier().classify(approved(),NOW);
+        assertThat(result.primaryClass()).isEqualTo("MATCHED");assertThat(result.severity()).isEqualTo("INFO");assertThat(result.reasonCodes()).isEmpty();
+        assertThat(result.explanation()).contains("evidence match.").doesNotContain("did not match");
+        assertThat(result.evidence()).containsEntry("paymentCurrency","MYR").containsEntry("operationCurrency","MYR")
+                .containsEntry("paymentCreatedAt","2026-10-22T03:00:00Z").containsEntry("resultAt","2026-10-22T03:50:00Z");
     }
     @Test void acquisitionDeadlineReturnsWithoutWaitingForAnUninterruptibleDriverAndClosesLateConnection()throws Exception{
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var aborted=new CountDownLatch(1);

@@ -7,6 +7,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.Set;
+
+import static com.lky.kaipay.payment.domain.PaymentStatus.AUTHORIZED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.CAPTURED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.DECLINED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.FAILED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.PARTIALLY_REFUNDED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.PROCESSING;
+import static com.lky.kaipay.payment.domain.PaymentStatus.REFUNDED;
+import static com.lky.kaipay.payment.domain.PaymentStatus.REFUND_PENDING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,106 +26,24 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Payment State Machine Unit Tests")
 class PaymentStateMachineUnitTest {
 
-    @Nested
-    @DisplayName("Allowed Transitions")
-    class AllowedTransitions {
+    /** The whole table, so that a move that is added by mistake is noticed too. */
+    @ParameterizedTest
+    @EnumSource(PaymentStatus.class)
+    void aPaymentMovesOnlyAsListedHere(PaymentStatus from) {
+        Set<PaymentStatus> next = switch (from) {
+            case CREATED -> Set.of(PROCESSING, FAILED);
+            case PROCESSING -> Set.of(AUTHORIZED, DECLINED, FAILED);
+            case AUTHORIZED -> Set.of(CAPTURED, FAILED);
+            case CAPTURED -> Set.of(REFUND_PENDING, PARTIALLY_REFUNDED, REFUNDED);
+            case REFUND_PENDING -> Set.of(CAPTURED, REFUNDED);
+            case PARTIALLY_REFUNDED -> Set.of(REFUNDED);
+            case FAILED, DECLINED, REFUNDED -> Set.of();
+        };
+        Set<PaymentStatus> expected = EnumSet.of(from); // Staying is always allowed.
+        expected.addAll(next);
 
-        @Test
-        @DisplayName("CREATED -> PROCESSING is allowed")
-        void createdToProcessing() {
-            assertThat(PaymentStatus.CREATED.canTransitionTo(PaymentStatus.PROCESSING)).isTrue();
-        }
-
-        @Test
-        @DisplayName("CREATED -> FAILED is allowed")
-        void createdToFailed() {
-            assertThat(PaymentStatus.CREATED.canTransitionTo(PaymentStatus.FAILED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("PROCESSING -> AUTHORIZED is allowed")
-        void processingToAuthorized() {
-            assertThat(PaymentStatus.PROCESSING.canTransitionTo(PaymentStatus.AUTHORIZED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("PROCESSING -> DECLINED is allowed")
-        void processingToDeclined() {
-            assertThat(PaymentStatus.PROCESSING.canTransitionTo(PaymentStatus.DECLINED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("PROCESSING -> FAILED is allowed")
-        void processingToFailed() {
-            assertThat(PaymentStatus.PROCESSING.canTransitionTo(PaymentStatus.FAILED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("AUTHORIZED -> CAPTURED is allowed")
-        void authorizedToCaptured() {
-            assertThat(PaymentStatus.AUTHORIZED.canTransitionTo(PaymentStatus.CAPTURED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("CAPTURED -> REFUND_PENDING, PARTIALLY_REFUNDED, and REFUNDED are allowed")
-        void capturedToRefund() {
-            assertThat(PaymentStatus.CAPTURED.canTransitionTo(PaymentStatus.REFUND_PENDING)).isTrue();
-            assertThat(PaymentStatus.CAPTURED.canTransitionTo(PaymentStatus.PARTIALLY_REFUNDED)).isTrue();
-            assertThat(PaymentStatus.CAPTURED.canTransitionTo(PaymentStatus.REFUNDED)).isTrue();
-        }
-
-        @Test
-        @DisplayName("PARTIALLY_REFUNDED -> PARTIALLY_REFUNDED and REFUNDED are allowed")
-        void partiallyRefundedTransitions() {
-            assertThat(PaymentStatus.PARTIALLY_REFUNDED.canTransitionTo(PaymentStatus.PARTIALLY_REFUNDED)).isTrue();
-            assertThat(PaymentStatus.PARTIALLY_REFUNDED.canTransitionTo(PaymentStatus.REFUNDED)).isTrue();
-        }
-
-        @ParameterizedTest
-        @EnumSource(PaymentStatus.class)
-        @DisplayName("Self transitions (idempotent no-op) are always allowed")
-        void selfTransitionIsAllowed(PaymentStatus status) {
-            assertThat(status.canTransitionTo(status)).isTrue();
-        }
-    }
-
-    @Nested
-    @DisplayName("Disallowed Transitions")
-    class DisallowedTransitions {
-
-        @Test
-        @DisplayName("CREATED -> CAPTURED directly is forbidden")
-        void createdToCapturedDirectlyIsForbidden() {
-            assertThat(PaymentStatus.CREATED.canTransitionTo(PaymentStatus.CAPTURED)).isFalse();
-        }
-
-        @Test
-        @DisplayName("CREATED -> REFUNDED directly is forbidden")
-        void createdToRefundedDirectlyIsForbidden() {
-            assertThat(PaymentStatus.CREATED.canTransitionTo(PaymentStatus.REFUNDED)).isFalse();
-        }
-
-        @Test
-        @DisplayName("FAILED is terminal and cannot transition to any other status")
-        void failedCannotTransition() {
-            assertThat(PaymentStatus.FAILED.isTerminal()).isTrue();
-            assertThat(PaymentStatus.FAILED.canTransitionTo(PaymentStatus.PROCESSING)).isFalse();
-            assertThat(PaymentStatus.FAILED.canTransitionTo(PaymentStatus.AUTHORIZED)).isFalse();
-        }
-
-        @Test
-        @DisplayName("DECLINED is terminal and cannot transition to any other status")
-        void declinedCannotTransition() {
-            assertThat(PaymentStatus.DECLINED.isTerminal()).isTrue();
-            assertThat(PaymentStatus.DECLINED.canTransitionTo(PaymentStatus.CAPTURED)).isFalse();
-        }
-
-        @Test
-        @DisplayName("REFUNDED is terminal and cannot transition to any other status")
-        void refundedCannotTransition() {
-            assertThat(PaymentStatus.REFUNDED.isTerminal()).isTrue();
-            assertThat(PaymentStatus.REFUNDED.canTransitionTo(PaymentStatus.CAPTURED)).isFalse();
-        }
+        assertThat(Arrays.stream(PaymentStatus.values()).filter(from::canTransitionTo)).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(from.isTerminal()).isEqualTo(next.isEmpty());
     }
 
     @Nested
