@@ -36,7 +36,7 @@ The notification remains unverified evidence: it does not prove settlement, paye
 
 ## Screenshots
 
-Taken on 29 December 2026 from commit [`1f39afe`](https://github.com/KAIYI7/KaiPay/commit/1f39afe), in a disposable copy with made-up data. The pictures are not edited, and a few show only a part of the page. They show KaiPay on a computer of its own, not the public demo, which has fewer pages.
+Taken on 29 December 2026 from commit [`1f39afe`](https://github.com/KAIYI7/KaiPay/commit/1f39afe), in a disposable copy with made-up data. The pictures are not edited, and a few show only a part of the page. They show KaiPay running locally, not the public demo, which has fewer pages.
 
 ### Dashboard
 
@@ -66,7 +66,7 @@ A payer opens it from a [private link](integration-api.md#payer-checkout), witho
 
 ![The merchant chooses an amount and what the simulated bank answers, beside a preview of the payer's view](screenshots/checkout-simulator.jpg)
 
-A merchant tries out what the simulated bank can answer. Each answer has [its own amount](failure-handling-and-retries.md#deterministic-synthetic-scenarios).
+A merchant tries out what the simulated bank can answer. Each answer except approval has [a fixed amount](failure-handling-and-retries.md#deterministic-synthetic-scenarios).
 
 ### Reconciliation
 
@@ -84,7 +84,7 @@ For administrators: the events of the payments above and when each was sent to K
 
 ![Two events that ended in the dead letter topic](screenshots/dlt-explorer.jpg)
 
-Two on purpose: a payment that the simulated bank rejected, and one that it never answered. A dead letter alone doesn't change a payment.
+Two on purpose: a payment that the simulated bank rejected, and one that it never answered. A dead letter alone doesn't change a payment. KaiPay doesn't fill the Retries column yet, so it always shows 0.
 
 ### Unfinished payments
 

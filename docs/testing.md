@@ -16,9 +16,10 @@ Which tests KaiPay has, what each kind shows, and how to run them. [CI](../.gith
 | Behavior | Tests |
 | --- | --- |
 | Ten identical requests at once create one payment | [PaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) |
-| Ten competing refunds never exceed the payment, and every journal is balanced | [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java), [RefundIntegrationTest](../backend/src/test/java/com/lky/kaipay/refund/RefundIntegrationTest.java) |
+| Competing refunds never exceed the payment (ten at once in the first test), and every journal is balanced | [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java), [RefundIntegrationTest](../backend/src/test/java/com/lky/kaipay/refund/RefundIntegrationTest.java) |
 | An event waits in the outbox while Kafka can't be reached, and an event can be sent twice | [OutboxRetryIntegrationTest](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java) |
 | An event that arrives twice has one effect, also at the same moment | [PaymentDeduplicationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentDeduplicationIntegrationTest.java), [AuthorizationRecoveryIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java) |
+| A payment's result and the marker that its event was handled are saved together or not at all | [PaymentAuthorizationTransactionIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentAuthorizationTransactionIntegrationTest.java) |
 | The simulated bank's answer survives a crash and is used again | [SimulatedAuthorizationOperationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/service/acquirer/SimulatedAuthorizationOperationIntegrationTest.java) |
 | A broken database connection is tried again | [DatabaseConnectionLossIntegrationTest](../backend/src/test/java/com/lky/kaipay/DatabaseConnectionLossIntegrationTest.java) |
 | An outage uses up all attempts, and the payment is finished later, once | [PaymentRecoveryOutageIntegrationTest](../backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java), [PaymentRecoveryIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/recovery/PaymentRecoveryIntegrationTest.java) |
@@ -61,7 +62,7 @@ Eleven classes are measured: the rules for payment states, ledger entries, balan
 | Reached by a test, but not noticed | 34 | 16 |
 | Not reached by a unit test | 43 | 16 |
 
-The code itself was right. Only tests were missing: for example, no test would have noticed a refund limit that is one sen too high. Before is commit [`4f27d90`](https://github.com/KAIYI7/KaiPay/commit/4f27d90), after is [`cf2b39f`](https://github.com/KAIYI7/KaiPay/commit/cf2b39f).
+The code itself was right. Only tests were missing: for example, no test would have noticed a ledger line of zero. Before is commit [`2192fcb`](https://github.com/KAIYI7/KaiPay/commit/2192fcb), after is [`cf2b39f`](https://github.com/KAIYI7/KaiPay/commit/cf2b39f).
 
 ```sh
 cd backend

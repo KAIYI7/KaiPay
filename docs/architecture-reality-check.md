@@ -92,6 +92,27 @@ flowchart TD
 
 The diagram focuses on payment execution. Capture and refund state, ledger rows and lifecycle outbox events commit synchronously; their Kafka notifications are acknowledged without another authorization call. The [webhook pipeline](webhooks.md) stores its notifications together with the change that causes them; the Kafka authorization consumer does not send them.
 
+## Payment states
+
+| State | Meaning | Next |
+| --- | --- | --- |
+| `CREATED` | Stored, and its event waits to be sent | `PROCESSING`, `FAILED` |
+| `PROCESSING` | The simulated bank is being asked, or has not answered | `AUTHORIZED`, `DECLINED`, `FAILED` |
+| `AUTHORIZED` | Approved | `CAPTURED`, `FAILED` |
+| `CAPTURED` | Collected, with a journal in the ledger | `PARTIALLY_REFUNDED`, `REFUNDED`, `REFUND_PENDING` |
+| `PARTIALLY_REFUNDED` | A part was given back | `PARTIALLY_REFUNDED`, `REFUNDED` |
+| `REFUND_PENDING` | Not used today, because a refund is finished at once | `REFUNDED`, `CAPTURED` |
+| `DECLINED`, `FAILED`, `REFUNDED` | Final | None |
+
+[PaymentStatus](../backend/src/main/java/com/lky/kaipay/payment/domain/PaymentStatus.java) allows only these moves.
+
+## Repeated requests
+
+Creating a payment and refunding one need an `Idempotency-Key`. A key belongs to one merchant, and a database constraint keeps it unique. The same request with the same key gets the first answer again, for a payment within 24 hours; after that, its key gets a 409. A different request with that key always gets a 409. If two arrive at the same moment, one of them can get a 409 too, and gets the first answer when it is sent again.
+
+- **The same payment** means the same amount, currency, customer, payment method and metadata. KaiPay compares a SHA-256 of them.
+- **The same refund** means the same payment, amount and reason.
+
 ## Payment and messaging lifecycle
 
 ```mermaid
@@ -124,7 +145,7 @@ Capture/refund notifications share the Kafka transport but are acknowledged and 
 
 The [repository query](../backend/src/main/java/com/lky/kaipay/outbox/repository/PaymentEventOutboxRepository.java) selects PENDING rows whose retry time is due, ordered by `COALESCE(next_attempt_at, created_at), created_at, id`. Defaults are a 500ms poll interval, batch size 20 and a 4-second per-send wait. Sends are sequential inside the poller transaction; this is not asynchronous batch publishing.
 
-`SKIP LOCKED` skips rows held by competing transactions. It does not eliminate all database contention or impose global processing order. The [V6 partial index](../backend/src/main/resources/db/migration/V6__add_outbox_retry_scheduling.sql) supports due-row selection; it does not establish throughput at millions of rows. Retryable publication failures retain eligibility with exponential delay capped at 60 seconds by default. A record-too-large rejection is quarantined for operator remediation.
+`SKIP LOCKED` skips rows held by competing transactions. It does not eliminate all database contention or impose global processing order. The [V6 partial index](../backend/src/main/resources/db/migration/V6__add_outbox_retry_scheduling.sql) supports due-row selection; it does not establish throughput at millions of rows. Retryable publication failures retain eligibility with exponential delay capped at 60 seconds by default. A record-too-large rejection is quarantined for operator remediation. An administrator sees the events under **Outbox Stream** or with `GET /v1/events/outbox`.
 
 ## Evidence and deployment status
 

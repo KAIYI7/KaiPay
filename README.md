@@ -25,10 +25,10 @@ KaiPay is a simulated payment platform: a shop takes payments, refunds them, and
 2. **Refunds can't exceed the payment.** Ten refunds of RM20 at once on a payment of RM100: exactly five succeed, and debits equal credits in every journal.
    [Test](backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java) · [How the ledger works](docs/double-entry-ledger.md)
 3. **A payment and its event are saved together.** One database transaction stores both (transactional outbox). If Kafka can't be reached, the event waits in PostgreSQL and is sent later.
-   [Test](backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java) · [Code](backend/src/main/java/com/lky/kaipay/outbox/service/OutboxEventPublisher.java)
-4. **Payments that an outage interrupted are picked up again.** After three failed attempts, KaiPay sends the original event again, at most three times. If the simulated bank has not answered yet, it does so only within 24 hours.
-   [Test](backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java) · [The rules and their limits](docs/failure-handling-and-retries.md#payments-that-stay-unfinished)
-5. **Measured, not guessed.** On a laptop, a larger outbox batch, which is not the default, raised one instance from 14 to 27 payments per second. A second instance gave about the same. When one of two instances crashed, every accepted payment was still finished, but the slowest took 49 seconds.
+   [Code: one transaction](backend/src/main/java/com/lky/kaipay/payment/service/PaymentService.java) · [Test: both are stored](backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) · [Test: Kafka can't be reached](backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java)
+4. **Payments that an outage interrupted are picked up again.** After three failed attempts, KaiPay sends the original event again, at most three times. If the simulated bank has not answered yet, it does so only within 24 hours, and no longer once the bank was asked three times.
+   [Test: real outages](backend/src/test/java/com/lky/kaipay/integration/PaymentRecoveryOutageIntegrationTest.java) · [Test: the limits](backend/src/test/java/com/lky/kaipay/payment/recovery/PaymentRecoveryIntegrationTest.java) · [All rules](docs/failure-handling-and-retries.md#payments-that-stay-unfinished)
+5. **Measured, not guessed.** On a laptop, a larger outbox batch (not the default) raised one instance from 14 to 27 payments per second. Adding a second instance instead gave about the same. In one run at 4 payments per second, one of two instances crashed: every accepted payment was still finished, the slowest after 49 seconds.
    [Results, method and limits](docs/load-testing.md)
 6. **The tests are tested too.** Mutation testing puts small mistakes into the code. In eleven core classes, the unit tests now notice 291 of 323 (90%), up from 76%.
    [Results and what they don't show](docs/testing.md#do-the-tests-notice-mistakes)
@@ -39,21 +39,16 @@ Also here: a payment page for a merchant's own customers, API keys, signed webho
 
 ```mermaid
 flowchart LR
-    Browser["Merchant's browser<br/>(React)"] --> API
-    Server["Merchant's server<br/>(API key)"] --> API
-    subgraph App["One Spring Boot application"]
-        API["API"]
-        Publisher["Outbox publisher"]
-        Consumer["Payment consumer"]
-        Bank["Simulated bank"]
-    end
-    API -->|"payment + event,<br/>one transaction"| DB[("PostgreSQL")]
-    DB --> Publisher --> Kafka[["Kafka"]] --> Consumer
-    Consumer <--> Bank
+    Merchant["Merchant's<br/>browser or server"] --> API
+    API -->|"payment + event"| DB[("PostgreSQL")]
+    DB --> Publisher["Outbox<br/>publisher"]
+    Publisher --> Kafka[["Kafka"]]
+    Kafka --> Consumer["Payment<br/>consumer"]
+    Consumer <--> Bank["Simulated<br/>bank"]
     Consumer -->|"result"| DB
 ```
 
-The API answers as soon as the payment is stored. The bank is asked in the background, with up to three attempts. A capture or refund is saved together with its ledger entries. With Redis, which is optional, two instances share sign-ins and limits.
+The API, the publisher, the consumer and the simulated bank are one Spring Boot application. The API answers as soon as the payment is stored. The bank is asked in the background, with up to three attempts. A capture or refund is saved together with its ledger entries. With Redis, which is optional, two instances share sign-ins and limits.
 
 The [code map](docs/code-map.md) follows one payment through seven files. The [architecture page](docs/architecture-reality-check.md) has the details of each part.
 
@@ -71,7 +66,7 @@ sh ./mvnw clean package -DskipTests
 java -jar target/KaiPay-0.0.1-SNAPSHOT.jar --spring.profiles.active=local
 ```
 
-There is no default login, so [create an account](docs/getting-started.md#3-create-an-account). Then start the pages in another terminal and open `http://localhost:28081`:
+There is no default login, so [create an account](docs/getting-started.md#3-create-an-account). Then start the pages in another terminal, from the root of the repository, and open `http://localhost:28081`:
 
 ```sh
 cd frontend
@@ -98,9 +93,9 @@ The load test and mutation testing run on request. [Testing](docs/testing.md) sa
 - **The bank is simulated** and shares KaiPay's database. Nothing here shows how a real bank would behave.
 - **Kafka can deliver an event twice.** KaiPay recognizes the repeat, so the payment is authorized once.
 - **A payment can stay "processing".** If the simulated bank never answers, KaiPay doesn't guess the result.
-- **The measurements are from one laptop**, with one database and one Kafka broker.
-- **Webhooks and payment links are off by default** and work only on the same computer.
-- **The demo shows only payments, refunds and the ledger**, and nobody promises that it is online.
+- **The measurements are from one laptop**, with one database and one Kafka broker. They were made before the latest fixes.
+- **API keys, webhooks and payment links are off by default.** Webhooks and payment links work only on the same computer.
+- **The demo shows only payments, refunds and the ledger**, and it can be offline at any time.
 
 ## More
 
