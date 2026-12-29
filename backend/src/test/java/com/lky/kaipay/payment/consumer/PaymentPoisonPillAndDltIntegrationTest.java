@@ -18,6 +18,7 @@ import com.lky.kaipay.payment.domain.event.PaymentInitiatedEvent;
 import com.lky.kaipay.payment.repository.PaymentRepository;
 import com.lky.kaipay.payment.service.PaymentService;
 import com.lky.kaipay.payment.service.acquirer.MockBankAcquirerClient;
+import lombok.SneakyThrows;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 
@@ -184,18 +185,23 @@ class PaymentPoisonPillAndDltIntegrationTest extends AbstractPostgresIntegration
     @DisplayName("A message that PostgreSQL refuses as JSON is saved at once as text, and does not hold up the next one")
     void aMessageThatPostgresRefusesAsJsonIsSavedAsText(String what, String message, String saved) {
         assertThatThrownBy(() -> jdbc.queryForObject("SELECT CAST(? AS jsonb)", String.class, message))
-                .isInstanceOf(DataAccessException.class);
+                .isInstanceOf(DataIntegrityViolationException.class);
 
         kafkaTemplate.send("kaipay.payment.requests", "refused-" + UUID.randomUUID(), message).join();
 
-        Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200))
-                .until(() -> deadLetterEventRepository.count() > 0);
-        assertThat(deadLetterEventRepository.findAll()).singleElement().satisfies(letter -> {
-            assertThat(objectMapper.readTree(letter.getPayload()).textValue()).isEqualTo(saved == null ? message : saved);
-            assertThat(letter.getRetryCount()).isZero();
-            // Spring counts every arrival in the dead letter topic. Two is the first one.
-            assertThat(letter.getHeaders()).containsEntry(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS, 2);
-        });
+        String text = saved == null ? message : saved;
+        Awaitility.await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(200)).untilAsserted(() ->
+                assertThat(deadLetterEventRepository.findAll()).filteredOn(this::textOf, text).singleElement()
+                        .satisfies(letter -> {
+                            assertThat(letter.getRetryCount()).isZero();
+                            // Spring counts every arrival in the dead letter topic. Two is the first one.
+                            assertThat(letter.getHeaders()).containsEntry(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS, 2);
+                        }));
+    }
+
+    @SneakyThrows
+    private String textOf(DeadLetterEvent letter) {
+        return objectMapper.readTree(letter.getPayload()).textValue();
     }
 
     @Test

@@ -198,24 +198,13 @@ public class PaymentProcessingConsumer {
                 for (org.apache.kafka.common.header.Header h : record.headers()) {
                     if (CorrelationContext.HEADER_NAME.equals(h.key())) continue;
                     if (h.value() != null) {
-                        String name = withoutNul(h.key());
                         byte[] val = h.value();
-                        if (val.length == 4) {
-                            try {
-                                headersMap.put(name, java.nio.ByteBuffer.wrap(val).getInt());
-                            } catch (Exception e) {
-                                headersMap.put(name, new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
-                            }
-                        } else if (val.length == 8) {
-                            try {
-                                headersMap.put(name, java.nio.ByteBuffer.wrap(val).getLong());
-                            } catch (Exception e) {
-                                headersMap.put(name, new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
-                            }
-                        } else {
-                            String strVal = new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", "");
-                            headersMap.put(name, strVal);
-                        }
+                        Object value = switch (val.length) {
+                            case Integer.BYTES -> ByteBuffer.wrap(val).getInt();
+                            case Long.BYTES -> ByteBuffer.wrap(val).getLong();
+                            default -> withoutNul(new String(val, java.nio.charset.StandardCharsets.UTF_8));
+                        };
+                        headersMap.put(withoutNul(h.key()), value);
                     }
                 }
             }
@@ -240,7 +229,8 @@ public class PaymentProcessingConsumer {
                     deadLetterEventRepository.save(dltEvent);
                 } catch (DataIntegrityViolationException refused) {
                     // PostgreSQL refuses some messages that Jackson reads: an empty one, text behind the JSON, an escaped
-                    // NUL character. As text it takes them. Unsaved, one would hold up the dead letters behind it.
+                    // NUL character. As text it takes them. Without this, Spring would send the letter to this topic again
+                    // with the failed INSERT in its headers, until it is too large to send and blocks the ones behind it.
                     dltEvent = letter.payload(asJsonText(rawPayload)).build();
                     deadLetterEventRepository.save(dltEvent);
                 }

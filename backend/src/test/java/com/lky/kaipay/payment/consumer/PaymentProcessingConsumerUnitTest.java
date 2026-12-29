@@ -359,7 +359,18 @@ class PaymentProcessingConsumerUnitTest {
 
         assertThatThrownBy(() -> consumer.handleDltMessage(record("{}", UUID.randomUUID()), "ListenerFailure", null, "Failure", ack))
                 .isSameAs(refused);
+        verify(deadLetters, times(2)).save(any());
         verify(ack, never()).acknowledge();
+    }
+
+    @Test
+    void aDeadLetterWithoutAMessageIsSaved() {
+        consumer.handleDltMessage(record(null, UUID.randomUUID()), "ListenerFailure", null, "Failure", ack);
+
+        var captured = ArgumentCaptor.forClass(DeadLetterEvent.class);
+        verify(deadLetters).save(captured.capture());
+        assertThat(captured.getValue().getPayload()).isEqualTo("null");
+        verify(ack).acknowledge();
     }
 
     @Test
@@ -373,7 +384,7 @@ class PaymentProcessingConsumerUnitTest {
         verify(deadLetters).save(captured.capture());
         assertThat(mapper.readTree(captured.getValue().getPayload()).textValue()).isEqualTo("no\uFFFDjson");
         assertThat(captured.getValue().getFailureMessage()).isEqualTo("Fail\uFFFDure");
-        assertThat(captured.getValue().getHeaders()).containsEntry("na\uFFFDme", "value");
+        assertThat(captured.getValue().getHeaders()).containsEntry("na\uFFFDme", "va\uFFFDlue");
     }
 
     private ConsumerRecord<String, String> initiated() {
