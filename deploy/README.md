@@ -122,22 +122,23 @@ Every five minutes, a check closes the site if the disk is more than 80% full. T
 
 If the server or the tunnel doesn't answer, Cloudflare shows its own error page. That happens while your computer is off, and for a few minutes during an update. [`offline/worker.mjs`](offline/worker.mjs) shows a short page instead, with links to a video and the code. This is optional. It is a small program that runs at Cloudflare, a [Worker](https://developers.cloudflare.com/workers/), and it needs nothing on the server.
 
-- It sees only the pages. KaiPay's own requests at `/v1/` go past it, so sessions, payments and the limits for each visitor work without it.
+- It sees everything except `/v1/`. KaiPay's own requests go past it, so sessions, payments and their limits for each visitor work without it.
 - What the demo answers passes through unchanged, also "back in a few minutes" during a reset. The page appears if there is no answer within 10 seconds, or an error of the tunnel or of Cloudflare. Its status is 503, so search engines and monitors don't take it for the demo.
 - `/up` keeps its real answer, so the uptime service still sends its alarm.
 
 Set it up in the Cloudflare dashboard, with your host name instead of `demo.example.com`:
 
 1. Under "Workers & Pages", choose "Create application" and "Start with Hello World!". Name it `demo-offline` and deploy it. Then choose "Edit code", replace everything with the content of `offline/worker.mjs`, and deploy again.
-2. In the settings of the Worker, disable the `workers.dev` address, and turn off the logs under "Observability". They are on at first, and they would store visitors' addresses.
-3. Open your domain, then "Workers Routes", and add these two routes in this order. Choose "Fail open" for the second, so that the demo stays reachable when the free plan's 100,000 requests a day are used up. All Workers of your account share this number.
+2. In the settings of the Worker, disable the `workers.dev` address and the preview addresses, and turn off the logs under "Observability". They are on at first, and they would store visitors' addresses.
+3. Open your domain, then "Workers Routes", and add these two routes in this order. Choose "Fail open" for the second, so that the demo stays reachable when the free plan's 100,000 requests a day are used up. All Workers of your account share this number, and one visitor alone can use it up. Another Worker that is set to "Fail closed" would then show an error until midnight UTC.
 
    | Route | Worker |
    | --- | --- |
    | `demo.example.com/v1/*` | None |
    | `demo.example.com/*` | `demo-offline` |
 
-4. Try the demo. Then run `sudo demo off`, open the host name again, and run `sudo demo on`.
+4. Try the demo. To see that visitors are still told apart, reload `/up` quickly until it refuses, and open it at once on a phone without Wi-Fi: there it must still answer.
+5. Run `sudo demo off`, open the host name again, and run `sudo demo on`. This deletes the data, and the uptime service may send an alarm.
 
 To switch it off, delete the second route. Everything is then as before.
 

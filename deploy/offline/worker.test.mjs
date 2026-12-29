@@ -42,7 +42,9 @@ const visit = (path, { headers, ...options } = {}) => worker.fetch(new Request(s
 async function assertOffline(response) {
   assert.equal(response.status, 503);
   assert.match(response.headers.get('content-type'), /^text\/html/);
-  assert.match(response.headers.get('cache-control'), /no-store/);
+  assert.equal(response.headers.get('cache-control'), 'no-store, no-transform');
+  assert.equal(response.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.ok(response.headers.get('retry-after'));
   assert.match(await response.text(), /offline right now/);
 }
@@ -117,7 +119,7 @@ test('down: no connection at all', async () => {
   assert.equal((await visit('/', { method: 'HEAD' })).status, 503);
 });
 
-test('slow: no answer for ten seconds becomes the offline page, and not earlier', async () => {
+test('slow: no answer for ten seconds becomes the offline page, and not earlier', { timeout: 5_000 }, async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   answer = () => {};
   const arrived = new Promise((resolve) => { started = resolve; });
@@ -141,9 +143,11 @@ test('down: KaiPay\'s requests, the uptime check and a POST keep the real error'
 });
 
 test('http leads to https, also while the demo is off', async () => {
-  const response = await worker.fetch(new Request('http://demo.example.com/ledger?page=2'));
-  assert.equal(response.status, 301);
-  assert.equal(response.headers.get('location'), `${site}/ledger?page=2`);
+  for (const address of ['http://demo.example.com', 'http://demo.example.com:8080']) {
+    const response = await worker.fetch(new Request(`${address}/ledger?page=2`));
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('location'), `${site}/ledger?page=2`);
+  }
   assert.equal(seen.length, 0);
 });
 

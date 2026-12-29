@@ -16,7 +16,7 @@ a { color: #93c5fd; }
 <body>
 <main>
 <h1>The KaiPay demo is offline right now</h1>
-<p>It runs on a single computer, which is switched off or restarting. Please try again later.</p>
+<p>It runs on a single computer, which doesn't answer at the moment. It may be switched off or being updated. Please try again later.</p>
 <p>Until then, <a href="https://youtu.be/PY0rIkNpsR0">watch a video of KaiPay</a> (2:33) or <a href="https://github.com/KAIYI7/KaiPay">read the code on GitHub</a>.</p>
 <p>KaiPay is a portfolio project that simulates payments. No real money moves.</p>
 <p lang="zh-CN">KaiPay 演示目前离线，请稍后再试。您可以先<a href="https://youtu.be/PY0rIkNpsR0">观看视频</a>，或<a href="https://github.com/KAIYI7/KaiPay">在 GitHub 上查看代码</a>。</p>
@@ -52,6 +52,7 @@ export default {
     // nginx does the same, but not while it is off.
     if (url.protocol === 'http:') {
       url.protocol = 'https:';
+      url.port = '';
       return Response.redirect(url.href, 301);
     }
 
