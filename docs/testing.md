@@ -28,6 +28,7 @@ Which tests KaiPay has, what each kind shows, and how to run them. [CI](../.gith
 | Webhooks are signed, tried again, and reach only allowed addresses | [webhook/delivery](../backend/src/test/java/com/lky/kaipay/webhook/delivery) |
 | Payouts, also competing and interrupted ones | [payout](../backend/src/test/java/com/lky/kaipay/payout) |
 | Reconciliation reports and the accounting audit | [reconciliation](../backend/src/test/java/com/lky/kaipay/reconciliation), [ledger/audit](../backend/src/test/java/com/lky/kaipay/ledger/audit) |
+| Every page in the menus fits on a phone's screen, and axe finds no accessibility mistakes there | [phone.spec.ts](../e2e/tests/accounts/phone.spec.ts) |
 
 ## Run them
 
