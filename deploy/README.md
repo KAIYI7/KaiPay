@@ -77,7 +77,7 @@ You need Docker Desktop with Docker Engine 28 or later, four processor cores and
 
 The commands from "Use" on are for the command line in the machine. What is different from a server:
 
-- **The demo is online only while your computer is on, awake and running Docker Desktop.** Otherwise visitors see an error page from Cloudflare, and the uptime service sends an alarm. When Docker Desktop starts again, the demo opens with empty data.
+- **The demo is online only while your computer is on, awake and running Docker Desktop.** Otherwise visitors see an error page from Cloudflare, or [a page of your own](#when-it-is-off), and the uptime service sends an alarm. When Docker Desktop starts again, the demo opens with empty data.
 - The machine and its containers can reach the internet, but no private address, so neither your computer nor other devices in your home network. If this block can't be set, Docker in the machine doesn't start. Two things stay possible: the `tunnel` container can look up names through your router, and it can reach your router's public address if the router answers there.
 - The demo's disk is a file that can grow to 20 GB. The check for a full disk looks at this one, not at your computer's own disk.
 - The machine shares memory with your other containers. It takes at most 2.6 GB and four processor cores. If Docker Desktop runs out of memory, Linux stops programs, and these can be the demo's or your own. So don't run `demo update` and another large build or test at the same time.
@@ -117,6 +117,42 @@ Every night at 05:00 Malaysian time, and after every start of the server:
 4. Only then does the site open. If anything fails, it stays closed. `journalctl -u kaipay-demo-reset` shows why.
 
 Every five minutes, a check closes the site if the disk is more than 80% full. The next reset deletes the data and opens the site again if there is room.
+
+## When it is off
+
+If the server or the tunnel doesn't answer, Cloudflare shows its own error page. That happens while your computer is off, and for a few minutes during an update. [`offline/worker.mjs`](offline/worker.mjs) shows a short page instead, with links to a video and the code. This is optional. It is a small program that runs at Cloudflare, a [Worker](https://developers.cloudflare.com/workers/), and it needs nothing on the server.
+
+- It sees everything except `/v1/`. KaiPay's own requests go past it, so sessions, payments and their limits for each visitor work without it.
+- What the demo answers passes through unchanged, also "back in a few minutes" during a reset. The page appears if there is no answer within 10 seconds, or an error of the tunnel or of Cloudflare. Its status is 503, so search engines and monitors don't take it for the demo.
+- `/up` keeps its real answer, so the uptime service still sends its alarm.
+
+Set it up in the Cloudflare dashboard, with your host name instead of `demo.example.com`:
+
+1. Under "Workers & Pages", choose "Create application" and "Start with Hello World!". Name it `demo-offline` and deploy it. Then choose "Edit code", replace everything with the content of `offline/worker.mjs`, and deploy again.
+2. In the settings of the Worker, disable the `workers.dev` address and the preview addresses, and turn off the logs under "Observability". They are on at first, and they would store visitors' addresses.
+3. Open your domain, then "Workers Routes", and add these two routes in this order. Choose "Fail open" for the second, so that the demo stays reachable when the free plan's 100,000 requests a day are used up. All Workers of your account share this number, and one visitor alone can use it up. Another Worker that is set to "Fail closed" would then show an error until midnight UTC.
+
+   | Route | Worker |
+   | --- | --- |
+   | `demo.example.com/v1/*` | None |
+   | `demo.example.com/*` | `demo-offline` |
+
+4. Try the demo. Then see that visitors are still told apart. Run this on your computer until you stop it with Ctrl+C:
+
+   ```sh
+   while true; do curl -s -o /dev/null -w '%{http_code} ' https://demo.example.com/up; done
+   ```
+
+   While it shows mostly 429, open `/up` on a phone without Wi-Fi and reload it three times. It must answer every time.
+5. Run `sudo demo off` and open the host name again: now the page must appear. Then run `sudo demo on`. This deletes the data, and the uptime service may send an alarm.
+
+To switch it off, delete the second route. Everything is then as before.
+
+Test the Worker on your own computer with Node 22. This doesn't need Cloudflare:
+
+```sh
+node --test deploy/offline/worker.test.mjs
+```
 
 ## Noticing a failure
 
