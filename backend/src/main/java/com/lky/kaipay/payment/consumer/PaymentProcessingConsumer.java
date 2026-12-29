@@ -7,6 +7,7 @@ import com.lky.kaipay.common.observability.CorrelationContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.lky.kaipay.common.exception.GatewayTimeoutException;
 import com.lky.kaipay.common.exception.GatewayUnavailableException;
 import com.lky.kaipay.common.exception.NonRetryableGatewayException;
@@ -34,6 +35,7 @@ import org.springframework.kafka.annotation.BackOff;
 import org.springframework.stereotype.Component;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.annotation.Propagation;
@@ -188,11 +190,7 @@ public class PaymentProcessingConsumer {
             try {
                 objectMapper.readTree(rawPayload);
             } catch (Exception e) {
-                try {
-                    jsonPayload = objectMapper.writeValueAsString(rawPayload);
-                } catch (Exception ex) {
-                    jsonPayload = "\"" + (rawPayload != null ? rawPayload.replace("\"", "\\\"").replace("\u0000", "") : "") + "\"";
-                }
+                jsonPayload = asJsonText(rawPayload);
             }
 
             java.util.Map<String, Object> headersMap = new java.util.HashMap<>();
@@ -200,22 +198,23 @@ public class PaymentProcessingConsumer {
                 for (org.apache.kafka.common.header.Header h : record.headers()) {
                     if (CorrelationContext.HEADER_NAME.equals(h.key())) continue;
                     if (h.value() != null) {
+                        String name = withoutNul(h.key());
                         byte[] val = h.value();
                         if (val.length == 4) {
                             try {
-                                headersMap.put(h.key(), java.nio.ByteBuffer.wrap(val).getInt());
+                                headersMap.put(name, java.nio.ByteBuffer.wrap(val).getInt());
                             } catch (Exception e) {
-                                headersMap.put(h.key(), new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
+                                headersMap.put(name, new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
                             }
                         } else if (val.length == 8) {
                             try {
-                                headersMap.put(h.key(), java.nio.ByteBuffer.wrap(val).getLong());
+                                headersMap.put(name, java.nio.ByteBuffer.wrap(val).getLong());
                             } catch (Exception e) {
-                                headersMap.put(h.key(), new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
+                                headersMap.put(name, new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", ""));
                             }
                         } else {
                             String strVal = new String(val, java.nio.charset.StandardCharsets.UTF_8).replace("\u0000", "");
-                            headersMap.put(h.key(), strVal);
+                            headersMap.put(name, strVal);
                         }
                     }
                 }
@@ -224,20 +223,27 @@ public class PaymentProcessingConsumer {
             // This text header must never pass through the generic 4/8-byte numeric decoder.
             headersMap.put(CorrelationContext.HEADER_NAME, correlationId);
 
+            var letter = DeadLetterEvent.builder()
+                    .originalTopic(record.topic())
+                    .originalPartition(record.partition())
+                    .originalOffset(record.offset())
+                    .eventId(eventId)
+                    .paymentId(paymentId)
+                    .exceptionClass(resolvedExceptionClass)
+                    .failureMessage(exceptionMessage != null ? withoutNul(exceptionMessage) : "DLT routed")
+                    .retryCount(retries)
+                    .payload(jsonPayload)
+                    .headers(headersMap);
             try {
-                DeadLetterEvent dltEvent = DeadLetterEvent.builder()
-                        .originalTopic(record.topic())
-                        .originalPartition(record.partition())
-                        .originalOffset(record.offset())
-                        .eventId(eventId)
-                        .paymentId(paymentId)
-                        .exceptionClass(resolvedExceptionClass)
-                        .failureMessage(exceptionMessage != null ? exceptionMessage : "DLT routed")
-                        .retryCount(retries)
-                        .payload(jsonPayload)
-                        .headers(headersMap)
-                        .build();
-                deadLetterEventRepository.save(dltEvent);
+                DeadLetterEvent dltEvent = letter.build();
+                try {
+                    deadLetterEventRepository.save(dltEvent);
+                } catch (DataIntegrityViolationException refused) {
+                    // PostgreSQL refuses some messages that Jackson reads: an empty one, text behind the JSON, an escaped
+                    // NUL character. As text it takes them. Unsaved, one would hold up the dead letters behind it.
+                    dltEvent = letter.payload(asJsonText(rawPayload)).build();
+                    deadLetterEventRepository.save(dltEvent);
+                }
                 log.info("Saved dead letter event record with id {}", dltEvent.getId());
             } catch (Exception e) {
                 log.error("Failed to persist dead letter event record: {}", FailureDiagnostics.summary(e));
@@ -246,6 +252,16 @@ public class PaymentProcessingConsumer {
 
             if (ack != null) ack.acknowledge();
         }
+    }
+
+    /** The whole message as one JSON string. */
+    private static String asJsonText(String message) {
+        return message == null ? "null" : TextNode.valueOf(withoutNul(message)).toString();
+    }
+
+    /** PostgreSQL stores no NUL character, neither in text nor in JSON. The replacement character shows where one was. */
+    private static String withoutNul(String text) {
+        return text.replace('\u0000', '\uFFFD');
     }
 
     /**
