@@ -26,6 +26,10 @@ public final class BoundedPageRequest {
         if (page < 0 || size < 1 || size > 100) {
             throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page must be non-negative and size must be between 1 and 100");
         }
+        // JPA counts the rows before a page as an int.
+        if ((long) page * size > Integer.MAX_VALUE) {
+            throw new InvalidRequestException(ErrorCode.PAGE_OUT_OF_RANGE, "Page is too large");
+        }
         return PageRequest.of(page, size, sort);
     }
 }

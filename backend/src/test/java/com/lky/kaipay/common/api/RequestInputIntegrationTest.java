@@ -119,7 +119,8 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/v1/payments", "/v1/ledger/journals", "/v1/events/dlt", "/v1/events/outbox", "/v1/events/unfinished"})
+    @ValueSource(strings = {"/v1/payments", "/v1/ledger/journals", "/v1/events/dlt", "/v1/events/outbox", "/v1/events/unfinished",
+            "/v1/webhooks/deliveries"})
     void paginationRejectsUnboundedOrInvalidResultsBeforeQuery(String route) throws Exception {
         HttpHeaders identity = route.startsWith("/v1/events/") ? security().adminHeaders() : headers();
         for (String query : new String[] {"?size=0", "?size=101", "?size=2147483647", "?page=-1"}) {
@@ -127,6 +128,10 @@ class RequestInputIntegrationTest extends AbstractPostgresIntegrationTest {
                     new HttpEntity<Void>(identity), String.class);
             assertBadRequest(response, "PAGE_OUT_OF_RANGE", "Page must be non-negative and size must be between 1 and 100", route);
         }
+        assertBadRequest(restTemplate.exchange(route + "?size=100&page=21474837", HttpMethod.GET, new HttpEntity<Void>(identity), String.class),
+                "PAGE_OUT_OF_RANGE", "Page is too large", route);
+        assertThat(restTemplate.exchange(route + "?size=100&page=21474836", HttpMethod.GET, new HttpEntity<Void>(identity), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
         ResponseEntity<String> accepted = restTemplate.exchange(route + "?size=100", HttpMethod.GET,
                 new HttpEntity<Void>(identity), String.class);
         assertThat(accepted.getStatusCode()).isEqualTo(HttpStatus.OK);
