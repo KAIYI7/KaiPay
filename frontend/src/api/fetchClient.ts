@@ -62,13 +62,16 @@ export async function apiRequest<T>(endpoint: string, options: RequestOptions = 
         code, message, path: endpoint, timestamp: new Date().toISOString(), validationErrors: body?.validationErrors,
         retryAfterSeconds: Number(response.headers.get('Retry-After')) || undefined });
     }
-    return response.status === 204 ? undefined as T : (body as ApiResponse<T>).data;
+    if (response.status === 204) return undefined as T;
+    // For example a page that a proxy sent in place of KaiPay's answer.
+    if (!body) throw new TypeError('The answer is not JSON.');
+    return (body as ApiResponse<T>).data;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (originGeneration !== generation) throw new StaleSessionError();
     if (error instanceof StaleSessionError) throw error;
-    throw new ApiError({ status: 0, error: 'NetworkError', code: 'NETWORK_ERROR', message: (error as Error).message,
-      path: endpoint, timestamp: new Date().toISOString() });
+    throw new ApiError({ status: 0, error: 'NetworkError', code: 'NETWORK_ERROR',
+      message: 'KaiPay gave no valid answer, so the result of the request is not known.', path: endpoint, timestamp: new Date().toISOString() });
   } finally {
     pending.delete(controller);
     signal?.removeEventListener('abort', abort);

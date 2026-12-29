@@ -15,6 +15,8 @@ interface AuthState {
   revision: number;
   /** Grows when the window regains focus and nothing about the signed-in user has changed. Pages stay, and read fresh data. */
   checks: number;
+  /** Grows when the user signs out here. Every other end of a session can be followed by the same user signing in again. */
+  signOuts: number;
   notice: Notice;
   transitioning: boolean;
   login: (username: string, password: string) => Promise<void>;
@@ -44,6 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [revision, setRevision] = useState(0);
   const [checks, setChecks] = useState(0);
+  const [signOuts, setSignOuts] = useState(0);
   const [notice, setNotice] = useState<Notice>('');
   const [transitioning, setTransitioning] = useState(false);
   const currentUser = useRef<SessionUser | null>(null);
@@ -227,6 +230,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     resetSessionTransport(false);
     currentUser.current = null;
     setUser(null);
+    setSignOuts((value) => value + 1);
     setRevision((value) => value + 1);
     try {
       await apiRequest<void>('/v1/auth/logout', { authRequest: true, method: 'POST' });
@@ -240,7 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       notifyTransition('complete');
     }
   };
-  return <AuthContext.Provider value={{ user, initializing, revision, checks, notice, transitioning, login, logout, startDemo, refresh: () => revalidate(!currentUser.current), acceptInvitation }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, initializing, revision, checks, signOuts, notice, transitioning, login, logout, startDemo, refresh: () => revalidate(!currentUser.current), acceptInvitation }}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {
   const context = useContext(AuthContext);

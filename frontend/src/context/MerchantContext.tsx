@@ -6,12 +6,20 @@ interface MerchantContextType {
   availableMerchants: MerchantMembership[];
 }
 const MerchantContext = createContext<MerchantContextType | undefined>(undefined);
-export function MerchantProvider({ children, memberships }: { children: React.ReactNode; memberships: MerchantMembership[] }) {
-  const [selected, setSelected] = useState(memberships[0]?.id);
+interface MerchantProviderProps {
+  children: React.ReactNode;
+  memberships: MerchantMembership[];
+  /** The merchant to begin with. Without it, or if it is no longer a membership, the first one. */
+  initial?: string;
+  onChange?: (merchantId: string) => void;
+}
+export function MerchantProvider({ children, memberships, initial, onChange }: MerchantProviderProps) {
+  const [selected, setSelected] = useState(initial);
   const activeMerchant = memberships.find((merchant) => merchant.id === selected) || memberships[0] || { id: '', name: 'Administrator' };
   const setActiveMerchant = (merchant: MerchantMembership) => {
     if (!memberships.some((membership) => membership.id === merchant.id)) throw new Error('Merchant is not an assigned membership.');
     setSelected(merchant.id);
+    onChange?.(merchant.id);
   };
   return <MerchantContext.Provider value={{ activeMerchant, setActiveMerchant, availableMerchants: memberships }}>{children}</MerchantContext.Provider>;
 }

@@ -230,9 +230,9 @@ export const DashboardPage: React.FC = () => {
           <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
             {t.dashboard.recentRecorded}
           </div>
-          <div className="text-2xl font-bold text-slate-100 mt-2 font-mono">{recentPayments.length}</div>
+          <div className="text-2xl font-bold text-slate-100 mt-2 font-mono">{paymentsPage ? recentPayments.length : '—'}</div>
           <div className="text-xs text-slate-400 mt-1">
-            {t.dashboard.inDatabase(<span className="text-slate-300 font-semibold">{paymentsPage?.totalElements || 0}</span>)}
+            {t.dashboard.inDatabase(<span className="text-slate-300 font-semibold">{paymentsPage?.totalElements ?? '—'}</span>)}
           </div>
         </Card>
 
@@ -250,7 +250,7 @@ export const DashboardPage: React.FC = () => {
                 <span className="text-emerald-400 font-bold font-mono">{count}</span>
               </div>
             ))}
-            {recentPayments.length === 0 && <span className="text-xs text-slate-400">{t.dashboard.noRecent}</span>}
+            {paymentsPage && recentPayments.length === 0 && <span className="text-xs text-slate-400">{t.dashboard.noRecent}</span>}
           </div>
         </Card>
 

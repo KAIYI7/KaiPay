@@ -44,3 +44,8 @@ export class ApiError extends Error {
     this.retryAfterSeconds = errorResponse.retryAfterSeconds;
   }
 }
+
+/** 0 without an answer. */
+export const statusOf = (error: unknown) => error instanceof ApiError ? error.status : 0;
+/** The server may have done what was asked, or may still do it. Asking again needs the same idempotency key. */
+export const retryableStatus = (status: number) => status === 0 || [408, 409, 425, 429].includes(status) || status >= 500;

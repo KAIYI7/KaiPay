@@ -642,9 +642,11 @@ const LedgerExplorer: React.FC = () => {
               </div>
 
               {/* Invariant Zero-Sum Confirmation Alert */}
-              <div className="flex items-center justify-between p-3.5 rounded-lg bg-emerald-950/30 border border-emerald-500/40 text-xs text-emerald-300">
+              <div className={`flex items-center justify-between p-3.5 rounded-lg border text-xs ${isJournalBalanced(selectedJournal) ?
+                'bg-emerald-950/30 border-emerald-500/40 text-emerald-300' : 'bg-rose-950/30 border-rose-500/40 text-rose-300'}`}>
                 <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  {isJournalBalanced(selectedJournal) ? <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> :
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />}
                   <span>
                     {isJournalBalanced(selectedJournal) ? <><strong>{t.ledger.satisfied}</strong> {t.ledger.satisfiedHelp(formatJournalTotal(selectedJournal, 0, t.ledger.unavailable))}</> : <strong>{t.ledger.violated}</strong>}
                   </span>

@@ -54,7 +54,6 @@ export const PaymentSandboxPage: React.FC = () => {
         setIdempotencyMode('initial');
       }
       setLastPayment(payment);
-      queryClient.invalidateQueries({ queryKey: ['payments', activeMerchant.id] });
     },
     onError: (err: ApiError) => {
       if (err.status === 409) {
@@ -64,6 +63,8 @@ export const PaymentSandboxPage: React.FC = () => {
       }
       setLastError(err);
     },
+    // Also without an answer: the payment can exist.
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['payments', activeMerchant.id] }); },
   });
 
   const submitPayment = (amountDelta = 0) => {
