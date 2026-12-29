@@ -32,11 +32,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.orm.jpa.JpaSystemException;
 
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Locale;
@@ -53,6 +55,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -332,6 +335,56 @@ class PaymentProcessingConsumerUnitTest {
         assertThat(captured.getValue().getPayload()).contains("not-json-content");
         verify(ack).acknowledge();
         verifyNoInteractions(recovery, acquirer);
+    }
+
+    @Test
+    void aDeadLetterThatTheDatabaseRefusesAsJsonIsSavedAsText() throws Exception {
+        String message = "{\"note\":\"quoted\"} and more";
+        when(deadLetters.save(any())).thenThrow(new DataIntegrityViolationException("not JSON")).thenAnswer(call -> call.getArgument(0));
+
+        consumer.handleDltMessage(record(message, UUID.randomUUID()), "ListenerFailure", null, "Failure", ack);
+
+        var captured = ArgumentCaptor.forClass(DeadLetterEvent.class);
+        verify(deadLetters, times(2)).save(captured.capture());
+        assertThat(captured.getAllValues().getFirst().getPayload()).isEqualTo(message);
+        assertThat(mapper.readTree(captured.getValue().getPayload()).textValue()).isEqualTo(message);
+        assertThat(captured.getValue().getFailureMessage()).isEqualTo("Failure");
+        verify(ack).acknowledge();
+    }
+
+    @Test
+    void aDeadLetterThatTheDatabaseRefusesForAnotherReasonIsNotAcknowledged() {
+        var refused = new DataIntegrityViolationException("another reason");
+        when(deadLetters.save(any())).thenThrow(refused);
+
+        assertThatThrownBy(() -> consumer.handleDltMessage(record("{}", UUID.randomUUID()), "ListenerFailure", null, "Failure", ack))
+                .isSameAs(refused);
+        verify(deadLetters, times(2)).save(any());
+        verify(ack, never()).acknowledge();
+    }
+
+    @Test
+    void aDeadLetterWithoutAMessageIsSaved() {
+        consumer.handleDltMessage(record(null, UUID.randomUUID()), "ListenerFailure", null, "Failure", ack);
+
+        var captured = ArgumentCaptor.forClass(DeadLetterEvent.class);
+        verify(deadLetters).save(captured.capture());
+        assertThat(captured.getValue().getPayload()).isEqualTo("null");
+        verify(ack).acknowledge();
+    }
+
+    @Test
+    void aDeadLetterHasNoNulCharacterAnywhere() throws Exception {
+        var record = record("no\0json", UUID.randomUUID());
+        record.headers().add("na\0me", "va\0lue".getBytes(StandardCharsets.UTF_8));
+
+        consumer.handleDltMessage(record, "ListenerFailure", null, "Fail\0ure", ack);
+
+        var captured = ArgumentCaptor.forClass(DeadLetterEvent.class);
+        verify(deadLetters).save(captured.capture());
+        assertThat(mapper.readTree(captured.getValue().getPayload()).textValue()).isEqualTo("no\uFFFDjson");
+        assertThat(captured.getValue().getFailureMessage()).isEqualTo("Fail\uFFFDure");
+        assertThat(captured.getValue().getHeaders()).containsEntry("na\uFFFDme", "va\uFFFDlue");
     }
 
     private ConsumerRecord<String, String> initiated() {
