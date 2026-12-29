@@ -23,11 +23,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.MessageListenerContainer;
+import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -112,6 +114,8 @@ class DltPersistenceRecoveryIntegrationTest extends AbstractPostgresIntegrationT
             probe.seekToBeginning(partitions);
             ProducerRecord<String, String> input = new ProducerRecord<>(DLT_TOPIC, 0, eventId.toString(), payload);
             input.headers().add(CorrelationContext.HEADER_NAME, correlation.getBytes(StandardCharsets.US_ASCII));
+            // What Spring writes after three failed attempts: the number of the next one.
+            input.headers().add(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS, ByteBuffer.allocate(4).putInt(4).array());
             var original = kafkaTemplate.send(input).get(5, TimeUnit.SECONDS).getRecordMetadata();
 
             assertThat(saveFailed.await(20, TimeUnit.SECONDS)).as("real PostgreSQL save failure").isTrue();
@@ -142,6 +146,8 @@ class DltPersistenceRecoveryIntegrationTest extends AbstractPostgresIntegrationT
                     .findFirst().orElseThrow();
             assertThat(forwarded.partition()).isEqualTo(original.partition());
             assertThat(forwarded.offset()).isGreaterThan(original.offset());
+            assertThat(ByteBuffer.wrap(forwarded.headers().lastHeader(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS).value()).getInt())
+                    .as("Spring counts the failed save as an attempt too").isEqualTo(5);
             TopicPartition forwardedPartition = new TopicPartition(forwarded.topic(), forwarded.partition());
             var pausedOffset = admin.listConsumerGroupOffsets(dlt.getGroupId()).partitionsToOffsetAndMetadata()
                     .get(5, TimeUnit.SECONDS).get(forwardedPartition);
@@ -155,6 +161,7 @@ class DltPersistenceRecoveryIntegrationTest extends AbstractPostgresIntegrationT
                 assertThat(saved).hasSize(1);
                 assertThat(objectMapper.readTree(saved.get(0).getPayload())).isEqualTo(objectMapper.readTree(payload));
                 assertThat(saved.get(0).getHeaders()).containsEntry(CorrelationContext.HEADER_NAME, correlation);
+                assertThat(saved.get(0).getRetryCount()).as("retries of the event, not of the save").isEqualTo(2);
                 assertThat(saved.get(0).getOriginalTopic()).isEqualTo(DLT_TOPIC);
                 assertThat(saved.get(0).getOriginalPartition()).isEqualTo(forwarded.partition());
                 assertThat(saved.get(0).getOriginalOffset()).isEqualTo(forwarded.offset());

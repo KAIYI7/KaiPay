@@ -16,6 +16,7 @@ Which tests KaiPay has, what each kind shows, and how to run them. [CI](../.gith
 | Behavior | Tests |
 | --- | --- |
 | Ten identical requests at once create one payment | [PaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) |
+| A payment and its event are saved together or not at all | [PaymentIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/PaymentIntegrationTest.java) |
 | Competing refunds never exceed the payment (ten at once in the first test), and every journal is balanced | [LedgerFinancialInvariantsIntegrationTest](../backend/src/test/java/com/lky/kaipay/ledger/service/LedgerFinancialInvariantsIntegrationTest.java), [RefundIntegrationTest](../backend/src/test/java/com/lky/kaipay/refund/RefundIntegrationTest.java) |
 | An event waits in the outbox while Kafka can't be reached, and an event can be sent twice | [OutboxRetryIntegrationTest](../backend/src/test/java/com/lky/kaipay/outbox/service/OutboxRetryIntegrationTest.java) |
 | An event that arrives twice has one effect, also at the same moment | [PaymentDeduplicationIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/consumer/PaymentDeduplicationIntegrationTest.java), [AuthorizationRecoveryIntegrationTest](../backend/src/test/java/com/lky/kaipay/payment/AuthorizationRecoveryIntegrationTest.java) |

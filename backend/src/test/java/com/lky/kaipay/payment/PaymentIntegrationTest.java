@@ -31,6 +31,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +69,9 @@ class PaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private Merchant testMerchant;
     private Customer testCustomer;
@@ -142,6 +146,8 @@ class PaymentIntegrationTest extends AbstractPostgresIntegrationTest {
 
         JsonNode data = root.get("data");
         UUID paymentId = UUID.fromString(data.get("id").asText());
+        assertThat(data.get("merchantId").asText()).isEqualTo(testMerchant.getId().toString());
+        assertThat(data.get("customerId").asText()).isEqualTo(testCustomer.getId().toString());
         assertThat(data.get("amountCents").asLong()).isEqualTo(10000L);
         assertThat(data.get("currency").asText()).isEqualTo("MYR");
         assertThat(data.get("status").asText()).isEqualTo(PaymentStatus.CREATED.name());
@@ -190,6 +196,45 @@ class PaymentIntegrationTest extends AbstractPostgresIntegrationTest {
         assertThat(outboxRecord.getPayload()).isNotNull();
         assertThat(outboxRecord.getPayload()).contains(paymentId);
         assertThat(outboxRecord.getPayload()).contains("PaymentInitiatedEvent");
+    }
+
+    @Test
+    @DisplayName("A payment whose outbox event can't be saved is not saved either, and its key can be used again")
+    void testCreatePayment_OutboxWriteFails_RollsBackPaymentAndIdempotencyRecord() throws Exception {
+        String idempotencyKey = "outbox-failure-" + UUID.randomUUID();
+        CreatePaymentRequest request = CreatePaymentRequest.builder()
+                .amountCents(15000L)
+                .currency("MYR")
+                .customerId(testCustomer.getId())
+                .paymentMethodId(testPaymentMethod.getId())
+                .build();
+        HttpEntity<CreatePaymentRequest> entity = new HttpEntity<>(request, createHeaders(testMerchant.getId(), idempotencyKey));
+
+        // PostgreSQL itself refuses this merchant's outbox rows, and nothing else.
+        jdbc.execute("ALTER TABLE payment_events_outbox ADD CONSTRAINT outbox_write_test_rejection "
+                + "CHECK (headers->>'merchantId' IS DISTINCT FROM '" + testMerchant.getId() + "')");
+        try {
+            ResponseEntity<String> refused = restTemplate.exchange("/v1/payments", HttpMethod.POST, entity, String.class);
+
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+            assertThat(objectMapper.readTree(refused.getBody()).get("code").asText()).isEqualTo("INTERNAL_ERROR");
+            assertThat(paymentRepository.count()).as("payments").isZero();
+            assertThat(paymentEventOutboxRepository.count()).as("outbox rows").isZero();
+            assertThat(idempotencyRecordRepository.count()).as("stored answers").isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE payment_events_outbox DROP CONSTRAINT outbox_write_test_rejection");
+        }
+
+        // The same request with the same key works as soon as the outbox does. So only the outbox stood in its way.
+        ResponseEntity<String> created = restTemplate.exchange("/v1/payments", HttpMethod.POST, entity, String.class);
+
+        assertThat(created.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        String paymentId = objectMapper.readTree(created.getBody()).get("data").get("id").asText();
+        assertThat(paymentRepository.findAll()).singleElement()
+                .satisfies(payment -> assertThat(payment.getId()).hasToString(paymentId));
+        assertThat(paymentEventOutboxRepository.findAll()).singleElement()
+                .satisfies(event -> assertThat(event.getAggregateId()).isEqualTo(paymentId));
+        assertThat(idempotencyRecordRepository.findByMerchantIdAndKey(testMerchant.getId(), idempotencyKey)).isPresent();
     }
 
     @Test

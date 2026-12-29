@@ -137,6 +137,7 @@ class PaymentPoisonPillAndDltIntegrationTest extends AbstractPostgresIntegration
                     List<DeadLetterEvent> dltEvents = deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId);
                     assertThat(dltEvents).hasSize(1);
                     assertThat(dltEvents.get(0).getExceptionClass()).contains("GatewayTimeoutException");
+                    assertThat(dltEvents.get(0).getRetryCount()).as("retries after the first attempt").isEqualTo(2);
                 });
     }
 
@@ -209,6 +210,7 @@ class PaymentPoisonPillAndDltIntegrationTest extends AbstractPostgresIntegration
                     List<DeadLetterEvent> dltEvents = deadLetterEventRepository.findByPaymentIdOrderByCreatedAtDesc(paymentId);
                     assertThat(dltEvents).hasSize(1);
                     assertThat(dltEvents.get(0).getExceptionClass()).contains("NonRetryableGatewayException");
+                    assertThat(dltEvents.get(0).getRetryCount()).as("rejected at the first attempt").isZero();
                 });
     }
 }

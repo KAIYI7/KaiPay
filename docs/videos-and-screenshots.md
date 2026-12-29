@@ -84,7 +84,7 @@ For administrators: the events of the payments above and when each was sent to K
 
 ![Two events that ended in the dead letter topic](screenshots/dlt-explorer.jpg)
 
-Two on purpose: a payment that the simulated bank rejected, and one that it never answered. A dead letter alone doesn't change a payment. KaiPay doesn't fill the Retries column yet, so it always shows 0.
+Two on purpose: a payment that the simulated bank rejected, and one that it never answered. A dead letter alone doesn't change a payment. The picture is older than the count in the Retries column, so both show 0. Today the payment that was never answered shows 2, because it was tried three times. The rejected one was tried once and still shows 0.
 
 ### Unfinished payments
 
