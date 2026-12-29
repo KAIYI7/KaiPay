@@ -13,6 +13,10 @@ Run commands in `backend/`. Maven verification packages `target/KaiPay-0.0.1-SNA
 
 On Bash use `sh ./mvnw -version` and `sh ./mvnw verify`. For setup without the regression suite, `clean package -DskipTests` also builds the executable JAR; `spring-boot:run` alone does not.
 
+### Upgrading an old database past V8
+
+Stop all old application writers/listeners before applying the additive schema and starting the updated application; mixed old/new recovery writers are unsupported. Retain operations with their payments, and never reuse payment UUIDs or purge outcome rows independently. Existing final payments can be handled without inventing provider history; historical `PROCESSING` payments without a durable operation are quarantined for separate operator review. New `CREATED` payments can enter the durable path. Rolling back to the old memory-based simulator after new operations begin is unsafe.
+
 ## Configuration
 
 Outside local development, inject `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, and `KAFKA_BOOTSTRAP_SERVERS` through the environment. Missing database/broker configuration prevents application startup. Never put deployment secrets in Git, command arguments, build artifacts, or logs.
