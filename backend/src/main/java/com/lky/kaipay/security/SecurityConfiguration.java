@@ -3,14 +3,17 @@ package com.lky.kaipay.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lky.kaipay.common.api.ErrorResponse;
 import com.lky.kaipay.common.exception.ErrorCode;
+import com.lky.kaipay.common.observability.FailureDiagnostics;
 import com.lky.kaipay.sharedstate.SharedLimits;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -26,6 +29,7 @@ import org.springframework.boot.convert.DurationStyle;
 
 import java.io.IOException;
 
+@Slf4j
 @Configuration
 public class SecurityConfiguration {
     @Bean public PasswordEncoder passwordEncoder() { return new BoundedBcryptPasswordEncoder(); }
@@ -127,6 +131,10 @@ public class SecurityConfiguration {
                         response.setStatus(204);
                     })
                     .failureHandler((request, response, exception) -> {
+                        // Not for a wrong password or an unknown user. Spring's own log of it is off, because it contains the SQL.
+                        if (exception instanceof InternalAuthenticationServiceException) {
+                            log.warn("The user of a sign-in could not be looked up: {}", FailureDiagnostics.summary(exception.getCause()));
+                        }
                         // The user could not be looked up, so nobody checked the password. Every username gets this answer.
                         boolean outage = exception.getCause() instanceof DataAccessResourceFailureException;
                         SecurityDiagnostics.record(outage ? SecurityDiagnostics.Event.LOGIN_UNAVAILABLE
