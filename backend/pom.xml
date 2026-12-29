@@ -198,4 +198,52 @@
     </plugins>
   </build>
 
+  <profiles>
+    <!-- Mutation testing on request: "mvnw -Pmutation test-compile pitest:mutationCoverage". No build runs it. -->
+    <profile>
+      <id>mutation</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-maven</artifactId>
+            <version>1.31.1</version>
+            <dependencies>
+              <dependency>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-junit5-plugin</artifactId>
+                <version>1.2.3</version>
+              </dependency>
+            </dependencies>
+            <configuration>
+              <!-- Rules about money and sign-in that tests without containers reach. -->
+              <targetClasses>
+                <param>com.lky.kaipay.payment.domain.Payment</param>
+                <param>com.lky.kaipay.payment.domain.PaymentStatus</param>
+                <param>com.lky.kaipay.ledger.service.LedgerService</param>
+                <param>com.lky.kaipay.ledger.service.MerchantBalanceService</param>
+                <param>com.lky.kaipay.payout.domain.Payout</param>
+                <param>com.lky.kaipay.payout.domain.PayoutStatus</param>
+                <param>com.lky.kaipay.reconciliation.core.AuthorizationClassifier</param>
+                <param>com.lky.kaipay.reconciliation.core.AuthorizationObservation</param>
+                <param>com.lky.kaipay.reconciliation.core.RunRequest</param>
+                <param>com.lky.kaipay.security.LoginAdmission</param>
+                <param>com.lky.kaipay.security.LoginAdmission$*</param>
+                <param>com.lky.kaipay.security.LoginAdmissionFilter</param>
+              </targetClasses>
+              <targetTests>
+                <param>com.lky.kaipay.*UnitTest</param>
+              </targetTests>
+              <threads>2</threads>
+              <outputFormats>
+                <param>HTML</param>
+                <param>XML</param>
+              </outputFormats>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
 </project>

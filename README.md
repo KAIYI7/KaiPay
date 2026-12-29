@@ -486,6 +486,15 @@ sh ./mvnw verify
 
 On Windows use `.\mvnw.cmd verify` from `backend/`. The wrapper requires JDK 25 and internet access on first use; subsequent builds may reuse dependency/image caches.
 
+[PIT](https://pitest.org) tests the tests: it changes the code in small ways and lists each change that no unit test notices. It runs only on request, not in CI, and needs no Docker:
+
+```bash
+cd backend
+sh ./mvnw -Pmutation test-compile pitest:mutationCoverage
+```
+
+It covers the rules for payment states, ledger entries, balances, payouts, authorization reports and sign-in limits, as far as tests without containers reach them. `RefundService` and `PayoutService` are left out, because only the integration tests check them. Those tests may also notice a change that PIT lists. The report is `backend/target/pit-reports/index.html`.
+
 Run frontend checks separately:
 
 ```bash

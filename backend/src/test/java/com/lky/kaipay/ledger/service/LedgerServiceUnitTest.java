@@ -234,6 +234,18 @@ class LedgerServiceUnitTest {
             )).isInstanceOf(InvalidJournalException.class);
         }
 
+        /** The other lines balance, so only the check of each line can refuse this one. */
+        @Test
+        void aLineOfZeroIsRefusedBesideABalancedPair() {
+            assertThatThrownBy(() -> ledgerService.postJournal(JournalSourceType.PAYMENT_CAPTURE, "pay_1", null, merchant, "Zero line", List.of(
+                    new LedgerEntryRequest(receivableAccount, EntryType.DEBIT, 1000L, "MYR"),
+                    new LedgerEntryRequest(payableAccount, EntryType.CREDIT, 1000L, "MYR"),
+                    new LedgerEntryRequest(revenueAccount, EntryType.CREDIT, 0L, "MYR")
+            ))).isInstanceOf(InvalidJournalException.class);
+
+            verify(journalRepository, never()).save(any(Journal.class));
+        }
+
         @Test
         @DisplayName("Should throw InvalidJournalException when entry account is null")
         void shouldThrowInvalidJournalExceptionForNullAccount() {
@@ -420,6 +432,20 @@ class LedgerServiceUnitTest {
             assertThat(creditReceivable).isEqualTo(5000L);
             assertThat(debitPayable + debitRevenue).isEqualTo(creditReceivable);
         }
+    }
+
+    @Test
+    void aPayoutDebitsOnlyTheMerchantsOwnLiabilityAccount() {
+        Merchant other = Merchant.builder().id(UUID.randomUUID()).name("Other shop").build();
+        Account ownAsset = Account.builder().merchant(merchant).accountType(AccountType.ASSET).currency("MYR").build();
+        Account ofAnother = Account.builder().merchant(other).accountType(AccountType.LIABILITY).currency("MYR").build();
+        Account ofNobody = Account.builder().accountType(AccountType.LIABILITY).currency("MYR").build();
+
+        for (Account wrong : List.of(ownAsset, ofAnother, ofNobody)) {
+            assertThatThrownBy(() -> ledgerService.recordPayoutCreated(UUID.randomUUID(), merchant, wrong, 1000L))
+                    .isInstanceOf(InvalidJournalException.class).hasMessageContaining("own liability account");
+        }
+        verify(journalRepository, never()).save(any(Journal.class));
     }
 
     @Nested

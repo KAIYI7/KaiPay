@@ -330,9 +330,9 @@ class RefundIntegrationTest extends AbstractPostgresIntegrationTest {
                 String.class
         );
 
-        // Attempt to refund RM70.00 when only RM60.00 is left
+        // One sen more than the RM60.00 that is left
         CreateRefundRequest req2 = CreateRefundRequest.builder()
-                .amountCents(7000L)
+                .amountCents(6001L)
                 .reason("Too much")
                 .build();
         ResponseEntity<String> resp2 = restTemplate.exchange(
@@ -343,6 +343,8 @@ class RefundIntegrationTest extends AbstractPostgresIntegrationTest {
         );
 
         assertThat(resp2.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(resp2.getBody()).contains("REFUND_EXCEEDS_BALANCE");
+        assertThat(refundRepository.sumRefundedAmountByPaymentId(payment.getId())).isEqualTo(4000L);
     }
 
     @Test
