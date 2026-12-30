@@ -8,7 +8,7 @@ The experiment is disabled by default and binds `127.0.0.1:28082`. Keep the rece
 
 ## Build and local startup
 
-Use JDK 21 and run `mvn -o verify` from this directory. Cached dependencies are required. Tests exercise actual loopback HTTP and atomic snapshot replacement; use a terminal permitted to perform these operations. Do not replace assertions to bypass sandbox restrictions.
+Use JDK 21 and run `mvn -o verify` from this directory. Cached dependencies are required; run it once without `-o` to download them. GitHub runs the same tests on Linux for every pull request. `ops.tests.ps1` needs Windows, so it runs only by hand. Tests exercise actual loopback HTTP and atomic snapshot replacement; use a terminal permitted to perform these operations. Do not replace assertions to bypass sandbox restrictions.
 
 Provision three separate random experimental credentials outside source/build files. Never reuse wallet, bank or production credentials. The receiver credential authorizes manual verification, the simulation credential authorizes the browser simulator, and the live credential authorizes only Android candidates and invalidations. Each must contain 32–256 ASCII letters, digits, underscores or hyphens and be distinct.
 

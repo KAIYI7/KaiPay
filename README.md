@@ -83,11 +83,12 @@ npm run dev
 
 ## How it is tested
 
-Every pull request runs three groups of tests:
+Every pull request runs these tests:
 
 - **Backend:** unit tests, and integration tests with real PostgreSQL, Kafka and Redis in containers.
 - **Frontend:** the pages with mocked answers.
 - **Browser:** the whole application in Chromium, and the main flows also in Firefox and WebKit.
+- **Experimental bridge:** the [separate experiment with wallet notifications](experimental-bridge/README.md), which KaiPay does not use.
 
 The load test and mutation testing run on request. [Testing](docs/testing.md) says how to run each of them, and which test proves what.
 
