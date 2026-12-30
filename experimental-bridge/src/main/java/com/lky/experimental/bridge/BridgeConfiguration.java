@@ -3,13 +3,16 @@ package com.lky.experimental.bridge;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.RequestDispatcher;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson2.autoconfigure.Jackson2ObjectMapperBuilderCustomizer;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +32,15 @@ class BridgeConfiguration {
         FilterRegistrationBean<BridgeFilter> registration = new FilterRegistrationBean<>(new BridgeFilter(access, log));
         registration.setOrder(Integer.MIN_VALUE);
         registration.addUrlPatterns("/*");
+        return registration;
+    }
+    // Tomcat refuses TRACE before BridgeFilter runs. Since Servlet 6.1 the error page answers every method as if it were
+    // GET, so Spring's general error text, with the path, would follow. The refusal stays empty.
+    @Bean FilterRegistrationBean<Filter> emptyTraceRefusal() {
+        FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>((request, response, chain) -> {
+            if (!"TRACE".equals(request.getAttribute(RequestDispatcher.ERROR_METHOD))) chain.doFilter(request, response);
+        });
+        registration.setDispatcherTypes(DispatcherType.ERROR);
         return registration;
     }
 

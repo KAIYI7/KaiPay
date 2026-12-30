@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.4.3</version><relativePath/></parent>
+  <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>4.1.4</version><relativePath/></parent>
   <groupId>com.lky.experimental</groupId><artifactId>notification-simulator</artifactId><version>0.1.0-SNAPSHOT</version>
   <name>Experimental notification observation simulator</name>
-  <properties><java.version>21</java.version><tomcat.version>10.1.61</tomcat.version></properties>
+  <properties>
+    <java.version>21</java.version>
+    <!-- Security fixes of 14 December 2026, as in backend/pom.xml. Remove both lines when Spring Boot brings these versions or newer ones. -->
+    <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+    <jackson-bom.version>3.1.10</jackson-bom.version>
+  </properties>
   <dependencies>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
+    <!-- Keeps the strict JSON reading and the snapshot format on Jackson 2. -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-jackson2</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
   <build><plugins>
