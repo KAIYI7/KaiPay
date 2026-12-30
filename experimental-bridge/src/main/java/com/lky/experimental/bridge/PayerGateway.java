@@ -30,12 +30,18 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Flow;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Separate payer-only ingress. Never point a public tunnel at the receiver backend. */
 public final class PayerGateway implements AutoCloseable {
     private static final String API = "/api/checkout/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:/qr)?";
     private static final Map<String, String> ASSETS = Map.of(
             "/checkout", "text/html; charset=utf-8", "/checkout.js", "text/javascript; charset=utf-8", "/demo.css", "text/css; charset=utf-8");
+    // Tomcat prints rejected addresses, Host values and header lines with the first logger, unreadable cookies with the
+    // second. java.util.logging forgets an unused logger together with its level, so these fields must keep both.
+    private static final Logger REJECTED_REQUESTS = Logger.getLogger("org.apache.coyote.http11.Http11Processor");
+    private static final Logger REJECTED_COOKIES = Logger.getLogger("org.apache.tomcat.util.http.parser.Cookie");
     private final Tomcat server;
     private final Connector connector;
     private final Path temporary;
@@ -114,7 +120,8 @@ public final class PayerGateway implements AutoCloseable {
         ((org.apache.catalina.core.StandardHost) server.getHost()).setErrorReportValveClass(null);
         server.getHost().getPipeline().addValve(errors);
         // The API never logs request URLs/headers. Disable container exception diagnostics too.
-        java.util.logging.Logger.getLogger("org.apache.coyote.http11.Http11Processor").setLevel(java.util.logging.Level.OFF);
+        REJECTED_REQUESTS.setLevel(Level.OFF);
+        REJECTED_COOKIES.setLevel(Level.OFF);
         Tomcat.addServlet(context, "payer", new HttpServlet() {
             @Override protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
                 handle(request, response);
