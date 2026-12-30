@@ -1,6 +1,6 @@
 # Testing
 
-Which tests KaiPay has, what each kind shows, and how to run them. [CI](../.github/workflows/ci.yml) runs the backend, frontend and browser tests for every pull request.
+Which tests KaiPay has, what each kind shows, and how to run them. [CI](../.github/workflows/ci.yml) runs the backend, frontend and browser tests for every pull request, and those of the separate [experimental bridge](../experimental-bridge/README.md).
 
 | Kind | Uses | Shows |
 | --- | --- | --- |

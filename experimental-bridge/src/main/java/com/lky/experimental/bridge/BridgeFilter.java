@@ -14,6 +14,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.Collections;
+import org.springframework.web.cors.CorsUtils;
 
 final class BridgeFilter implements Filter {
     private static final int MAX_BODY = 4096;
@@ -102,7 +103,17 @@ final class BridgeFilter implements Filter {
             if (body.length > MAX_BODY) { error(request, response, 413, "BODY_TOO_LARGE"); return; }
             request = new CachedRequest(request, body);
         }
+        // A preflight request from another origin is refused. Since version 7, Spring alone would answer it with 200.
+        if (CorsUtils.isPreFlightRequest(request) && !sameOrigin(request)) {
+            response.setStatus(403);
+            response.getOutputStream().write("Invalid CORS request".getBytes(java.nio.charset.StandardCharsets.UTF_8)); return;
+        }
         chain.doFilter(request, response);
+    }
+
+    /** An Origin that cannot be read is not this server's own. */
+    private static boolean sameOrigin(HttpServletRequest request) {
+        try { return !CorsUtils.isCorsRequest(request); } catch (RuntimeException ignored) { return false; }
     }
 
     private static boolean loopback(String address) {
