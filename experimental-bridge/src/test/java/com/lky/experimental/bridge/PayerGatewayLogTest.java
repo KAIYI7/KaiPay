@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -42,15 +43,17 @@ class PayerGatewayLogTest {
                 "-Dorg.apache.juli.logging.UserDataHelper.CONFIG=INFO_ALL",
                 "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                 "-cp", System.getProperty("java.class.path"), GatewayProcess.class.getName()).redirectError(errors.toFile()).start();
+        // A read from a stalled process can't be interrupted, so the process itself gets a time limit.
+        CompletableFuture.delayedExecutor(45, TimeUnit.SECONDS).execute(process::destroyForcibly);
         try (BufferedReader reader = process.inputReader()) {
             String port = reader.readLine(); // the only line this process prints itself
-            assertThat(port).as(Files.readString(errors)).matches("[0-9]+");
+            assertThat(port).as(Files.readString(errors, StandardCharsets.ISO_8859_1)).matches("[0-9]+");
             for (var request : requests.entrySet())
                 assertThat(raw(Integer.parseInt(port), request.getKey() + END)).as(request.getKey()).startsWith("HTTP/1.1 " + request.getValue());
             process.getOutputStream().close(); // the gateway process stops at the end of its input
             String output = reader.lines().collect(Collectors.joining("\n"));
             assertThat(process.waitFor(20, TimeUnit.SECONDS)).isTrue();
-            output += Files.readString(errors);
+            output += Files.readString(errors, StandardCharsets.ISO_8859_1);
             assertThat(process.exitValue()).as(output).isZero();
             // Tomcat's own start message proves that its INFO messages do arrive here.
             assertThat(output).contains("http-nio-127.0.0.1").doesNotContain(SECRET);
