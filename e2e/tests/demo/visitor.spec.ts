@@ -62,7 +62,7 @@ async function expectUsableOnPhone(page: Page) {
     const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.checkVisibility());
     return [
       ...shown('input, select, textarea').filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16),
-      ...shown('button').filter((button) => button.offsetHeight < 32 || button.offsetWidth < 32),
+      ...shown('button').filter((button) => button.offsetHeight < 36 || button.offsetWidth < 36),
     ].map((element) => element.getAttribute('aria-label') || element.id || element.textContent);
   })).toEqual([]);
 }
@@ -85,5 +85,8 @@ test('the public demo works on a phone', { tag: '@every-browser' }, async ({ bro
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await menu(page, 'Ledger & Accounts').click();
   await expectLedger(page, entries);
+  await expectUsableOnPhone(page);
+  await page.getByRole('button', { name: 'Inspect' }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Journal details' })).toBeVisible();
   await expectUsableOnPhone(page);
 });

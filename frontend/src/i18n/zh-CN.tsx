@@ -847,7 +847,7 @@ export const zhCN: Messages = {
   application: {
     title: '商户申请',
     subtitle: '申请一个模拟商户。请只使用虚构资料：不会核查任何真实企业。',
-    noMerchant: '此账户还没有有效的商户。申请获批后，才会显示支付和报告。如果您以前有商户，请联系演示运维人员。',
+    noMerchant: '此账户还没有已启用的商户。申请获批后，才会显示支付和报告。如果您以前有商户，请联系演示运维人员。',
     allFailed: '无法加载您的申请。',
     allLoading: '正在加载您的申请…',
     applyAnother: '为另一家企业申请',

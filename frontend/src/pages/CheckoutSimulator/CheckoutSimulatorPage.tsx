@@ -324,7 +324,7 @@ const MerchantCheckoutSimulator: React.FC<{ merchant: MerchantMembership; pollMs
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-100">{t.checkout.title}</h1>
-        {/* On a phone it would push the Pay button off the first screen, and the demo's start page has already said it. */}
+        {/* On a phone it would push the demo's Pay button off the first screen. The notices that nothing is real stay. */}
         <p className={`mt-1 max-w-prose text-sm text-slate-400 ${isDemo() ? 'max-sm:hidden' : ''}`}>
           {t.checkout.intro}
         </p>
