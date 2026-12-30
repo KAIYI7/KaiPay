@@ -26,9 +26,12 @@ export function StartPage() {
   return <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
     <DemoStrip />
     <main className="flex-1 grid place-items-center p-6">
-      <div className="max-w-lg w-full space-y-5">
-        <LanguageSwitch />
-        <img src="/logo.svg" alt="" className="h-12 w-12" />
+      {/* Compact, so that the button is on the first screen of a phone. */}
+      <div className="max-w-lg w-full space-y-4 sm:space-y-5">
+        <div className="flex items-center justify-between">
+          <img src="/logo.svg" alt="" className="h-12 w-12" />
+          <LanguageSwitch />
+        </div>
         <h1 className="text-3xl font-semibold">{unavailable ? t.session.unavailable : t.demo.title}</h1>
         {!unavailable && <>
           <p className="text-slate-300">{t.demo.intro}</p>

@@ -472,7 +472,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
             type="button"
             aria-label={t.payment.dismiss}
             onClick={() => setActionSuccessMessage(null)}
-            className="text-emerald-400 hover:text-emerald-200"
+            className="touch-target text-emerald-400 hover:text-emerald-200"
           >
             <X className="w-4 h-4" />
           </button>
@@ -658,7 +658,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
               size="sm"
               aria-label={t.payment.refreshRefunds}
               onClick={() => refetchRefunds()}
-              className="text-xs h-7 px-2 text-slate-400"
+              className="touch-target text-xs h-7 px-2 text-slate-400"
             >
               <RotateCw className="w-3.5 h-3.5" />
             </Button>
@@ -801,7 +801,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 aria-label={t.payment.closeCapture}
                 disabled={captureMutation.isPending}
                 onClick={() => setIsCaptureModalOpen(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="touch-target text-slate-400 hover:text-slate-200"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -894,7 +894,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                 aria-label={t.payment.closeRefund}
                 disabled={refundMutation.isPending}
                 onClick={() => setIsRefundModalOpen(false)}
-                className="text-slate-400 hover:text-slate-200"
+                className="touch-target text-slate-400 hover:text-slate-200"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -943,7 +943,7 @@ const MerchantPaymentDetails: React.FC<{ merchantId: string; id?: string }> = ({
                     <button
                       type="button"
                       onClick={() => setRefundAmountMyr((remainingRefundableCents / 100).toFixed(2))}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold"
+                      className="touch-target text-xs text-emerald-400 hover:text-emerald-300 font-semibold"
                     >
                       {t.payment.fullRemaining(refundAmountText(remainingRefundableCents))}
                     </button>

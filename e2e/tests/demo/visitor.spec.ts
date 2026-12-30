@@ -54,22 +54,36 @@ test('a visitor of the public demo pays, refunds and sees the ledger, and a seco
   await expect(first.page.getByText('Found 1 payments')).toBeVisible();
 });
 
+/** Safari on an iPhone zooms in on a field with text below 16px, and a finger misses a very small button. */
+async function expectUsableOnPhone(page: Page) {
+  await expectUsable(page);
+  expect(await page.evaluate(() => {
+    if (!matchMedia('(pointer: coarse)').matches) return ['This browser is not a touch device'];
+    const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.checkVisibility());
+    return [
+      ...shown('input, select, textarea').filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16),
+      ...shown('button').filter((button) => button.offsetHeight < 32 || button.offsetWidth < 32),
+    ].map((element) => element.getAttribute('aria-label') || element.id || element.textContent);
+  })).toEqual([]);
+}
+
 test('the public demo works on a phone', { tag: '@every-browser' }, async ({ browserName, person }) => {
   // Playwright can't make Firefox a phone, only a small window with touch.
-  const phone = { width: 390, height: 844 };
+  // What an iPhone 15 shows of a page between Safari's bars.
+  const phone = { width: 393, height: 659 };
   const visitor = await person({ viewport: phone, hasTouch: true, isMobile: browserName !== 'firefox' });
   const { page } = visitor;
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeVisible();
-  await expectUsable(page);
+  // Nobody should have to scroll to find these two buttons.
+  await expect(page.getByRole('button', { name: 'Try the demo' })).toBeInViewport({ ratio: 1 });
+  await expectUsableOnPhone(page);
   await start(visitor);
-  await expectUsable(page);
-  // Nobody should have to scroll to find it.
+  await expectUsableOnPhone(page);
   await expect(page.getByRole('button', { name: 'Pay RM 50.00 · simulated' })).toBeInViewport({ ratio: 1 });
-  await payAndRefund(page, () => expectUsable(page));
+  await payAndRefund(page, () => expectUsableOnPhone(page));
   await expect(menu(page, 'Ledger & Accounts')).toBeHidden();
   await page.getByRole('button', { name: 'Toggle navigation' }).click();
   await menu(page, 'Ledger & Accounts').click();
   await expectLedger(page, entries);
-  await expectUsable(page);
+  await expectUsableOnPhone(page);
 });

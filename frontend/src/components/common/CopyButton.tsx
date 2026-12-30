@@ -37,7 +37,7 @@ export const CopyButton: React.FC<CopyButtonProps> = ({ text, className = '', la
       onClick={(e) => void handleCopy(e)}
       title={result === 'copied' ? t.common.copied : result === 'failed' ? t.common.copyFailed : label}
       aria-label={label}
-      className={`inline-flex items-center text-slate-400 hover:text-slate-200 transition-colors p-1 rounded hover:bg-slate-700/50 ${className}`}
+      className={`touch-target inline-flex items-center text-slate-400 hover:text-slate-200 transition-colors p-1 rounded hover:bg-slate-700/50 ${className}`}
     >
       {result === 'copied' ? <Check className="w-3.5 h-3.5 text-emerald-400" /> :
         result === 'failed' ? <X className="w-3.5 h-3.5 text-rose-400" /> : <Copy className="w-3.5 h-3.5" />}

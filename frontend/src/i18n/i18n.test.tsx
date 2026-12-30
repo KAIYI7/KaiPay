@@ -131,7 +131,7 @@ describe('the language choice', () => {
     const error = (code?: string) => new ApiError({ status: 409, error: 'Conflict', code, message: 'The merchant is not active', path: '', timestamp: '' });
     localStorage.setItem(languageKey, 'zh-CN');
     const text = (failure: unknown) => { cleanup(); show(failure); return screen.getByTestId('error').textContent; };
-    expect(text(error('MERCHANT_NOT_ACTIVE'))).toBe('商户不是有效状态。');
+    expect(text(error('MERCHANT_NOT_ACTIVE'))).toBe('商户当前未启用。');
     expect(text(error('SOMETHING_NEW'))).toBe('The merchant is not active');
     expect(text(error('toString'))).toBe('The merchant is not active');
     expect(text(error())).toBe('The merchant is not active');

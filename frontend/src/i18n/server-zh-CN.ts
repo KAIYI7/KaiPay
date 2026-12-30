@@ -28,15 +28,15 @@ export const serverZhCN = {
 
     INVALID_FORM: '无法读取此表单。',
     UNSUPPORTED_FORM_TYPE: '不支持此表单格式。',
-    PASSWORD_NOT_ACCEPTED: '请选择至少 12 个字符、最多 72 字节的密码。',
+    PASSWORD_NOT_ACCEPTED: '请设置至少 12 个字符、最多 72 字节的密码。',
     INVITATION_REFUSED: '用户名和设置码与有效的邀请不匹配。请检查两者，或向管理员索取新的设置码。',
     USERNAME_UNAVAILABLE: '此用户名已无法使用。请联系管理员重新邀请。',
 
     MERCHANT_NOT_FOUND: '找不到商户。',
-    PAYMENT_MERCHANT_NOT_ACTIVE: '商户账户不是有效状态。',
+    PAYMENT_MERCHANT_NOT_ACTIVE: '商户账户当前未启用。',
     CUSTOMER_NOT_FOUND: '找不到此商户的客户。',
     PAYMENT_METHOD_NOT_FOUND: '找不到此客户的支付方式。',
-    PAYMENT_METHOD_NOT_ACTIVE: '支付方式不是有效状态。',
+    PAYMENT_METHOD_NOT_ACTIVE: '支付方式当前未启用。',
     PAYMENT_NOT_FOUND: '找不到此商户的支付。',
     UNSUPPORTED_CURRENCY: '新的财务活动仅支持 MYR。',
     PAYMENT_NOT_CAPTURABLE: '此支付的当前状态不允许请款。',
@@ -59,7 +59,7 @@ export const serverZhCN = {
     WEBHOOK_DELIVERY_NOT_FOUND: '找不到 Webhook 投递。',
     UNSUPPORTED_DELIVERY_STATE: '不支持此投递状态。',
 
-    MERCHANT_NOT_ACTIVE: '商户不是有效状态。',
+    MERCHANT_NOT_ACTIVE: '商户当前未启用。',
     API_KEYS_SWITCHED_OFF: '此 KaiPay 部署已关闭 API 密钥功能。',
     INTEGRATION_OPERATOR_MANAGED: '此商户的集成由运维人员管理。',
     MERCHANT_HAS_NO_DEFAULT_CUSTOMER: '此商户没有默认客户，因此不能拥有 API 密钥。',
