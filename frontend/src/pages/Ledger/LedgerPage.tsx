@@ -476,7 +476,7 @@ const LedgerExplorer: React.FC = () => {
                 aria-label={t.common.previousPage}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0}
-                className="p-1.5 h-8 w-8"
+                className="touch-target p-1.5 h-8 w-8"
               >
                 <ChevronLeft className="w-4 h-4" />
               </Button>
@@ -487,7 +487,7 @@ const LedgerExplorer: React.FC = () => {
                 aria-label={t.common.nextPage}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 disabled={page >= totalPages - 1}
-                className="p-1.5 h-8 w-8"
+                className="touch-target p-1.5 h-8 w-8"
               >
                 <ChevronRight className="w-4 h-4" />
               </Button>
@@ -522,7 +522,7 @@ const LedgerExplorer: React.FC = () => {
                 type="button"
                 onClick={() => setSelectedJournal(null)}
                 aria-label={t.ledger.closeDetails}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
+                className="touch-target p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>

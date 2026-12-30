@@ -63,6 +63,8 @@ Use one Chinese term for each English one.
 | administrator | 管理员 | |
 | operator | 运维人员 | Runs the KaiPay installation |
 | tenant | 租户 | |
+| transaction (a payment) | 交易 | |
+| transaction (in the database) | 事务 | |
 | ringgit | 令吉 | |
 | sen | 仙 | |
 

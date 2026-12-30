@@ -217,7 +217,7 @@ export const PaymentsListPage: React.FC = () => {
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 disabled={page === 0}
                 aria-label={t.common.previousPage}
-                className="p-1.5 h-8 w-8"
+                className="touch-target p-1.5 h-8 w-8"
               >
                 <ChevronLeft className="w-4 h-4" />
               </Button>
@@ -228,7 +228,7 @@ export const PaymentsListPage: React.FC = () => {
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 disabled={page >= totalPages - 1}
                 aria-label={t.common.nextPage}
-                className="p-1.5 h-8 w-8"
+                className="touch-target p-1.5 h-8 w-8"
               >
                 <ChevronRight className="w-4 h-4" />
               </Button>
